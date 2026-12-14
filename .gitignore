@@ -5,3 +5,10 @@ rtl/build/
 ref/Flying-Prisms-RGB222.html
 ref/harness.html
 ref/frames/
+runs
+tt
+tt_submission
+src/user_config.json
+src/config_merged.json
+src/trial_*.json
+harden-*.log

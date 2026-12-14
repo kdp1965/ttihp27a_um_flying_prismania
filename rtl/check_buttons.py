@@ -14,7 +14,8 @@ import fancy
 
 def pins(options, frames):
     raw = here / "build" / "buttons.raw"
-    bench = here / "build" / ("obj_tt/Vtt_um_pettit_flying_prisms_fancy" if "--tt" in sys.argv else "obj_top/Vfp_top")
+    bench = here / "build" / ("obj_gates/Vtt_um_pettit_flying_prisms_fancy" if "--gates" in sys.argv else
+                              "obj_tt/Vtt_um_pettit_flying_prisms_fancy" if "--tt" in sys.argv else "obj_top/Vfp_top")
     subprocess.run([str(bench), str(raw)] + options + [str(f) for f in frames], check=True, stdout=subprocess.DEVNULL)
     return np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
 
