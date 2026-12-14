@@ -1,0 +1,262 @@
+/*
+ * One depth plane of winged prisms.
+ *
+ * All birds of one speed live in a 640 x 480 world that scrolls left and down and wraps.
+ * For the pixel being drawn this finds the bird whose box covers it, moves into that
+ * bird's own coordinates (sway, size, a few degrees of tilt) and paints wings from the
+ * wing ROM and the pyramid from four edge equations.
+ *
+ *   opaque : the pixel belongs to a wing or the pyramid
+ *   paint  : its color, {red, green, blue} six bits each
+ *   light  : two white glints to add on top (may fall outside the opaque part)
+ *
+ * Kept small on purpose: a bird's 1/size is a 5-bit number times a per-plane power of two,
+ * sways and sparkles are triangle waves, edge slopes have six fraction bits and meet 7-bit
+ * distances, the wings have five poses in three shades, and the far plane uses a quarter-size
+ * wing ROM.
+ *
+ * Purely combinational function of (pixel_x, pixel_y, frame).
+ * Matches bird_plane() in model/fancy.py bit for bit.
+ */
+`default_nettype none
+
+module fp_bird_plane #(
+    parameter PLANE = 3,                   // 1 = far and slow ... 3 = near and fast
+    // Each part can be left out, to measure what it costs.
+    parameter ENABLE_WINGS   = 1,
+    parameter ENABLE_PYRAMID = 1,          // faces, edges, ink (and the light inside)
+    parameter ENABLE_INSIDE  = 1,          // the white ray and the spectrum inside the pyramid
+    parameter ENABLE_GLINTS  = 1,          // the tip sparkle and the glint inside
+    parameter ENABLE_TILT    = 1,
+    parameter ENABLE_SWAY    = 1,
+    parameter ENABLE_SCALE   = 1           // per-bird size (off: every bird of the plane the same size)
+) (
+    input  wire [9:0]  pixel_x,
+    input  wire [8:0]  pixel_y,
+    input  wire [10:0] frame,
+    output wire        opaque,
+    output wire [17:0] paint,
+    output wire [17:0] light
+);
+`include "fp_tables.vh"
+
+    // Per-plane constants (PLANES in the model).
+    localparam INVERSE_SHIFT = (PLANE == 1) ? 4 : (PLANE == 2) ? 3 : 2;    // 1/size = inverse << INVERSE_SHIFT
+    localparam SWAY_X_SHIFT    = (PLANE == 1) ? 5 : 4;
+    localparam SWAY_FLAP_SHIFT = (PLANE == 3) ? 5 : 6;
+    localparam SWAY_Y_SHIFT    = (PLANE == 1) ? 5 : (PLANE == 2) ? 4 : 3;
+    localparam WING_SHIFT      = (PLANE == 1) ? 2 : 1;                     // log2 of the wing texel size
+    localparam WING_COLUMNS    = (PLANE == 1) ? 20 : 40;
+    localparam WING_ROWS       = (PLANE == 1) ? 26 : 52;
+    localparam signed [10:0] EDGE_REACH = (PLANE == 3) ? 11'sd0 : 11'sd1;  // edge lines are wider on small birds
+    localparam signed [10:0] TIP_Y      = -11'sd35;
+
+    // ------------------------------------------------------------------ scroll
+    // The world moves 5/16 pixel left and 15/64 pixel down per frame, times the plane number.
+    wire [14:0] scroll_x_product = frame * (5 * PLANE);
+    wire [16:0] scroll_y_product = frame * (15 * PLANE);
+    wire [10:0] scroll_x_long    = scroll_x_product[14:4];
+    wire [10:0] scroll_y_long    = scroll_y_product[16:6];
+    wire [9:0]  scroll_x = (scroll_x_long >= 11'd1280) ? scroll_x_long - 11'd1280 :
+                           (scroll_x_long >= 11'd640)  ? scroll_x_long - 11'd640  : scroll_x_long[9:0];
+    wire [8:0]  scroll_y = (scroll_y_long >= 11'd960)  ? scroll_y_long - 11'd960  :
+                           (scroll_y_long >= 11'd480)  ? scroll_y_long - 11'd480  : scroll_y_long[8:0];
+
+    wire [10:0]        world_x_long = pixel_x + scroll_x;
+    wire [9:0]         world_x      = (world_x_long >= 11'd640) ? world_x_long - 11'd640 : world_x_long[9:0];
+    wire signed [10:0] world_y_long = $signed({2'b0, pixel_y}) - $signed({2'b0, scroll_y});
+    wire [8:0]         world_y      = world_y_long[10] ? world_y_long + 11'sd480 : world_y_long[8:0];
+
+    // ------------------------------------------------------------------ which bird
+    wire       hit;
+    wire [9:0] bird_x0;
+    wire [8:0] bird_y0;
+    wire [4:0] bird_inverse;
+    wire [7:0] bird_phase, bird_spin;
+    wire [1:0] bird_beat, bird_turn;
+
+    generate
+        if (PLANE == 1) begin : plane
+            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+                .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
+        end else if (PLANE == 2) begin : plane
+            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+                .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
+        end else begin : plane
+            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+                .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
+        end
+    endgenerate
+
+    // ------------------------------------------------------------------ animation phases and sway
+    // A short triangular bump around 'center' of an 8-bit phase.
+    function automatic [4:0] pulse(input [7:0] phase, input [7:0] center, input [7:0] width);
+        reg [7:0] difference, distance;
+        begin
+            difference = phase - center;
+            distance   = difference[7] ? -difference : difference;
+            pulse      = (width > distance) ? width - distance : 5'd0;
+        end
+    endfunction
+
+    // Wing beats per loop: 28, 32, 36 or 40.  Rocks of the pyramid per loop: 4..7.
+    wire signed [11:0] minus_frame = -$signed({1'b0, frame});
+    wire signed [11:0] half_back   = minus_frame >>> 1;
+    wire [7:0]  beat_extra  = (bird_beat == 2'd0) ? half_back[7:0] : (bird_beat == 2'd1) ? 8'd0 :
+                              (bird_beat == 2'd2) ? frame[8:1]     : frame[7:0];
+    wire [7:0]  flap_phase  = {frame[5:0], 2'b0} + beat_extra + bird_phase;      // 256 per wing beat
+    wire [12:0] turn_product = bird_turn * frame;
+    wire [7:0]  spin_phase  = frame[8:1] + turn_product[10:3] + bird_spin;       // 256 per rock of the pyramid
+
+    wire [10:0] slow_frame  = frame - {3'b0, frame[10:3]};
+    wire signed [7:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
+    wire signed [7:0] sway_flap_wave = triangle(flap_phase - 8'd37);
+    wire signed [7:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
+    wire signed [10:0] sway_x = ENABLE_SWAY ? (sway_x_wave >>> SWAY_X_SHIFT) : 11'sd0;
+    wire signed [10:0] sway_y = ENABLE_SWAY ? (sway_flap_wave >>> SWAY_FLAP_SHIFT) + (sway_y_wave >>> SWAY_Y_SHIFT) : 11'sd0;
+
+    // ------------------------------------------------------------------ into bird space
+    // Offset from the bird's center, wrapped around the world.
+    wire signed [10:0] raw_x  = $signed({1'b0, world_x}) - $signed({1'b0, bird_x0});
+    wire signed [10:0] raw_y  = $signed({2'b0, world_y}) - $signed({2'b0, bird_y0});
+    wire signed [10:0] wrap_x = (raw_x >= 11'sd320)  ? raw_x - 11'sd640 : (raw_x < -11'sd320) ? raw_x + 11'sd640 : raw_x;
+    wire signed [10:0] wrap_y = (raw_y >= 11'sd240)  ? raw_y - 11'sd480 : (raw_y < -11'sd240) ? raw_y + 11'sd480 : raw_y;
+    wire signed [10:0] offset_x_long = wrap_x - sway_x;
+    wire signed [10:0] offset_y_long = wrap_y - sway_y;
+    wire signed [8:0]  offset_x = offset_x_long[8:0];      // inside a bird's box these fit nine bits
+    wire signed [8:0]  offset_y = offset_y_long[8:0];
+
+    // Divide by the bird's size (multiply by its 5-bit reciprocal); keep three fraction bits.
+    wire signed [5:0]  inverse  = ENABLE_SCALE ? $signed({1'b0, bird_inverse}) : 6'sd16;
+    wire signed [15:0] scaled_x = offset_x * inverse;
+    wire signed [15:0] scaled_y = offset_y * inverse;
+    wire signed [15:0] fine_u   = (scaled_x <<< INVERSE_SHIFT) >>> 3;
+    wire signed [15:0] fine_v   = (scaled_y <<< INVERSE_SHIFT) >>> 3;
+
+    // The body rocks a few degrees with the spin: a small-angle rotation as two shears.
+    wire [7:0]         tilt_phase = spin_phase + 8'd16;
+    wire signed [2:0]  tilt       = ENABLE_TILT ? tilt_rom(tilt_phase[7:4]) : 3'sd0;             // sixteenths of a radian, -3..0
+    wire signed [18:0] tilt_v     = tilt * fine_v;
+    wire signed [18:0] tilt_u     = tilt * fine_u;
+    wire signed [18:0] turned_u   = fine_u + (tilt_v >>> 4) + 19'sd4;
+    wire signed [18:0] turned_v   = fine_v - (tilt_u >>> 4) + 19'sd4;
+    wire signed [10:0] u          = $signed(turned_u[11:3]);               // bird space: x right, y down, about +-120
+    wire signed [10:0] v          = $signed(turned_v[11:3]);
+
+    // ------------------------------------------------------------------ wings
+    wire [8:0]         pose_sum  = {1'b0, flap_phase} + 9'd16;
+    wire [2:0]         pose      = wing_pose(pose_sum[7:5]);           // five poses, played forward and back
+    wire signed [10:0] abs_u     = u[10] ? -u : u;                         // the left wing mirrors the right
+    wire signed [10:0] texel_x   = (abs_u - 11'sd8)  >>> WING_SHIFT;
+    wire signed [10:0] texel_y   = (v     + 11'sd64) >>> WING_SHIFT;
+    wire               in_rom    = ENABLE_WINGS && hit && texel_x >= 11'sd0 && texel_x < WING_COLUMNS && texel_y >= 11'sd0 && texel_y < WING_ROWS;
+    wire [1:0]         rom_texel;
+    generate
+        if (PLANE == 1) begin : wings
+            fp_wing_rom_far rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+        end else begin : wings
+            fp_wing_rom     rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+        end
+    endgenerate
+    wire [1:0]         texel       = in_rom ? rom_texel : 2'd0;
+    wire               wing_opaque = texel != 2'd0;
+
+    // ------------------------------------------------------------------ pyramid
+    wire signed [7:0] left_x, left_y, front_x, front_y;
+    wire signed [7:0] slope_tip_left, slope_tip_front, slope_tip_right, slope_bottom_left, slope_bottom_right;
+    wire signed [1:0] wide_face;
+    fp_crystal_rom crystal_rom (.step(spin_phase[7:3]), .lx(left_x), .ly(left_y), .mx(front_x), .my(front_y),
+        .rx(), .ry(), .s_tl(slope_tip_left), .s_tf(slope_tip_front), .s_tr(slope_tip_right),
+        .s_bl(slope_bottom_left), .s_br(slope_bottom_right), .wide(wide_face));
+
+    // Clamp a distance to 0..127 so the edge multipliers stay 8 x 8.
+    function automatic signed [7:0] clamp7(input signed [10:0] value);
+        clamp7 = value[10] ? 8'sd0 : (value > 11'sd127) ? 8'sd127 : value[7:0];
+    endfunction
+
+    wire signed [10:0] below_tip     = v - TIP_Y;
+    wire signed [7:0]  rows_down     = clamp7(below_tip);
+    wire signed [10:0] from_left     = u - left_x;
+    wire signed [10:0] from_front    = u - front_x;
+    wire               left_of_front = u < front_x;
+    wire signed [7:0]  along         = clamp7(left_of_front ? from_left : from_front);     // along the bottom edge
+    wire signed [15:0] product_tl    = slope_tip_left  * rows_down;
+    wire signed [15:0] product_tf    = slope_tip_front * rows_down;
+    wire signed [15:0] product_tr    = slope_tip_right * rows_down;
+    wire signed [15:0] product_bottom = (left_of_front ? slope_bottom_left : slope_bottom_right) * along;
+    wire signed [10:0] edge_tl       = product_tl >>> 6;                   // x of each edge from the tip, on this row
+    wire signed [10:0] edge_tf       = product_tf >>> 6;
+    wire signed [10:0] edge_tr       = product_tr >>> 6;
+    wire signed [10:0] edge_bottom   = (left_of_front ? left_y : front_y) + (product_bottom >>> 6);
+
+    wire on_left_side = u < edge_tf;
+    wire in_pyramid = ENABLE_PYRAMID && hit && below_tip >= 11'sd0  && u >= edge_tl          && u <= edge_tr          && v <= edge_bottom;
+    wire outline    = ENABLE_PYRAMID && hit && below_tip >= -11'sd2 && u >= edge_tl - 11'sd2 && u <= edge_tr + 11'sd2 && v <= edge_bottom + 11'sd2;
+    wire left_face  = in_pyramid &&  on_left_side;
+    wire right_face = in_pyramid && !on_left_side;
+
+    // Face shading: a gradient across each face, a bright rim along the bottom, a sliver by the outer edge.
+    wire [7:0]         across_left = clamp7(from_left);
+    wire [9:0]         across_left_3 = {2'b0, across_left} + {1'b0, across_left, 1'b0};
+    wire [5:0]         left_ramp   = wide_face[0] ? across_left_3[9:4] : across_left[7:2];
+    wire [2:0]         left_step   = (left_ramp > 6'd7) ? 3'd7 : left_ramp[2:0];
+    wire signed [10:0] right_ramp  = (from_front + v + 11'sd14) >>> 3;
+    wire [2:0]         right_step  = right_ramp[10] ? 3'd0 : (right_ramp > 11'sd7) ? 3'd7 : right_ramp[2:0];
+    wire               rim         = v > edge_bottom - 11'sd4;
+
+    // Light inside: the white ray in from the left, the spectrum out to the right.
+    wire [7:0]         left_of_tip = clamp7(-u);
+    wire [9:0]         ray_drop    = {2'b0, left_of_tip} + {left_of_tip, 2'b0};
+    wire signed [10:0] ray_y       = -11'sd2 + $signed({5'b0, ray_drop[9:4]});
+    wire signed [10:0] ray_miss    = v - ray_y;
+    wire               ray         = ENABLE_INSIDE && left_face && u <= 11'sd0 && ray_miss >= -11'sd1 && ray_miss <= 11'sd1;
+
+    wire signed [14:0] rise = (v + 11'sd2) <<< 4;
+    wire signed [14:0] u_1 = u, u_2 = u <<< 1, u_3 = u_1 + u_2, u_4 = u <<< 2, u_5 = u_4 + u_1;
+    wire [3:0] band_count = (rise >= -u_3) + (rise >= -u_2) + (rise >= -u_1) + (rise >= 15'sd0)
+                          + (rise >= u_1)  + (rise >= u_2)  + (rise >= u_3)  + (rise >= u_4) + (rise >= u_5);
+    wire       rainbow = ENABLE_INSIDE && right_face && u > 11'sd0 && band_count >= 4'd1 && band_count <= 4'd8;
+    wire [3:0] band    = band_count - 4'd1;
+
+    wire [17:0] left_shade  = ray ? ((ray_miss == 11'sd0) ? C_FFFFFF : C_8EECFF) :
+                              (u - edge_tl <= 11'sd4 && v < -11'sd12) ? C_D0F6FF :
+                              rim ? C_39D8F4 : left_gradient(left_step);
+    wire [17:0] right_shade = rainbow ? spectrum(band[2:0]) :
+                              (edge_tr - u <= 11'sd4 && v < -11'sd6) ? C_C9A0EE :
+                              rim ? C_E884F0 : right_gradient(right_step);
+
+    // Bright lines on the edges, dark ink around the whole pyramid.
+    function automatic close_to(input signed [10:0] difference, input signed [10:0] reach);
+        close_to = difference >= -reach && difference <= reach;
+    endfunction
+    wire near_edge = close_to(u - edge_tl, EDGE_REACH) || close_to(u - edge_tf, EDGE_REACH)
+                  || close_to(u - edge_tr, EDGE_REACH) || close_to(v - edge_bottom, EDGE_REACH);
+    wire [17:0] crystal = (in_pyramid && near_edge) ? (on_left_side ? C_CEFFFF : C_FFE1FF) :
+                          on_left_side ? left_shade : right_shade;
+
+    assign opaque = wing_opaque || outline;
+    assign paint  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_palette(texel);
+
+    // ------------------------------------------------------------------ glints
+    // Two glints, added on top, which may spill outside the pyramid: a sparkle on the tip that
+    // flares now and then, and a small steady one where the ray meets the spectrum.
+    function automatic signed [10:0] magnitude(input signed [10:0] value);
+        magnitude = value[10] ? -value : value;
+    endfunction
+    // A small four-point glint: horizontal arm 'arm', vertical arm a little longer.
+    function automatic plus(input signed [10:0] du, input signed [10:0] dv, input [4:0] arm);
+        plus = (dv == 11'sd0 && magnitude(du) <= $signed({6'd0, arm}))
+            || (du == 11'sd0 && magnitude(dv) <= $signed({6'd0, arm}) + $signed({8'd0, arm[4:2]}) + 11'sd1);
+    endfunction
+
+    wire [7:0]  frame_times_3 = frame[7:0] + {frame[6:0], 1'b0};
+    wire [4:0]  tip_pulse     = pulse(frame_times_3 + bird_phase, 8'd64, 8'd24);
+    wire [4:0]  tip_arm       = 5'd2 + {2'b0, tip_pulse[4:2]};
+
+    wire signed [10:0] from_tip_y   = v - TIP_Y;
+    wire signed [10:0] from_heart_y = v + 11'sd2;
+    wire glint = ENABLE_GLINTS && hit && (plus(u, from_tip_y, tip_arm) || plus(u, from_heart_y, 5'd2));
+
+    assign light = glint ? C_FFFFFF : 18'd0;
+
+endmodule

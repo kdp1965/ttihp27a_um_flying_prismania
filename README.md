@@ -1,0 +1,33 @@
+# Flying Prisms (fancy)
+
+A Tiny Tapeout VGA screen saver: a flock of winged prisms in three depths, rays of light that
+strike them into sprays of spectrum, shooting stars, and now and then a starburst toward the
+viewer. 640 x 480 at 60 Hz, 64 colors, no frame buffer.
+
+![A starburst](docs/screenshot.png)
+
+![A hit](docs/screenshot_hit.png)
+
+See [docs/info.md](docs/info.md) for how it works and how to test it.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/project.v` | The whole design in one file (generated; this is what Tiny Tapeout builds). |
+| `rtl/` | The modules it is generated from, their generated tables, and the benches. |
+| `model/fancy.py` | A Python model that computes every pixel with the same integer steps as the RTL. |
+| `art/` | The wing pictures, baked from the reference page's own drawing code. |
+| `ref/` | The reference page and a headless harness that pulls exact pixels out of it. |
+
+## Checks (in `rtl/`)
+
+| Command | What it compares with the model |
+|---|---|
+| `make check` | Every pixel of the picture and of each block, for a dozen frames. |
+| `make check_seq` | Every output of the event sequencer, frame by frame, for 4200 frames from reset. |
+| `make check_top` | Whole frames through the top level's pins from reset, plus the sync timing on every clock. |
+| `make check_buttons` | The freeze and starburst inputs. |
+| `make check_tt` | The same through the Tiny Tapeout wrapper's pins, built from `src/project.v`. |
+
+`make tables` regenerates the tables from the model, and `make single` regenerates `src/project.v`.

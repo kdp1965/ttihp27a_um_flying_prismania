@@ -1,0 +1,61 @@
+// Top-level bench: run fp_top from reset, knowing only its pins.
+//   - checks both sync signals against the 640 x 480 at 60 Hz timing on every clock;
+//   - checks that the outputs are black outside the picture;
+//   - dumps the RGB222 pixels of the requested frames (ascending), one byte per pixel (00rrggbb).
+//   tb_top OUT.raw [freeze=A:B] [burst=A:B] FRAME [FRAME ...]
+//     freeze=A:B / burst=A:B hold that button down during raster frames A..B-1.
+// After reset the raster starts at the blanking before the first picture (pixel 640 of line
+// 524), and the pins are one clock behind the raster.
+#include <cstdio>
+#include <cstdlib>
+// Built with -DTT_TOP it drives the Tiny Tapeout wrapper instead, through ui_in and uo_out.
+#ifdef TT_TOP
+#include "Vtt_um_pettit_flying_prisms_fancy.h"
+typedef Vtt_um_pettit_flying_prisms_fancy Top;
+static void buttons(Top* t, bool freeze, bool burst) { t->ui_in = (freeze ? 1 : 0) | (burst ? 2 : 0); t->ena = 1; t->uio_in = 0; }
+static int hsync_pin(Top* t) { return (t->uo_out >> 7) & 1; }
+static int vsync_pin(Top* t) { return (t->uo_out >> 3) & 1; }
+static int rgb_pins(Top* t) {       // Tiny VGA Pmod order back to 00rrggbb
+    int o = t->uo_out;
+    return ((o & 1) << 5) | (((o >> 4) & 1) << 4) | (((o >> 1) & 1) << 3) | (((o >> 5) & 1) << 2) | (((o >> 2) & 1) << 1) | ((o >> 6) & 1);
+}
+#else
+#include "Vfp_top.h"
+typedef Vfp_top Top;
+static void buttons(Top* t, bool freeze, bool burst) { t->freeze = freeze; t->burst_request = burst; }
+static int hsync_pin(Top* t) { return t->hsync; }
+static int vsync_pin(Top* t) { return t->vsync; }
+static int rgb_pins(Top* t) { return t->rgb; }
+#endif
+
+int main(int argc, char** argv) {
+    Top* top = new Top;
+    FILE* out = fopen(argv[1], "wb");
+    int freeze_from = -1, freeze_to = -1, burst_from = -1, burst_to = -1, first = 2;
+    while (first < argc && (argv[first][0] == 'f' || argv[first][0] == 'b')) {
+        if (argv[first][0] == 'f') sscanf(argv[first], "freeze=%d:%d", &freeze_from, &freeze_to);
+        else sscanf(argv[first], "burst=%d:%d", &burst_from, &burst_to);
+        first++;
+    }
+    buttons(top, false, false);
+    top->rst_n = 0;
+    for (int i = 0; i < 4; i++) { top->clk = 0; top->eval(); top->clk = 1; top->eval(); }
+    top->rst_n = 1;
+    int want = first, last = atoi(argv[argc - 1]);
+    long sync_errors = 0, blank_errors = 0, clocks = 0;
+    int x = 640, y = 524, n = -1;                       // the raster position now leaving the pins
+    while (n <= last) {
+        buttons(top, n >= freeze_from && n < freeze_to, n >= burst_from && n < burst_to);
+        top->clk = 0; top->eval(); top->clk = 1; top->eval();     // the pins now show (x, y)
+        clocks++;
+        bool hsync = !(x >= 656 && x < 752), vsync = !(y >= 490 && y < 492);
+        if (hsync_pin(top) != hsync || vsync_pin(top) != vsync) sync_errors++;
+        bool visible = x < 640 && y < 480;
+        if (!visible && rgb_pins(top) != 0) blank_errors++;
+        if (visible && n >= 0 && want < argc && n == atoi(argv[want])) fputc(rgb_pins(top), out);
+        if (++x == 800) { x = 0; if (++y == 525) { y = 0; if (n >= 0 && want < argc && n == atoi(argv[want])) want++; n++; } }
+    }
+    fclose(out);
+    printf("%ld clocks: %ld sync errors, %ld non-black pixels outside the picture\n", clocks, sync_errors, blank_errors);
+    return (sync_errors || blank_errors) ? 1 : 0;
+}
