@@ -193,9 +193,9 @@ module fp_impact #(
     // ------------------------------------------------------------------ starburst spokes
     // Sets of 64 spokes (SPOKE_SETS, interleaved when there are two); each bin's hash picks width, length, brightness.
     wire [11:0] spoke_theta = theta - spoke_turn;
-    wire [3:0]  spoke_color_level [0:1];
-    wire [3:0]  spoke_white_level [0:1];
-    wire [2:0]  spoke_tint        [0:1];
+    wire [7:0]  spoke_color_level; // 4 bits per set
+    wire [7:0]  spoke_white_level; // 4 bits per set
+    wire [5:0]  spoke_tint;        // 3 bits per set
     genvar set;
     generate
         for (set = 0; set < 2; set = set + 1) begin : spokes
@@ -209,9 +209,9 @@ module fp_impact #(
             wire [3:0]         fall_step = back_half[10] ? 4'd0 : (back_half > 11'sd15) ? 4'd15 : back_half[3:0];
             wire [3:0]         fall     = spoke_fall_level(fall_step);         // fades toward the tip
             wire               lit      = ENABLE_SPOKES && set < SPOKE_SETS && off_axis < {2'b0, spoke_half(hash[2:0])} && back > 11'sd0;
-            assign spoke_tint[set]        = bin[3:1];
-            assign spoke_color_level[set] = lit ? add_levels(add_levels(fall, spoke_alpha_level(hash[10:8])), burst_level) : OFF;
-            assign spoke_white_level[set] = (lit && off_axis < 8'd2 && hash[12:11] == 2'd0) ? add_levels(fall, burst_level) : OFF;
+            assign spoke_tint[set*3 +: 3]        = bin[3:1];
+            assign spoke_color_level[set*4 +: 4] = lit ? add_levels(add_levels(fall, spoke_alpha_level(hash[10:8])), burst_level) : OFF;
+            assign spoke_white_level[set*4 +: 4] = (lit && off_axis < 8'd2 && hash[12:11] == 2'd0) ? add_levels(fall, burst_level) : OFF;
         end
     endgenerate
 
@@ -225,9 +225,9 @@ module fp_impact #(
     // ------------------------------------------------------------------ starburst particles
     // One particle per angle bin and set.  Its distance is base * frac / (1 - frac), which in
     // logs is an addition; so is the width test across the bin.
-    wire [3:0] particle_color_level [0:1];
-    wire [3:0] particle_white_level [0:1];
-    wire [2:0] particle_tint        [0:1];
+    wire [7:0] particle_color_level; // 4 bits per set
+    wire [7:0] particle_white_level; // 4 bits per set
+    wire [5:0] particle_tint;        // 3 bits per set
     generate
         for (set = 0; set < 2; set = set + 1) begin : particles
             wire [11:0]        turned   = theta + (set ? 12'd8 : 12'd0) + seed[14:3];
@@ -251,41 +251,41 @@ module fp_impact #(
             wire [3:0]         fade     = particle_fade((frac < to_end) ? frac[4:0] : to_end[4:0]);
             wire               body     = alive && back >= 11'sd0 && back < tail && across < log_width;
             wire               core     = body && back < (tail >>> 1) && across < log_width - 11'sd48;
-            assign particle_tint[set]        = bin[2:0] + hash2[10:8];
-            assign particle_color_level[set] = body ? fade : OFF;
-            assign particle_white_level[set] = core ? fade : OFF;
+            assign particle_tint[set*3 +: 3]        = bin[2:0] + hash2[10:8];
+            assign particle_color_level[set*4 +: 4] = body ? fade : OFF;
+            assign particle_white_level[set*4 +: 4] = core ? fade : OFF;
         end
     endgenerate
 
     // ------------------------------------------------------------------ add it all up
     // All white light: the brightest source wins.
     wire [3:0] white_level = brighter(brighter(brighter(ray_white_level, glow_white_level), brighter(flare_white_level, spark_white_level)),
-                                      brighter(brighter(spoke_white_level[0], spoke_white_level[1]),
-                                               brighter(particle_white_level[0], particle_white_level[1])));
+                                      brighter(brighter(spoke_white_level[3:0], spoke_white_level[7:4]),
+                                               brighter(particle_white_level[3:0], particle_white_level[7:4])));
 
     localparam TERMS = 12;
-    wire [17:0] term [0:TERMS-1];
-    assign term[0]  = at_level(C_FFFFFF, white_level);
-    assign term[1]  = at_level(ray_color, ray_color_level);
-    assign term[2]  = at_level(spectrum(fan_position[5:3]), fan_color_level);
-    assign term[3]  = at_level(C_477CFF, glow0_now);
-    assign term[4]  = at_level(C_FFBEF7, glow1_now);
-    assign term[5]  = at_level(burst_glow_inner ? C_7ECAFF : C_F281CB, burst_glow_now);
-    assign term[6]  = at_level(spectrum(spark_bin[2:0]), spark_color_level);
-    assign term[7]  = at_level(spectrum(spoke_tint[0]), spoke_color_level[0]);
-    assign term[8]  = at_level(spectrum(spoke_tint[1]), spoke_color_level[1]);
-    assign term[9]  = at_level(spectrum(ring), ring_color_level);
-    assign term[10] = at_level(spectrum(particle_tint[0]), particle_color_level[0]);
-    assign term[11] = at_level(spectrum(particle_tint[1]), particle_color_level[1]);
+    wire [18*TERMS-1:0] term;               // 18 bits per term
+    assign term[0*18 +: 18]  = at_level(C_FFFFFF, white_level);
+    assign term[1*18 +: 18]  = at_level(ray_color, ray_color_level);
+    assign term[2*18 +: 18]  = at_level(spectrum(fan_position[5:3]), fan_color_level);
+    assign term[3*18 +: 18]  = at_level(C_477CFF, glow0_now);
+    assign term[4*18 +: 18]  = at_level(C_FFBEF7, glow1_now);
+    assign term[5*18 +: 18]  = at_level(burst_glow_inner ? C_7ECAFF : C_F281CB, burst_glow_now);
+    assign term[6*18 +: 18]  = at_level(spectrum(spark_bin[2:0]), spark_color_level);
+    assign term[7*18 +: 18]  = at_level(spectrum(spoke_tint[2:0]), spoke_color_level[3:0]);
+    assign term[8*18 +: 18]  = at_level(spectrum(spoke_tint[5:3]), spoke_color_level[7:4]);
+    assign term[9*18 +: 18]  = at_level(spectrum(ring), ring_color_level);
+    assign term[10*18 +: 18] = at_level(spectrum(particle_tint[2:0]), particle_color_level[3:0]);
+    assign term[11*18 +: 18] = at_level(spectrum(particle_tint[5:3]), particle_color_level[7:4]);
 
     reg [9:0] red_sum, green_sum, blue_sum;
     integer   n;
     always @* begin
         red_sum = 10'd0; green_sum = 10'd0; blue_sum = 10'd0;
         for (n = 0; n < TERMS; n = n + 1) begin
-            red_sum   = red_sum   + {4'd0, term[n][17:12]};
-            green_sum = green_sum + {4'd0, term[n][11:6]};
-            blue_sum  = blue_sum  + {4'd0, term[n][5:0]};
+            red_sum   = red_sum   + {4'd0, term[n*18+12 +: 6]};
+            green_sum = green_sum + {4'd0, term[n*18+6 +: 6]};
+            blue_sum  = blue_sum  + {4'd0, term[n*18+0 +: 6]};
         end
     end
     assign light = {(red_sum   > 10'd63) ? 6'd63 : red_sum[5:0],
