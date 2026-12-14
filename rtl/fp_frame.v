@@ -46,6 +46,9 @@ module fp_frame (
     input  wire [9:0]  flare2_a, flare2_tall, flare2_b,
     input  wire [10:0] ring_log,            // fine log of the innermost ring's radius
     input  wire        particles_on,
+    // ---- the prism the sequencer is following, and the moment its center is drawn
+    input  wire [4:0]  watch,
+    output wire        watch_here,
     // ---- per-frame setup: the two shooting stars (see fp_shooting_star)
     input  wire [5:0]  star_a_age,
     input  wire [8:0]  star_a_path,
@@ -68,11 +71,12 @@ module fp_frame (
     wire        far_opaque, middle_opaque, near_opaque;
     wire [17:0] far_paint,  middle_paint,  near_paint;
     wire [17:0] far_light,  middle_light,  near_light;
-    fp_bird_plane #(.PLANE(1)) far_plane    (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+    wire far_here, middle_here, near_here;
+    fp_bird_plane #(.PLANE(1)) far_plane    (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(far_here),
         .opaque(far_opaque),    .paint(far_paint),    .light(far_light));
-    fp_bird_plane #(.PLANE(2)) middle_plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+    fp_bird_plane #(.PLANE(2)) middle_plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(middle_here),
         .opaque(middle_opaque), .paint(middle_paint), .light(middle_light));
-    fp_bird_plane #(.PLANE(3)) near_plane   (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+    fp_bird_plane #(.PLANE(3)) near_plane   (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(near_here),
         .opaque(near_opaque),   .paint(near_paint),   .light(near_light));
 
     // ------------------------------------------------------------------ light
@@ -125,6 +129,7 @@ module fp_frame (
                  + {1'b0, channel >= dither_threshold_3(where)};
     endfunction
     wire visible = pixel_x < 10'd640 && pixel_y < 10'd480;
+    assign watch_here = visible && (far_here || middle_here || near_here);     // (the planes' arithmetic repeats outside the picture)
     assign rgb = visible ? {quantize(lit[17:12], bayer_cell), quantize(lit[11:6], bayer_cell), quantize(lit[5:0], bayer_cell)} : 6'd0;
 
 endmodule

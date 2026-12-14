@@ -3482,6 +3482,30 @@ function automatic [8:0] seq_fan_reach(input [1:0] index);
     endcase
 endfunction
 
+function automatic [8:0] seq_white_glow_log(input [4:0] index);
+    case (index)
+        5'd0: seq_white_glow_log = 9'd82;
+        5'd1: seq_white_glow_log = 9'd82;
+        5'd2: seq_white_glow_log = 9'd90;
+        5'd3: seq_white_glow_log = 9'd90;
+        5'd4: seq_white_glow_log = 9'd96;
+        5'd5: seq_white_glow_log = 9'd96;
+        5'd6: seq_white_glow_log = 9'd96;
+        5'd7: seq_white_glow_log = 9'd114;
+        5'd8: seq_white_glow_log = 9'd114;
+        5'd9: seq_white_glow_log = 9'd118;
+        5'd10: seq_white_glow_log = 9'd122;
+        5'd11: seq_white_glow_log = 9'd122;
+        5'd12: seq_white_glow_log = 9'd128;
+        5'd13: seq_white_glow_log = 9'd133;
+        5'd14: seq_white_glow_log = 9'd138;
+        5'd15: seq_white_glow_log = 9'd140;
+        5'd16: seq_white_glow_log = 9'd142;
+        5'd17: seq_white_glow_log = 9'd146;
+        default: seq_white_glow_log = 9'd0;
+    endcase
+endfunction
+
 localparam [8:0]  SEQ_GLOW0_LOG = 9'd205;
 localparam [8:0]  SEQ_GLOW1_LOG = 9'd163;
 localparam [15:0] SEQ_LFSR_RESET = 16'hc0de;

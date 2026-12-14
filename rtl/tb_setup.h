@@ -39,6 +39,7 @@ template <class Top> static void apply_setup(Top* top, std::map<std::string, lon
     top->flare2_b = s["flare2_b"] & 0x3ffL;
     top->ring_log = s["ring_log"] & 0x7ffL;
     top->particles_on = s["particles_on"] & 0x1L;
+    top->watch = s["watch"] & 0x1fL;
     top->star_a_age = s["star_a_age"] & 0x3fL;
     top->star_a_path = s["star_a_path"] & 0x1ffL;
     top->star_b_age = s["star_b_age"] & 0x3fL;

@@ -15,6 +15,7 @@ static void tick(Vfp_tb* top) { top->clk = 0; top->eval(); top->clk = 1; top->ev
 int main(int argc, char** argv) {
     Vfp_tb* top = new Vfp_tb;
     FILE* out = fopen(argv[1], "wb");
+    FILE* seen = fopen("build/seen.txt", "w");     // per setup: how often and where the watched prism's center was flagged
     for (int a = 2; a < argc; a++) {
         std::map<std::string, long> s;
         std::ifstream in(argv[a]);
@@ -24,9 +25,11 @@ int main(int argc, char** argv) {
         // The horizontal blanking of the line before: the sky prepares its first two columns
         // there, and its last pixel loads the shooting star's running sums.
         for (int x = 640; x < 800; x++) { top->pixel_x = x; top->pixel_y = 524; tick(top); }
+        int flags = 0, flag_x = -1, flag_y = -1;
         for (int y = 0; y < 525; y++) for (int x = 0; x < 800; x++) {
             top->pixel_x = x; top->pixel_y = y;
             top->clk = 0; top->eval();
+            if (top->watch_here) { flags++; flag_x = x; flag_y = y; }
             if (x < 640 && y < 480) {
                 for (int p = 0; p < 3; p++) {
                     fputc((top->plane_opaque >> p) & 1, out);
@@ -38,7 +41,9 @@ int main(int argc, char** argv) {
             }
             top->clk = 1; top->eval();
         }
+        fprintf(seen, "%d %d %d\n", flags, flag_x, flag_y);
     }
+    fclose(seen);
     fclose(out);
     return 0;
 }

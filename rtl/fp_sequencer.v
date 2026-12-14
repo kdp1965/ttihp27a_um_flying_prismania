@@ -12,6 +12,10 @@
  *   - Shooting stars cross the screen, up to two at once, each along one of a small family
  *     of lines chosen at random when it enters (see fp_shooting_star).
  *
+ *   - The struck prism is followed by watching for it in the picture: its plane flags the
+ *     pixel at its center, and the scan position is noted.  The light is centered where the
+ *     prism was one frame ago.
+ *
  * There is no multiplier here: every curve over time is a table of the age, and distances that
  * grow steadily are registers stepped once a frame.
  *
@@ -36,8 +40,9 @@ module fp_sequencer #(
     input  wire        burst_request,       // high: make the next hit a starburst
     input  wire [9:0]  pixel_x,             // 0..799
     input  wire [9:0]  pixel_y,             // 0..524
-    input  wire [10:0] frame,
+    input  wire        watch_here,          // the pixel now being drawn is the center of the watched prism
     // ---- the light engine's setup
+    output wire [4:0]  watch,               // the prism to follow: the one struck or, in a search, the candidate
     output wire [9:0]  center_x,
     output wire [8:0]  center_y,
     output wire [15:0] seed,
@@ -100,6 +105,8 @@ module fp_sequencer #(
     reg [2:0]        spread;                // the spray's width, 0..5
     reg [10:0]       head;                  // distance of the ray's head from the prism
     reg [10:0]       travel;                // the sparks' common distance scale
+    reg [9:0]        seen_x, center_x_now;  // where the watched prism was seen this frame; where the light is centered
+    reg [8:0]        seen_y, center_y_now;
     reg [3:0]        star_gap;              // frames that must still pass before another star may enter
     reg [5:0]        age_a, age_b;          // the two stars: frames since each entered
     reg [8:0]        path_a, path_b;        //   and the line each flies along (see fp_shooting_star)
@@ -119,44 +126,11 @@ module fp_sequencer #(
     wire [15:0] random = lfsr_frame(lfsr);
 
     // ------------------------------------------------------------------ where a prism is
-    // The same motion as in fp_bird_plane, for one bird: the target, or, at the tick of a
-    // search frame, the candidate being considered.
-    wire [4:0] bird = (tick && phase == SEARCH) ? candidate : target;
-    wire [9:0] bird_x0;
-    wire [8:0] bird_y0, bird_white_glow_log;
-    wire [7:0] bird_phase, bird_spin;
-    wire [1:0] bird_beat, bird_plane;
-    fp_bird_rom bird_rom (.bird(bird), .x0(bird_x0), .y0(bird_y0), .phase(bird_phase), .spin(bird_spin),
-                          .beat(bird_beat), .plane(bird_plane), .white_glow_log(bird_white_glow_log));
-
-    wire [12:0] plane_frames     = bird_plane * frame;
-    wire [15:0] scroll_x_product = plane_frames * 3'd5;
-    wire [16:0] scroll_y_product = plane_frames * 4'd15;
-    wire [10:0] scroll_x_long    = scroll_x_product[14:4];
-    wire [10:0] scroll_y_long    = scroll_y_product[16:6];
-    wire [9:0]  scroll_x = (scroll_x_long >= 11'd1280) ? scroll_x_long - 11'd1280 :
-                           (scroll_x_long >= 11'd640)  ? scroll_x_long - 11'd640  : scroll_x_long[9:0];
-    wire [8:0]  scroll_y = (scroll_y_long >= 11'd960)  ? scroll_y_long - 11'd960  :
-                           (scroll_y_long >= 11'd480)  ? scroll_y_long - 11'd480  : scroll_y_long[8:0];
-
-    wire signed [31:0] minus_frame = -s32({21'd0, frame});
-    wire signed [31:0] half_back   = minus_frame >>> 1;
-    wire [7:0]  beat_extra  = (bird_beat == 2'd0) ? half_back[7:0] : (bird_beat == 2'd1) ? 8'd0 :
-                              (bird_beat == 2'd2) ? frame[8:1]     : frame[7:0];
-    wire [7:0]  flap_phase  = {frame[5:0], 2'b0} + beat_extra + bird_phase;
-    wire [10:0] slow_frame  = frame - {3'b0, frame[10:3]};
-    wire signed [31:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
-    wire signed [31:0] sway_flap_wave = triangle(flap_phase - 8'd37);
-    wire signed [31:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
-    wire signed [31:0] sway_x = (bird_plane == 2'd1) ? sway_x_wave >>> 5 : sway_x_wave >>> 4;
-    wire signed [31:0] sway_y = ((bird_plane == 2'd3) ? sway_flap_wave >>> 5 : sway_flap_wave >>> 6)
-                              + ((bird_plane == 2'd1) ? sway_y_wave >>> 5 : (bird_plane == 2'd2) ? sway_y_wave >>> 4 : sway_y_wave >>> 3);
-
-    wire signed [31:0] bird_x_long = s32({22'd0, bird_x0}) - s32({22'd0, scroll_x}) + sway_x;
-    wire signed [31:0] bird_y_long = s32({23'd0, bird_y0}) + s32({23'd0, scroll_y}) + sway_y;
-    wire signed [31:0] bird_x = bird_x_long[31] ? bird_x_long + 32'sd640 : (bird_x_long >= 32'sd640) ? bird_x_long - 32'sd640 : bird_x_long;
-    wire signed [31:0] bird_y = bird_y_long[31] ? bird_y_long + 32'sd480 : (bird_y_long >= 32'sd480) ? bird_y_long - 32'sd480 : bird_y_long;
-    wire away_from_edge = !ENABLE_FOLLOW || bird_x >= 32'sd64 && bird_x < 32'sd576 && bird_y >= 32'sd64 && bird_y < 32'sd416;
+    // The picture flags the pixel at the center of the prism numbered 'watch' as the scan
+    // passes it.  Noting the scan position there gives the prism's place in this frame without
+    // repeating the bird planes' arithmetic; the light is centered on it in the next frame.
+    assign watch = (phase == SEARCH) ? candidate : target;
+    wire away_from_edge = !ENABLE_FOLLOW || seen_x >= 10'd64 && seen_x < 10'd576 && seen_y >= 9'd64 && seen_y < 9'd416;
 
     // ------------------------------------------------------------------ one step per frame
     wire        before_hit   = age_now[8];
@@ -195,12 +169,19 @@ module fp_sequencer #(
             candidate <= 5'd0;  target <= 5'd0;  seed_now <= 16'd0;  burst <= 1'b0;  angle <= 8'd0;
             bend_sign <= 1'b0;  bend <= 9'd192;  speed <= 3'd0;  ray_length_choice <= 2'd0;  reach <= 2'd0;
             spread <= 3'd0;  head <= 11'd0;  travel <= 11'd0;
+            seen_x <= 10'd0;  seen_y <= 9'd0;  center_x_now <= 10'd0;  center_y_now <= 9'd0;
             star_gap <= 4'd0;  age_a <= STAR_IDLE;  age_b <= STAR_IDLE;  path_a <= 9'd0;  path_b <= 9'd0;
         end else begin
             if (burst_request)
                 burst_pending <= 1'b1;
+            if (watch_here) begin
+                seen_x <= pixel_x;
+                seen_y <= pixel_y[8:0];
+            end
             if (tick) begin
                 lfsr  <= random;
+                center_x_now <= seen_x;
+                center_y_now <= seen_y;
                 phase <= phase_next;
 
                 // The clock of the event.
@@ -274,8 +255,8 @@ module fp_sequencer #(
     wire [3:0]  burst_now   = bursting ? seq_burst_level(curve_age) : OFF;
     wire [11:0] spoke_product = curve_age * 5'd21;
 
-    assign center_x       = ENABLE_FOLLOW ? bird_x[9:0] : 10'd320;
-    assign center_y       = ENABLE_FOLLOW ? bird_y[8:0] : 9'd240;
+    assign center_x       = ENABLE_FOLLOW ? center_x_now : 10'd320;
+    assign center_y       = ENABLE_FOLLOW ? center_y_now : 9'd240;
     assign seed           = seed_now;
     assign age            = before_hit ? 8'd0 : age_now[7:0];
     assign ray_angle      = {angle, 4'b0} + 12'd2048;
@@ -290,7 +271,7 @@ module fp_sequencer #(
     assign fan_level      = hit ? seq_fan_level(curve_age) : OFF;
     assign glow0_log      = SEQ_GLOW0_LOG;
     assign glow1_log      = SEQ_GLOW1_LOG;
-    assign white_glow_log = bird_white_glow_log;
+    assign white_glow_log = seq_white_glow_log(target);
     assign glow0_level    = hit ? seq_glow0_level(curve_age) : OFF;
     assign glow1_level    = hit ? seq_glow1_level(curve_age) : OFF;
     assign white_glow_level = hit ? seq_white_level(curve_age) : OFF;

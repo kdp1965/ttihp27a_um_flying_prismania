@@ -53,13 +53,15 @@ module fp_core (
     wire [9:0] flare2_b;
     wire [10:0] ring_log;
     wire particles_on;
+    wire [4:0] watch;
     wire [5:0] star_a_age;
     wire [8:0] star_a_path;
     wire [5:0] star_b_age;
     wire [8:0] star_b_path;
-
+    // What the picture tells the sequencer.
+    wire watch_here;
     fp_sequencer sequencer (.clk(clk), .rst_n(rst_n), .advance(advance), .burst_request(burst_request),
-        .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
+        .pixel_x(pixel_x), .pixel_y(pixel_y),
         .center_x(center_x), .center_y(center_y), .seed(seed), .age(age), .ray_angle(ray_angle),
         .ray_head(ray_head), .ray_length(ray_length), .ray_level(ray_level), .fan_angle(fan_angle), .fan_mirror(fan_mirror),
         .fan_half(fan_half), .fan_inverse(fan_inverse), .fan_log_length(fan_log_length), .fan_level(fan_level), .glow0_log(glow0_log),
@@ -67,7 +69,8 @@ module fp_core (
         .flare_a(flare_a), .flare_tall(flare_tall), .flare_b(flare_b), .flare_level(flare_level), .spark_on(spark_on),
         .spark_travel(spark_travel), .burst_level(burst_level), .burst_white_level(burst_white_level), .burst_glow_level(burst_glow_level), .spoke_turn(spoke_turn),
         .spoke_log_grow(spoke_log_grow), .flare2_a(flare2_a), .flare2_tall(flare2_tall), .flare2_b(flare2_b), .ring_log(ring_log),
-        .particles_on(particles_on), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age), .star_b_path(star_b_path));
+        .particles_on(particles_on), .watch(watch), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age),
+        .star_b_path(star_b_path), .watch_here(watch_here));
 
     fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
         .center_x(center_x), .center_y(center_y), .seed(seed), .age(age), .ray_angle(ray_angle),
@@ -77,7 +80,8 @@ module fp_core (
         .flare_a(flare_a), .flare_tall(flare_tall), .flare_b(flare_b), .flare_level(flare_level), .spark_on(spark_on),
         .spark_travel(spark_travel), .burst_level(burst_level), .burst_white_level(burst_white_level), .burst_glow_level(burst_glow_level), .spoke_turn(spoke_turn),
         .spoke_log_grow(spoke_log_grow), .flare2_a(flare2_a), .flare2_tall(flare2_tall), .flare2_b(flare2_b), .ring_log(ring_log),
-        .particles_on(particles_on), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age), .star_b_path(star_b_path),
+        .particles_on(particles_on), .watch(watch), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age),
+        .star_b_path(star_b_path), .watch_here(watch_here),
         .rgb(rgb));
 
 endmodule

@@ -24,8 +24,14 @@ raw = build / "out.raw"
 subprocess.run([str(build / "obj_dir" / "Vfp_tb"), str(raw)] + [str(p) for p, _ in setups], check=True)
 data = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W, 25).astype(np.int32)
 bad = 0
+flagged = [[int(v) for v in line.split()] for line in (build / "seen.txt").read_text().split("\n") if line]
 for i, (f, (_, s)) in enumerate(zip(frames, setups)):
     report = []
+    # The picture must flag the center of the watched prism exactly once, where the model puts it.
+    here_x, here_y = fancy.bird_center(s["watch"], f % fancy.PERIOD)
+    if flagged[i] != [1, here_x, here_y]:
+        print(f"   prism {s['watch']} center: flagged {flagged[i][0]} times, last at {flagged[i][1:]}; the model has it at {(here_x, here_y)}")
+        bad += 1
     for plane in (1, 2, 3):
         opaque, paint, light = fancy.bird_plane(plane, f)
         got = data[i, :, :, (plane - 1) * 7:(plane - 1) * 7 + 7]

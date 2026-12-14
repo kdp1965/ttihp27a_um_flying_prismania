@@ -4,15 +4,20 @@
   check_seq.py [FRAMES]        default 4200 (about 70 seconds: 26 events, several starbursts)
 """
 import pathlib, subprocess, sys
+import numpy as np
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "model"))
 import fancy
 
 frames = int(sys.argv[1]) if len(sys.argv) > 1 else 4200
 
+# Where every prism is in every frame: the bench flags the watched one's center, as the picture would.
+centers = here / "build" / "centers.bin"
+np.array([[fancy.bird_center(i, n % fancy.PERIOD) for i in range(len(fancy.BIRDS))] for n in range(frames)], dtype="<u2").tofile(centers)
+
 def run(requests):
     """Compare a run in which the starburst button is down during the given (from, to) frame ranges."""
-    text = subprocess.run([str(here / "build" / "obj_seq" / "Vfp_sequencer"), str(frames)] + [f"{a}:{b}" for a, b in requests],
+    text = subprocess.run([str(here / "build" / "obj_seq" / "Vfp_sequencer"), str(frames), str(centers)] + [f"{a}:{b}" for a, b in requests],
                           capture_output=True, text=True, check=True).stdout
     machine = fancy.Sequencer()
     bad, seen = 0, dict(hits=0, starbursts=0, stars=0, pairs=0)

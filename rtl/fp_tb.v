@@ -42,11 +42,13 @@ module fp_tb (
     input  wire [9:0] flare2_b,
     input  wire [10:0] ring_log,
     input  wire particles_on,
+    input  wire [4:0] watch,
     input  wire [5:0] star_a_age,
     input  wire [8:0] star_a_path,
     input  wire [5:0] star_b_age,
     input  wire [8:0] star_b_path,
     output wire [5:0]  rgb,
+    output wire        watch_here,
     output wire [2:0]  plane_opaque,
     output wire [53:0] plane_paint,
     output wire [53:0] plane_light,
@@ -89,11 +91,12 @@ module fp_tb (
         .flare2_b(flare2_b),
         .ring_log(ring_log),
         .particles_on(particles_on),
+        .watch(watch),
         .star_a_age(star_a_age),
         .star_a_path(star_a_path),
         .star_b_age(star_b_age),
         .star_b_path(star_b_path),
-        .rgb(rgb));
+        .watch_here(watch_here), .rgb(rgb));
     assign plane_opaque = {picture.near_opaque, picture.middle_opaque, picture.far_opaque};
     assign plane_paint  = {picture.near_paint, picture.middle_paint, picture.far_paint};
     assign plane_light  = {picture.near_light, picture.middle_light, picture.far_light};

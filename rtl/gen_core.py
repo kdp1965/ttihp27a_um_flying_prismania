@@ -55,7 +55,7 @@ module fp_core (
 {chr(10).join(wire(w, n) for w, n in setup)}
 {("    // What the picture tells the sequencer." + chr(10) + chr(10).join(wire(w, n) for w, n in feedback)) if feedback else ""}
     fp_sequencer sequencer (.clk(clk), .rst_n(rst_n), .advance(advance), .burst_request(burst_request),
-        .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
+        .pixel_x(pixel_x), .pixel_y(pixel_y),
 {connections(names).rstrip(",")});
 
     fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),

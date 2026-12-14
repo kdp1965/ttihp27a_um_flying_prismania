@@ -10,6 +10,9 @@
  *   paint  : its color, {red, green, blue} six bits each
  *   light  : two white glints to add on top (may fall outside the opaque part)
  *
+ * It also says when the pixel being drawn is the exact center of the bird numbered 'watch'.
+ * The sequencer uses that to learn where a prism is without working it out a second time.
+ *
  * Kept small on purpose: a bird's 1/size is a 5-bit number times a per-plane power of two,
  * sways and sparkles are triangle waves, edge slopes have six fraction bits and meet 7-bit
  * distances, the wings have five poses in three shades, and the far plane uses a quarter-size
@@ -35,6 +38,8 @@ module fp_bird_plane #(
     input  wire [9:0]  pixel_x,
     input  wire [8:0]  pixel_y,
     input  wire [10:0] frame,
+    input  wire [4:0]  watch,               // a bird's number: flag the pixel at its center
+    output wire        watch_here,
     output wire        opaque,
     output wire [17:0] paint,
     output wire [17:0] light
@@ -70,6 +75,7 @@ module fp_bird_plane #(
 
     // ------------------------------------------------------------------ which bird
     wire       hit;
+    wire [4:0] bird_number;
     wire [9:0] bird_x0;
     wire [8:0] bird_y0;
     wire [4:0] bird_inverse;
@@ -78,13 +84,13 @@ module fp_bird_plane #(
 
     generate
         if (PLANE == 1) begin : plane
-            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end else if (PLANE == 2) begin : plane
-            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end else begin : plane
-            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end
     endgenerate
@@ -124,6 +130,7 @@ module fp_bird_plane #(
     wire signed [31:0] wrap_y = (raw_y >= 32'sd240)  ? raw_y - 32'sd480 : (raw_y < -32'sd240) ? raw_y + 32'sd480 : raw_y;
     wire signed [31:0] offset_x_long = wrap_x - sway_x;
     wire signed [31:0] offset_y_long = wrap_y - sway_y;
+    assign watch_here = hit && bird_number == watch && offset_x_long == 32'sd0 && offset_y_long == 32'sd0;
     wire signed [31:0] offset_x = sx9(offset_x_long[8:0]);     // inside a bird's box these fit nine bits
     wire signed [31:0] offset_y = sx9(offset_y_long[8:0]);
 

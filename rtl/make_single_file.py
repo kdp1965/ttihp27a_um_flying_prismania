@@ -9,7 +9,7 @@ import pathlib, re
 here = pathlib.Path(__file__).resolve().parent
 ORDER = ["tt_um_pettit_flying_prisms_fancy.v", "fp_top.v", "fp_video.v", "fp_core.v", "fp_sequencer.v", "fp_frame.v",
          "fp_sky.v", "fp_stars.v", "fp_bird_plane.v", "fp_impact.v", "fp_polar.v", "fp_shooting_star.v", "fp_streak.v",
-         "fp_bird_select.v", "fp_bird_rom.v", "fp_crystal_rom.v", "fp_wing_rom.v"]
+         "fp_bird_select.v", "fp_crystal_rom.v", "fp_wing_rom.v"]
 
 # Split the tables file into named items: functions (with the comment above them) and localparams.
 items, pending = [], []

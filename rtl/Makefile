@@ -6,7 +6,7 @@ YOSYS   ?= ../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/yowasp-yosys
 LIBERTY ?= /Users/Ken2/projects/fossi/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
 SOURCES  = fp_tb.v fp_frame.v fp_sky.v fp_stars.v fp_shooting_star.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v
 FRAMES  ?= 20 40 68 100 350 380 400 430 p50 p150 p180 p540 p560 p600
-DESIGN   = fp_core.v fp_sequencer.v fp_bird_rom.v $(filter-out fp_tb.v,$(SOURCES))
+DESIGN   = fp_core.v fp_sequencer.v $(filter-out fp_tb.v,$(SOURCES))
 CORE_FRAMES ?= 0 1 20 31 45 68 100 130 350 376 390 420
 
 tables:
@@ -21,8 +21,8 @@ check: build/obj_dir/Vfp_tb
 	$(PYTHON) check.py $(FRAMES)
 
 # The sequencer alone, from reset, against the model (fast: thousands of frames).
-build/obj_seq/Vfp_sequencer: fp_sequencer.v fp_bird_rom.v fp_tables.vh tb_seq.cpp tb_seq_outputs.h Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I. --top-module fp_sequencer --Mdir build/obj_seq fp_sequencer.v fp_bird_rom.v tb_seq.cpp -CFLAGS "-I.." > build/verilator_seq.log 2>&1 || (tail -40 build/verilator_seq.log; false)
+build/obj_seq/Vfp_sequencer: fp_sequencer.v fp_tables.vh tb_seq.cpp tb_seq_outputs.h Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I. --top-module fp_sequencer --Mdir build/obj_seq fp_sequencer.v tb_seq.cpp -CFLAGS "-I.." > build/verilator_seq.log 2>&1 || (tail -40 build/verilator_seq.log; false)
 check_seq: build/obj_seq/Vfp_sequencer
 	$(PYTHON) check_seq.py
 

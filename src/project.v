@@ -217,13 +217,15 @@ module fp_core (
     wire [9:0] flare2_b;
     wire [10:0] ring_log;
     wire particles_on;
+    wire [4:0] watch;
     wire [5:0] star_a_age;
     wire [8:0] star_a_path;
     wire [5:0] star_b_age;
     wire [8:0] star_b_path;
-
+    // What the picture tells the sequencer.
+    wire watch_here;
     fp_sequencer sequencer (.clk(clk), .rst_n(rst_n), .advance(advance), .burst_request(burst_request),
-        .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
+        .pixel_x(pixel_x), .pixel_y(pixel_y),
         .center_x(center_x), .center_y(center_y), .seed(seed), .age(age), .ray_angle(ray_angle),
         .ray_head(ray_head), .ray_length(ray_length), .ray_level(ray_level), .fan_angle(fan_angle), .fan_mirror(fan_mirror),
         .fan_half(fan_half), .fan_inverse(fan_inverse), .fan_log_length(fan_log_length), .fan_level(fan_level), .glow0_log(glow0_log),
@@ -231,7 +233,8 @@ module fp_core (
         .flare_a(flare_a), .flare_tall(flare_tall), .flare_b(flare_b), .flare_level(flare_level), .spark_on(spark_on),
         .spark_travel(spark_travel), .burst_level(burst_level), .burst_white_level(burst_white_level), .burst_glow_level(burst_glow_level), .spoke_turn(spoke_turn),
         .spoke_log_grow(spoke_log_grow), .flare2_a(flare2_a), .flare2_tall(flare2_tall), .flare2_b(flare2_b), .ring_log(ring_log),
-        .particles_on(particles_on), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age), .star_b_path(star_b_path));
+        .particles_on(particles_on), .watch(watch), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age),
+        .star_b_path(star_b_path), .watch_here(watch_here));
 
     fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
         .center_x(center_x), .center_y(center_y), .seed(seed), .age(age), .ray_angle(ray_angle),
@@ -241,7 +244,8 @@ module fp_core (
         .flare_a(flare_a), .flare_tall(flare_tall), .flare_b(flare_b), .flare_level(flare_level), .spark_on(spark_on),
         .spark_travel(spark_travel), .burst_level(burst_level), .burst_white_level(burst_white_level), .burst_glow_level(burst_glow_level), .spoke_turn(spoke_turn),
         .spoke_log_grow(spoke_log_grow), .flare2_a(flare2_a), .flare2_tall(flare2_tall), .flare2_b(flare2_b), .ring_log(ring_log),
-        .particles_on(particles_on), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age), .star_b_path(star_b_path),
+        .particles_on(particles_on), .watch(watch), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age),
+        .star_b_path(star_b_path), .watch_here(watch_here),
         .rgb(rgb));
 
 endmodule
@@ -259,6 +263,10 @@ endmodule
  *     frames the next event takes its turn.
  *   - Shooting stars cross the screen, up to two at once, each along one of a small family
  *     of lines chosen at random when it enters (see fp_shooting_star).
+ *
+ *   - The struck prism is followed by watching for it in the picture: its plane flags the
+ *     pixel at its center, and the scan position is noted.  The light is centered where the
+ *     prism was one frame ago.
  *
  * There is no multiplier here: every curve over time is a table of the age, and distances that
  * grow steadily are registers stepped once a frame.
@@ -283,8 +291,9 @@ module fp_sequencer #(
     input  wire        burst_request,       // high: make the next hit a starburst
     input  wire [9:0]  pixel_x,             // 0..799
     input  wire [9:0]  pixel_y,             // 0..524
-    input  wire [10:0] frame,
+    input  wire        watch_here,          // the pixel now being drawn is the center of the watched prism
     // ---- the light engine's setup
+    output wire [4:0]  watch,               // the prism to follow: the one struck or, in a search, the candidate
     output wire [9:0]  center_x,
     output wire [8:0]  center_y,
     output wire [15:0] seed,
@@ -2555,20 +2564,35 @@ module fp_sequencer #(
         endcase
     endfunction
 
+    function automatic [8:0] seq_white_glow_log(input [4:0] index);
+        case (index)
+            5'd0: seq_white_glow_log = 9'd82;
+            5'd1: seq_white_glow_log = 9'd82;
+            5'd2: seq_white_glow_log = 9'd90;
+            5'd3: seq_white_glow_log = 9'd90;
+            5'd4: seq_white_glow_log = 9'd96;
+            5'd5: seq_white_glow_log = 9'd96;
+            5'd6: seq_white_glow_log = 9'd96;
+            5'd7: seq_white_glow_log = 9'd114;
+            5'd8: seq_white_glow_log = 9'd114;
+            5'd9: seq_white_glow_log = 9'd118;
+            5'd10: seq_white_glow_log = 9'd122;
+            5'd11: seq_white_glow_log = 9'd122;
+            5'd12: seq_white_glow_log = 9'd128;
+            5'd13: seq_white_glow_log = 9'd133;
+            5'd14: seq_white_glow_log = 9'd138;
+            5'd15: seq_white_glow_log = 9'd140;
+            5'd16: seq_white_glow_log = 9'd142;
+            5'd17: seq_white_glow_log = 9'd146;
+            default: seq_white_glow_log = 9'd0;
+        endcase
+    endfunction
+
     localparam [8:0]  SEQ_GLOW0_LOG = 9'd205;
 
     localparam [8:0]  SEQ_GLOW1_LOG = 9'd163;
 
     localparam [15:0] SEQ_LFSR_RESET = 16'hc0de;
-
-    // A triangle wave, 256 steps per cycle, -64..64: the cheap stand-in for a sine.
-    function automatic signed [31:0] triangle(input [7:0] phase);
-        reg signed [31:0] size;
-        begin
-            size     = phase[6] ? 32'sd64 - s32({26'd0, phase[5:0]}) : s32({26'd0, phase[5:0]});
-            triangle = phase[7] ? -size : size;
-        end
-    endfunction
 
     // Brightness levels: 0 is full, each step about 0.71 times dimmer, 12 and above is off.
     localparam [3:0] OFF = 4'd15;
@@ -2608,6 +2632,8 @@ module fp_sequencer #(
     reg [2:0]        spread;                // the spray's width, 0..5
     reg [10:0]       head;                  // distance of the ray's head from the prism
     reg [10:0]       travel;                // the sparks' common distance scale
+    reg [9:0]        seen_x, center_x_now;  // where the watched prism was seen this frame; where the light is centered
+    reg [8:0]        seen_y, center_y_now;
     reg [3:0]        star_gap;              // frames that must still pass before another star may enter
     reg [5:0]        age_a, age_b;          // the two stars: frames since each entered
     reg [8:0]        path_a, path_b;        //   and the line each flies along (see fp_shooting_star)
@@ -2627,44 +2653,11 @@ module fp_sequencer #(
     wire [15:0] random = lfsr_frame(lfsr);
 
     // ------------------------------------------------------------------ where a prism is
-    // The same motion as in fp_bird_plane, for one bird: the target, or, at the tick of a
-    // search frame, the candidate being considered.
-    wire [4:0] bird = (tick && phase == SEARCH) ? candidate : target;
-    wire [9:0] bird_x0;
-    wire [8:0] bird_y0, bird_white_glow_log;
-    wire [7:0] bird_phase, bird_spin;
-    wire [1:0] bird_beat, bird_plane;
-    fp_bird_rom bird_rom (.bird(bird), .x0(bird_x0), .y0(bird_y0), .phase(bird_phase), .spin(bird_spin),
-                          .beat(bird_beat), .plane(bird_plane), .white_glow_log(bird_white_glow_log));
-
-    wire [12:0] plane_frames     = bird_plane * frame;
-    wire [15:0] scroll_x_product = plane_frames * 3'd5;
-    wire [16:0] scroll_y_product = plane_frames * 4'd15;
-    wire [10:0] scroll_x_long    = scroll_x_product[14:4];
-    wire [10:0] scroll_y_long    = scroll_y_product[16:6];
-    wire [9:0]  scroll_x = (scroll_x_long >= 11'd1280) ? scroll_x_long - 11'd1280 :
-                           (scroll_x_long >= 11'd640)  ? scroll_x_long - 11'd640  : scroll_x_long[9:0];
-    wire [8:0]  scroll_y = (scroll_y_long >= 11'd960)  ? scroll_y_long - 11'd960  :
-                           (scroll_y_long >= 11'd480)  ? scroll_y_long - 11'd480  : scroll_y_long[8:0];
-
-    wire signed [31:0] minus_frame = -s32({21'd0, frame});
-    wire signed [31:0] half_back   = minus_frame >>> 1;
-    wire [7:0]  beat_extra  = (bird_beat == 2'd0) ? half_back[7:0] : (bird_beat == 2'd1) ? 8'd0 :
-                              (bird_beat == 2'd2) ? frame[8:1]     : frame[7:0];
-    wire [7:0]  flap_phase  = {frame[5:0], 2'b0} + beat_extra + bird_phase;
-    wire [10:0] slow_frame  = frame - {3'b0, frame[10:3]};
-    wire signed [31:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
-    wire signed [31:0] sway_flap_wave = triangle(flap_phase - 8'd37);
-    wire signed [31:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
-    wire signed [31:0] sway_x = (bird_plane == 2'd1) ? sway_x_wave >>> 5 : sway_x_wave >>> 4;
-    wire signed [31:0] sway_y = ((bird_plane == 2'd3) ? sway_flap_wave >>> 5 : sway_flap_wave >>> 6)
-                              + ((bird_plane == 2'd1) ? sway_y_wave >>> 5 : (bird_plane == 2'd2) ? sway_y_wave >>> 4 : sway_y_wave >>> 3);
-
-    wire signed [31:0] bird_x_long = s32({22'd0, bird_x0}) - s32({22'd0, scroll_x}) + sway_x;
-    wire signed [31:0] bird_y_long = s32({23'd0, bird_y0}) + s32({23'd0, scroll_y}) + sway_y;
-    wire signed [31:0] bird_x = bird_x_long[31] ? bird_x_long + 32'sd640 : (bird_x_long >= 32'sd640) ? bird_x_long - 32'sd640 : bird_x_long;
-    wire signed [31:0] bird_y = bird_y_long[31] ? bird_y_long + 32'sd480 : (bird_y_long >= 32'sd480) ? bird_y_long - 32'sd480 : bird_y_long;
-    wire away_from_edge = !ENABLE_FOLLOW || bird_x >= 32'sd64 && bird_x < 32'sd576 && bird_y >= 32'sd64 && bird_y < 32'sd416;
+    // The picture flags the pixel at the center of the prism numbered 'watch' as the scan
+    // passes it.  Noting the scan position there gives the prism's place in this frame without
+    // repeating the bird planes' arithmetic; the light is centered on it in the next frame.
+    assign watch = (phase == SEARCH) ? candidate : target;
+    wire away_from_edge = !ENABLE_FOLLOW || seen_x >= 10'd64 && seen_x < 10'd576 && seen_y >= 9'd64 && seen_y < 9'd416;
 
     // ------------------------------------------------------------------ one step per frame
     wire        before_hit   = age_now[8];
@@ -2703,12 +2696,19 @@ module fp_sequencer #(
             candidate <= 5'd0;  target <= 5'd0;  seed_now <= 16'd0;  burst <= 1'b0;  angle <= 8'd0;
             bend_sign <= 1'b0;  bend <= 9'd192;  speed <= 3'd0;  ray_length_choice <= 2'd0;  reach <= 2'd0;
             spread <= 3'd0;  head <= 11'd0;  travel <= 11'd0;
+            seen_x <= 10'd0;  seen_y <= 9'd0;  center_x_now <= 10'd0;  center_y_now <= 9'd0;
             star_gap <= 4'd0;  age_a <= STAR_IDLE;  age_b <= STAR_IDLE;  path_a <= 9'd0;  path_b <= 9'd0;
         end else begin
             if (burst_request)
                 burst_pending <= 1'b1;
+            if (watch_here) begin
+                seen_x <= pixel_x;
+                seen_y <= pixel_y[8:0];
+            end
             if (tick) begin
                 lfsr  <= random;
+                center_x_now <= seen_x;
+                center_y_now <= seen_y;
                 phase <= phase_next;
 
                 // The clock of the event.
@@ -2782,8 +2782,8 @@ module fp_sequencer #(
     wire [3:0]  burst_now   = bursting ? seq_burst_level(curve_age) : OFF;
     wire [11:0] spoke_product = curve_age * 5'd21;
 
-    assign center_x       = ENABLE_FOLLOW ? bird_x[9:0] : 10'd320;
-    assign center_y       = ENABLE_FOLLOW ? bird_y[8:0] : 9'd240;
+    assign center_x       = ENABLE_FOLLOW ? center_x_now : 10'd320;
+    assign center_y       = ENABLE_FOLLOW ? center_y_now : 9'd240;
     assign seed           = seed_now;
     assign age            = before_hit ? 8'd0 : age_now[7:0];
     assign ray_angle      = {angle, 4'b0} + 12'd2048;
@@ -2798,7 +2798,7 @@ module fp_sequencer #(
     assign fan_level      = hit ? seq_fan_level(curve_age) : OFF;
     assign glow0_log      = SEQ_GLOW0_LOG;
     assign glow1_log      = SEQ_GLOW1_LOG;
-    assign white_glow_log = bird_white_glow_log;
+    assign white_glow_log = seq_white_glow_log(target);
     assign glow0_level    = hit ? seq_glow0_level(curve_age) : OFF;
     assign glow1_level    = hit ? seq_glow1_level(curve_age) : OFF;
     assign white_glow_level = hit ? seq_white_level(curve_age) : OFF;
@@ -2873,6 +2873,9 @@ module fp_frame (
     input  wire [9:0]  flare2_a, flare2_tall, flare2_b,
     input  wire [10:0] ring_log,            // fine log of the innermost ring's radius
     input  wire        particles_on,
+    // ---- the prism the sequencer is following, and the moment its center is drawn
+    input  wire [4:0]  watch,
+    output wire        watch_here,
     // ---- per-frame setup: the two shooting stars (see fp_shooting_star)
     input  wire [5:0]  star_a_age,
     input  wire [8:0]  star_a_path,
@@ -2961,11 +2964,12 @@ module fp_frame (
     wire        far_opaque, middle_opaque, near_opaque;
     wire [17:0] far_paint,  middle_paint,  near_paint;
     wire [17:0] far_light,  middle_light,  near_light;
-    fp_bird_plane #(.PLANE(1)) far_plane    (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+    wire far_here, middle_here, near_here;
+    fp_bird_plane #(.PLANE(1)) far_plane    (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(far_here),
         .opaque(far_opaque),    .paint(far_paint),    .light(far_light));
-    fp_bird_plane #(.PLANE(2)) middle_plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+    fp_bird_plane #(.PLANE(2)) middle_plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(middle_here),
         .opaque(middle_opaque), .paint(middle_paint), .light(middle_light));
-    fp_bird_plane #(.PLANE(3)) near_plane   (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+    fp_bird_plane #(.PLANE(3)) near_plane   (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(near_here),
         .opaque(near_opaque),   .paint(near_paint),   .light(near_light));
 
     // ------------------------------------------------------------------ light
@@ -3018,6 +3022,7 @@ module fp_frame (
                  + {1'b0, channel >= dither_threshold_3(where)};
     endfunction
     wire visible = pixel_x < 10'd640 && pixel_y < 10'd480;
+    assign watch_here = visible && (far_here || middle_here || near_here);     // (the planes' arithmetic repeats outside the picture)
     assign rgb = visible ? {quantize(lit[17:12], bayer_cell), quantize(lit[11:6], bayer_cell), quantize(lit[5:0], bayer_cell)} : 6'd0;
 
 endmodule
@@ -3772,6 +3777,9 @@ endmodule
  *   paint  : its color, {red, green, blue} six bits each
  *   light  : two white glints to add on top (may fall outside the opaque part)
  *
+ * It also says when the pixel being drawn is the exact center of the bird numbered 'watch'.
+ * The sequencer uses that to learn where a prism is without working it out a second time.
+ *
  * Kept small on purpose: a bird's 1/size is a 5-bit number times a per-plane power of two,
  * sways and sparkles are triangle waves, edge slopes have six fraction bits and meet 7-bit
  * distances, the wings have five poses in three shades, and the far plane uses a quarter-size
@@ -3796,6 +3804,8 @@ module fp_bird_plane #(
     input  wire [9:0]  pixel_x,
     input  wire [8:0]  pixel_y,
     input  wire [10:0] frame,
+    input  wire [4:0]  watch,               // a bird's number: flag the pixel at its center
+    output wire        watch_here,
     output wire        opaque,
     output wire [17:0] paint,
     output wire [17:0] light
@@ -3956,6 +3966,7 @@ module fp_bird_plane #(
 
     // ------------------------------------------------------------------ which bird
     wire       hit;
+    wire [4:0] bird_number;
     wire [9:0] bird_x0;
     wire [8:0] bird_y0;
     wire [4:0] bird_inverse;
@@ -3964,13 +3975,13 @@ module fp_bird_plane #(
 
     generate
         if (PLANE == 1) begin : plane
-            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end else if (PLANE == 2) begin : plane
-            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end else begin : plane
-            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end
     endgenerate
@@ -4010,6 +4021,7 @@ module fp_bird_plane #(
     wire signed [31:0] wrap_y = (raw_y >= 32'sd240)  ? raw_y - 32'sd480 : (raw_y < -32'sd240) ? raw_y + 32'sd480 : raw_y;
     wire signed [31:0] offset_x_long = wrap_x - sway_x;
     wire signed [31:0] offset_y_long = wrap_y - sway_y;
+    assign watch_here = hit && bird_number == watch && offset_x_long == 32'sd0 && offset_y_long == 32'sd0;
     wire signed [31:0] offset_x = sx9(offset_x_long[8:0]);     // inside a bird's box these fit nine bits
     wire signed [31:0] offset_y = sx9(offset_y_long[8:0]);
 
@@ -5376,12 +5388,14 @@ module fp_streak (
 endmodule
 
 // Generated by gen_tables.py from the flock in ref/info.json.  Do not edit.
-// For a position in a plane's scrolling world: is it inside some bird's box, and that bird's constants.
+// For a position in a plane's scrolling world: is it inside some bird's box, and that bird's
+// number (its place in the flock, 0..17) and constants.
 
 module fp_bird_select_1 (
     input  wire [9:0] world_x,
     input  wire [8:0] world_y,
     output reg        hit,
+    output reg  [4:0] number,
     output reg  [9:0] x0,
     output reg  [8:0] y0,
     output reg  [4:0] inverse,
@@ -5392,6 +5406,7 @@ module fp_bird_select_1 (
 );
     always @* begin
         hit = 1'b0;
+        number = 5'd0;
         x0 = 10'd270;
         y0 = 9'd143;
         inverse = 5'd13;
@@ -5400,25 +5415,25 @@ module fp_bird_select_1 (
         beat = 2'd3;
         turn = 2'd3;
         if ((world_x >= 10'd236 && world_x <= 10'd304) && (world_y >= 9'd115 && world_y <= 9'd164)) begin
-            hit = 1'b1; x0 = 10'd270; y0 = 9'd143; inverse = 5'd13; phase = 8'd9; spin = 8'd191; beat = 2'd3; turn = 2'd3;
+            hit = 1'b1; number = 5'd0; x0 = 10'd270; y0 = 9'd143; inverse = 5'd13; phase = 8'd9; spin = 8'd191; beat = 2'd3; turn = 2'd3;
         end
         if ((world_x >= 10'd205 && world_x <= 10'd277) && (world_y >= 9'd34 && world_y <= 9'd87)) begin
-            hit = 1'b1; x0 = 10'd241; y0 = 9'd64; inverse = 5'd12; phase = 8'd74; spin = 8'd75; beat = 2'd3; turn = 2'd0;
+            hit = 1'b1; number = 5'd1; x0 = 10'd241; y0 = 9'd64; inverse = 5'd12; phase = 8'd74; spin = 8'd75; beat = 2'd3; turn = 2'd0;
         end
         if ((world_x >= 10'd504 && world_x <= 10'd565) && (world_y >= 9'd56 && world_y <= 9'd112)) begin
-            hit = 1'b1; x0 = 10'd543; y0 = 9'd88; inverse = 5'd11; phase = 8'd194; spin = 8'd249; beat = 2'd3; turn = 2'd2;
+            hit = 1'b1; number = 5'd2; x0 = 10'd543; y0 = 9'd88; inverse = 5'd11; phase = 8'd194; spin = 8'd249; beat = 2'd3; turn = 2'd2;
         end
         if ((world_x >= 10'd463 && world_x <= 10'd541) && (world_y >= 9'd408 && world_y <= 9'd464)) begin
-            hit = 1'b1; x0 = 10'd502; y0 = 9'd440; inverse = 5'd11; phase = 8'd81; spin = 8'd197; beat = 2'd3; turn = 2'd2;
+            hit = 1'b1; number = 5'd3; x0 = 10'd502; y0 = 9'd440; inverse = 5'd11; phase = 8'd81; spin = 8'd197; beat = 2'd3; turn = 2'd2;
         end
         if ((world_x >= 10'd566 && world_x <= 10'd634) && (world_y >= 9'd29 && world_y <= 9'd90)) begin
-            hit = 1'b1; x0 = 10'd591; y0 = 9'd64; inverse = 5'd10; phase = 8'd121; spin = 8'd53; beat = 2'd3; turn = 2'd1;
+            hit = 1'b1; number = 5'd4; x0 = 10'd591; y0 = 9'd64; inverse = 5'd10; phase = 8'd121; spin = 8'd53; beat = 2'd3; turn = 2'd1;
         end
         if ((world_x >= 10'd385 && world_x <= 10'd479) && (world_y >= 9'd146 && world_y <= 9'd213)) begin
-            hit = 1'b1; x0 = 10'd432; y0 = 9'd184; inverse = 5'd9; phase = 8'd69; spin = 8'd237; beat = 2'd3; turn = 2'd1;
+            hit = 1'b1; number = 5'd5; x0 = 10'd432; y0 = 9'd184; inverse = 5'd9; phase = 8'd69; spin = 8'd237; beat = 2'd3; turn = 2'd1;
         end
         if ((world_x >= 10'd617 || world_x <= 10'd71) && (world_y >= 9'd278 && world_y <= 9'd345)) begin
-            hit = 1'b1; x0 = 10'd24; y0 = 9'd316; inverse = 5'd9; phase = 8'd51; spin = 8'd152; beat = 2'd3; turn = 2'd2;
+            hit = 1'b1; number = 5'd6; x0 = 10'd24; y0 = 9'd316; inverse = 5'd9; phase = 8'd51; spin = 8'd152; beat = 2'd3; turn = 2'd2;
         end
     end
 endmodule
@@ -5427,6 +5442,7 @@ module fp_bird_select_2 (
     input  wire [9:0] world_x,
     input  wire [8:0] world_y,
     output reg        hit,
+    output reg  [4:0] number,
     output reg  [9:0] x0,
     output reg  [8:0] y0,
     output reg  [4:0] inverse,
@@ -5437,6 +5453,7 @@ module fp_bird_select_2 (
 );
     always @* begin
         hit = 1'b0;
+        number = 5'd7;
         x0 = 10'd90;
         y0 = 9'd228;
         inverse = 5'd13;
@@ -5445,22 +5462,22 @@ module fp_bird_select_2 (
         beat = 2'd3;
         turn = 2'd0;
         if ((world_x >= 10'd24 && world_x <= 10'd156) && (world_y >= 9'd175 && world_y <= 9'd267)) begin
-            hit = 1'b1; x0 = 10'd90; y0 = 9'd228; inverse = 5'd13; phase = 8'd208; spin = 8'd194; beat = 2'd3; turn = 2'd0;
+            hit = 1'b1; number = 5'd7; x0 = 10'd90; y0 = 9'd228; inverse = 5'd13; phase = 8'd208; spin = 8'd194; beat = 2'd3; turn = 2'd0;
         end
         if ((world_x >= 10'd34 && world_x <= 10'd166) && (world_y >= 9'd425 || world_y <= 9'd33)) begin
-            hit = 1'b1; x0 = 10'd100; y0 = 9'd474; inverse = 5'd13; phase = 8'd128; spin = 8'd20; beat = 2'd1; turn = 2'd3;
+            hit = 1'b1; number = 5'd8; x0 = 10'd100; y0 = 9'd474; inverse = 5'd13; phase = 8'd128; spin = 8'd20; beat = 2'd1; turn = 2'd3;
         end
         if ((world_x >= 10'd468 && world_x <= 10'd608) && (world_y >= 9'd86 && world_y <= 9'd185)) begin
-            hit = 1'b1; x0 = 10'd538; y0 = 9'd143; inverse = 5'd12; phase = 8'd7; spin = 8'd255; beat = 2'd3; turn = 2'd0;
+            hit = 1'b1; number = 5'd9; x0 = 10'd538; y0 = 9'd143; inverse = 5'd12; phase = 8'd7; spin = 8'd255; beat = 2'd3; turn = 2'd0;
         end
         if ((world_x >= 10'd471 && world_x <= 10'd623) && (world_y >= 9'd300 && world_y <= 9'd406)) begin
-            hit = 1'b1; x0 = 10'd547; y0 = 9'd361; inverse = 5'd11; phase = 8'd87; spin = 8'd244; beat = 2'd3; turn = 2'd1;
+            hit = 1'b1; number = 5'd10; x0 = 10'd547; y0 = 9'd361; inverse = 5'd11; phase = 8'd87; spin = 8'd244; beat = 2'd3; turn = 2'd1;
         end
         if ((world_x >= 10'd144 && world_x <= 10'd296) && (world_y >= 9'd320 && world_y <= 9'd424)) begin
-            hit = 1'b1; x0 = 10'd220; y0 = 9'd381; inverse = 5'd11; phase = 8'd220; spin = 8'd30; beat = 2'd1; turn = 2'd0;
+            hit = 1'b1; number = 5'd11; x0 = 10'd220; y0 = 9'd381; inverse = 5'd11; phase = 8'd220; spin = 8'd30; beat = 2'd1; turn = 2'd0;
         end
         if ((world_x >= 10'd305 && world_x <= 10'd471) && (world_y >= 9'd409 || world_y <= 9'd45)) begin
-            hit = 1'b1; x0 = 10'd388; y0 = 9'd476; inverse = 5'd10; phase = 8'd78; spin = 8'd62; beat = 2'd2; turn = 2'd3;
+            hit = 1'b1; number = 5'd12; x0 = 10'd388; y0 = 9'd476; inverse = 5'd10; phase = 8'd78; spin = 8'd62; beat = 2'd2; turn = 2'd3;
         end
     end
 endmodule
@@ -5469,6 +5486,7 @@ module fp_bird_select_3 (
     input  wire [9:0] world_x,
     input  wire [8:0] world_y,
     output reg        hit,
+    output reg  [4:0] number,
     output reg  [9:0] x0,
     output reg  [8:0] y0,
     output reg  [4:0] inverse,
@@ -5479,6 +5497,7 @@ module fp_bird_select_3 (
 );
     always @* begin
         hit = 1'b0;
+        number = 5'd13;
         x0 = 10'd390;
         y0 = 9'd373;
         inverse = 5'd17;
@@ -5487,57 +5506,20 @@ module fp_bird_select_3 (
         beat = 2'd2;
         turn = 2'd1;
         if ((world_x >= 10'd293 && world_x <= 10'd487) && (world_y >= 9'd318 && world_y <= 9'd434)) begin
-            hit = 1'b1; x0 = 10'd390; y0 = 9'd373; inverse = 5'd17; phase = 8'd161; spin = 8'd223; beat = 2'd2; turn = 2'd1;
+            hit = 1'b1; number = 5'd13; x0 = 10'd390; y0 = 9'd373; inverse = 5'd17; phase = 8'd161; spin = 8'd223; beat = 2'd2; turn = 2'd1;
         end
         if ((world_x >= 10'd281 && world_x <= 10'd485) && (world_y >= 9'd17 && world_y <= 9'd154)) begin
-            hit = 1'b1; x0 = 10'd383; y0 = 9'd103; inverse = 5'd16; phase = 8'd224; spin = 8'd127; beat = 2'd2; turn = 2'd1;
+            hit = 1'b1; number = 5'd14; x0 = 10'd383; y0 = 9'd103; inverse = 5'd16; phase = 8'd224; spin = 8'd127; beat = 2'd2; turn = 2'd1;
         end
         if ((world_x >= 10'd5 && world_x <= 10'd214) && (world_y >= 9'd17 && world_y <= 9'd166)) begin
-            hit = 1'b1; x0 = 10'd105; y0 = 9'd108; inverse = 5'd15; phase = 8'd92; spin = 8'd232; beat = 2'd3; turn = 2'd1;
+            hit = 1'b1; number = 5'd15; x0 = 10'd105; y0 = 9'd108; inverse = 5'd15; phase = 8'd92; spin = 8'd232; beat = 2'd3; turn = 2'd1;
         end
         if ((world_x >= 10'd421 || world_x <= 10'd4) && (world_y >= 9'd160 && world_y <= 9'd306)) begin
-            hit = 1'b1; x0 = 10'd537; y0 = 9'd247; inverse = 5'd14; phase = 8'd123; spin = 8'd147; beat = 2'd1; turn = 2'd1;
+            hit = 1'b1; number = 5'd16; x0 = 10'd537; y0 = 9'd247; inverse = 5'd14; phase = 8'd123; spin = 8'd147; beat = 2'd1; turn = 2'd1;
         end
         if ((world_x >= 10'd131 && world_x <= 10'd381) && (world_y >= 9'd167 && world_y <= 9'd317)) begin
-            hit = 1'b1; x0 = 10'd256; y0 = 9'd252; inverse = 5'd13; phase = 8'd11; spin = 8'd142; beat = 2'd0; turn = 2'd2;
+            hit = 1'b1; number = 5'd17; x0 = 10'd256; y0 = 9'd252; inverse = 5'd13; phase = 8'd11; spin = 8'd142; beat = 2'd0; turn = 2'd2;
         end
-    end
-endmodule
-
-// Generated by gen_tables.py from the flock in ref/info.json.  Do not edit.
-// One bird's constants by its number: what the sequencer needs to follow the prism it aims at.
-module fp_bird_rom (
-    input  wire [4:0] bird,
-    output reg  [9:0] x0,
-    output reg  [8:0] y0,
-    output reg  [7:0] phase,
-    output reg  [7:0] spin,
-    output reg  [1:0] beat,
-    output reg  [1:0] plane,
-    output reg  [8:0] white_glow_log
-);
-    always @* begin
-        case (bird)
-            5'd0: begin x0 = 10'd270; y0 = 9'd143; phase = 8'd9; spin = 8'd191; beat = 2'd3; plane = 2'd1; white_glow_log = 9'd82; end
-            5'd1: begin x0 = 10'd241; y0 = 9'd64; phase = 8'd74; spin = 8'd75; beat = 2'd3; plane = 2'd1; white_glow_log = 9'd82; end
-            5'd2: begin x0 = 10'd543; y0 = 9'd88; phase = 8'd194; spin = 8'd249; beat = 2'd3; plane = 2'd1; white_glow_log = 9'd90; end
-            5'd3: begin x0 = 10'd502; y0 = 9'd440; phase = 8'd81; spin = 8'd197; beat = 2'd3; plane = 2'd1; white_glow_log = 9'd90; end
-            5'd4: begin x0 = 10'd591; y0 = 9'd64; phase = 8'd121; spin = 8'd53; beat = 2'd3; plane = 2'd1; white_glow_log = 9'd96; end
-            5'd5: begin x0 = 10'd432; y0 = 9'd184; phase = 8'd69; spin = 8'd237; beat = 2'd3; plane = 2'd1; white_glow_log = 9'd96; end
-            5'd6: begin x0 = 10'd24; y0 = 9'd316; phase = 8'd51; spin = 8'd152; beat = 2'd3; plane = 2'd1; white_glow_log = 9'd96; end
-            5'd7: begin x0 = 10'd90; y0 = 9'd228; phase = 8'd208; spin = 8'd194; beat = 2'd3; plane = 2'd2; white_glow_log = 9'd114; end
-            5'd8: begin x0 = 10'd100; y0 = 9'd474; phase = 8'd128; spin = 8'd20; beat = 2'd1; plane = 2'd2; white_glow_log = 9'd114; end
-            5'd9: begin x0 = 10'd538; y0 = 9'd143; phase = 8'd7; spin = 8'd255; beat = 2'd3; plane = 2'd2; white_glow_log = 9'd118; end
-            5'd10: begin x0 = 10'd547; y0 = 9'd361; phase = 8'd87; spin = 8'd244; beat = 2'd3; plane = 2'd2; white_glow_log = 9'd122; end
-            5'd11: begin x0 = 10'd220; y0 = 9'd381; phase = 8'd220; spin = 8'd30; beat = 2'd1; plane = 2'd2; white_glow_log = 9'd122; end
-            5'd12: begin x0 = 10'd388; y0 = 9'd476; phase = 8'd78; spin = 8'd62; beat = 2'd2; plane = 2'd2; white_glow_log = 9'd128; end
-            5'd13: begin x0 = 10'd390; y0 = 9'd373; phase = 8'd161; spin = 8'd223; beat = 2'd2; plane = 2'd3; white_glow_log = 9'd133; end
-            5'd14: begin x0 = 10'd383; y0 = 9'd103; phase = 8'd224; spin = 8'd127; beat = 2'd2; plane = 2'd3; white_glow_log = 9'd138; end
-            5'd15: begin x0 = 10'd105; y0 = 9'd108; phase = 8'd92; spin = 8'd232; beat = 2'd3; plane = 2'd3; white_glow_log = 9'd140; end
-            5'd16: begin x0 = 10'd537; y0 = 9'd247; phase = 8'd123; spin = 8'd147; beat = 2'd1; plane = 2'd3; white_glow_log = 9'd142; end
-            5'd17: begin x0 = 10'd256; y0 = 9'd252; phase = 8'd11; spin = 8'd142; beat = 2'd0; plane = 2'd3; white_glow_log = 9'd146; end
-            default: begin x0 = 10'd0; y0 = 9'd0; phase = 8'd0; spin = 8'd0; beat = 2'd0; plane = 2'd0; white_glow_log = 9'd0; end
-        endcase
     end
 endmodule
 

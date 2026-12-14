@@ -624,17 +624,21 @@ def spark_step(age):
     """How far the sparks' common distance scale advances in the frame at 'age': fast, then slowing."""
     return max(1, 8 - (age >> 4) - (age >> 5))
 
+def watched(s):
+    """The prism the sequencer is following: the one being struck, or, while it searches for the
+    next, the one it is considering."""
+    return s["candidate"] if s["phase"] == Sequencer.SEARCH else s["target"]
+
 def sequencer_outputs(s, frame):
     """The per-frame setup of the picture from the sequencer's state (a dict of small integers).
     rtl/fp_sequencer.v computes exactly this, combinationally, from its registers."""
     age = s["age"]
     hit, table = age >= 0, min(max(age, 0), 127)
     burst = hit and s["burst"] == 1
-    cx, cy = bird_center(s["target"], frame)
     out = (s["angle"] << 4) + (-s["bend"] if s["bend_sign"] else s["bend"])
     step = min(table >> 2, 3)
     burst_level = int(T_BURST_LEVEL[table]) if burst else OFF
-    o = dict(center_x=cx, center_y=cy, seed=s["seed"], frame=frame % PERIOD, age=min(max(age, 0), 255),
+    o = dict(center_x=s["center_x"], center_y=s["center_y"], watch=watched(s), seed=s["seed"], frame=frame % PERIOD, age=min(max(age, 0), 255),
              ray_angle=((s["angle"] << 4) + 2048) & 4095,
              ray_head=s["head"] if not hit else 0,
              ray_length=160 + 32 * s["ray_length"] if not hit else 320,
@@ -666,13 +670,18 @@ class Sequencer:
     def __init__(self):
         self.s = dict(lfsr=LFSR_RESET, phase=self.CHOOSE_A, first=1, burst_pending=0, age=255, period=0, candidate=0, target=0,
                       seed=0, burst=0, angle=0, bend_sign=0, bend=192, speed=0, ray_length=0, spread=0, reach=0,
-                      head=0, travel=0,
+                      head=0, travel=0, center_x=0, center_y=0,
                       star_gap=0, star_a_age=STAR_IDLE, star_a_path=0, star_b_age=STAR_IDLE, star_b_path=0)
 
     def tick(self, frame, request=0):
         """Advance from the frame just shown ('frame') to the next.  'request': the starburst
         button was down during that frame, which makes the next hit a starburst."""
         s = self.s
+        # Where the watched prism was in the frame just shown.  The chip does not work this out:
+        # the prism's own plane flags the pixel at its center as the scan passes, and the scan
+        # position is noted.  So the light is centered where the prism was one frame ago.
+        seen_x, seen_y = bird_center(watched(s), frame)
+        s["center_x"], s["center_y"] = seen_x, seen_y
         pending = s["burst_pending"] | request
         s["burst_pending"] = pending
         r = s["lfsr"] = lfsr_frame(s["lfsr"])
@@ -702,8 +711,7 @@ class Sequencer:
             s["candidate"] = candidate - 14 if candidate >= 18 else candidate
             s["phase"] = self.SEARCH
         elif s["phase"] == self.SEARCH:
-            cx, cy = bird_center(s["candidate"], frame)
-            if 64 <= cx < 576 and 64 <= cy < 416:
+            if 64 <= seen_x < 576 and 64 <= seen_y < 416:
                 s["target"], s["age"], s["travel"], s["first"] = s["candidate"], -APPROACH, 0, 0
                 s["head"] = APPROACH * (16 + s["speed"])
                 s["phase"] = self.RUN
@@ -763,6 +771,8 @@ def page_setup(frame):
         age = loop_age(frame, e)
         bend = int(round(((e["out"] - e["angle"] + np.pi) % (2 * np.pi) - np.pi) * 4096 / (2 * np.pi)))
         speed = int(np.clip(round(e["velocity"] / SECOND) - 16, 0, 7))
+        seen_x, seen_y = bird_center(e["who"], (frame - 1) % PERIOD)
+        s.update(center_x=seen_x, center_y=seen_y)
         s.update(age=age, target=e["who"], seed=e["seed"] & 0xFFFF, burst=int(e["kind"] == 2),
                  angle=int(round(e["angle"] * 256 / (2 * np.pi))) & 255, bend_sign=int(bend < 0), bend=int(np.clip(abs(bend), 192, 507)),
                  speed=speed, ray_length=int(np.clip(round((e["length"] - 160) / 32), 0, 3)),
