@@ -16,7 +16,7 @@ and phase is a shift of the frame counter.  Frame f corresponds to page time f*3
 
 Usage:  fancy.py OUTDIR FRAME [FRAME ...]      writes OUTDIR/f<frame>.png (RGB222, dithered)
 """
-import json, pathlib, sys
+import json, os, pathlib, sys
 import numpy as np
 from PIL import Image
 
@@ -108,27 +108,29 @@ def dither_rgb222(color):
     return np.clip((np.clip(color, 0, 63) * 405 + bias + 4250) // 8500, 0, 3)
 
 # ---------------------------------------------------------------- sky and stars
+SKY_GAIN = float(os.environ.get("FP_SKY_GAIN", 1.25))      # the nebula's brightness against the page's (1 = the same)
+
 def load_sky_rom():
-    """The nebula as a 21 x 16 grid (one entry per 32 pixels) of blue (4 bits) and red (3 bits),
-    from the page's baked sky.  Green never reaches the first dither threshold, so it is not stored."""
+    """The nebula as a 41 x 31 grid, one entry per 16 pixels, of red (3 bits) and blue (5 bits),
+    each half the 6-bit channel value: from the page's baked sky.  Green is not stored."""
     sky = np.asarray(Image.open(ROOT / "ref" / "sky.png")).astype(float) * 63 / 255
-    pad = np.pad(sky, ((16, 16), (16, 16), (0, 0)), mode="edge")
-    blue, red = np.zeros((16, 21), dtype=np.int32), np.zeros((16, 21), dtype=np.int32)
-    for j in range(16):
-        for i in range(21):
-            r, _, b = pad[j*32:j*32+32, i*32:i*32+32].mean((0, 1))
-            blue[j, i], red[j, i] = min(15, round(b / 3)), min(7, round(r / 2))
-    return blue, red
-SKY_BLUE, SKY_RED = load_sky_rom()
+    pad = np.pad(sky, ((8, 8), (8, 8), (0, 0)), mode="edge")
+    rom = np.zeros((31, 41, 2), dtype=np.int32)
+    for j in range(31):
+        for i in range(41):
+            red, _, blue = pad[j*16:j*16+16, i*16:i*16+16].mean((0, 1)) * SKY_GAIN
+            rom[j, i] = min(7, round(red / 2)), min(31, round(blue / 2))
+    return rom
+SKY_ROM = load_sky_rom()
 
 def sky():
-    """Bilinear blend of the four surrounding grid entries, in eighths of a cell."""
-    cx, cy, fx, fy = X >> 5, Y >> 5, (X >> 2) & 7, (Y >> 2) & 7
-    def blend(rom):
-        top    = rom[cy, cx] * (8 - fx) + rom[cy, cx + 1] * fx
-        bottom = rom[cy + 1, cx] * (8 - fx) + rom[cy + 1, cx + 1] * fx
-        return (top * (8 - fy) + bottom * fy) >> 6
-    red, blue = blend(SKY_RED) * 2, blend(SKY_BLUE) * 3
+    """Bilinear blend of the four surrounding grid entries, in sixteenths of a cell.  Green is
+    half of red, which keeps the cloud's purple and leaves its brightest patch a little less pale."""
+    cx, cy, fx, fy = X >> 4, Y >> 4, (X & 15)[..., None], (Y & 15)[..., None]
+    top    = SKY_ROM[cy, cx] * (16 - fx) + SKY_ROM[cy, cx + 1] * fx
+    bottom = SKY_ROM[cy + 1, cx] * (16 - fx) + SKY_ROM[cy + 1, cx + 1] * fx
+    blend  = (top * (16 - fy) + bottom * fy) >> 7               # 256 times an entry, which is half a channel value
+    red, blue = blend[..., 0], blend[..., 1]
     return np.stack([red, red >> 1, blue], axis=-1)
 
 STAR_TINT   = np.array([c6(c) for c in ['#94b6ff', '#bca7ff', '#ffe4c4', '#a3e9ff']])

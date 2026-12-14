@@ -72,9 +72,11 @@ vh.append(rom_function("odds", fancy.ODDS, 6, 10, signed=True))
 vh.append(rom_function("cordic_atan", fancy.ATAN, 4, 12))
 vh.append(rom_function("ray_taper", fancy.RAY_TAPER, 2, 7))
 vh.append(rom_function("tilt_rom", fancy.TILT, 4, 3, signed=True))
-# The nebula grid, addressed {row[3:0], column[4:0]}: {blue[3:0], red[2:0]}.
-vh.append(rom_function("sky_rom", [int(fancy.SKY_BLUE[j, i]) * 8 + int(fancy.SKY_RED[j, i]) if i < 21 else 0
-                                   for j in range(16) for i in range(32)], 9, 7))
+# The nebula grid, addressed {row[4:0], column[5:0]}: {blue[4:0], red[2:0]}.
+rows, columns, _ = fancy.SKY_ROM.shape
+assert rows <= 32 and columns <= 64
+vh.append(rom_function("sky_rom", [(int(fancy.SKY_ROM[j, i, 1]) << 3) | int(fancy.SKY_ROM[j, i, 0])
+                                   if j < rows and i < columns else 0 for j in range(32) for i in range(64)], 11, 8))
 vh.append(rom_function("star_dim", fancy.STAR_DIM, 2, 4))
 vh.append(rom_function("star_bright", fancy.STAR_BRIGHT, 2, 4))
 vh.append(rom_function("star_arm", fancy.STAR_ARM, 2, 3))
