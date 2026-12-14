@@ -52,12 +52,12 @@ module fp_core (
     wire [10:0] ring_log;
     wire particles_on;
     wire streak_on;
-    wire signed [9:0] streak_cos;
-    wire signed [9:0] streak_sin;
+    wire [9:0] streak_cos;
+    wire [9:0] streak_sin;
     wire [9:0] streak_length;
-    wire signed [21:0] streak_along;
-    wire signed [21:0] streak_across;
-    wire signed [21:0] along_now, across_now;
+    wire [21:0] streak_along;
+    wire [21:0] streak_across;
+    wire [21:0] along_now, across_now;
 
     fp_sequencer sequencer (.clk(clk), .rst_n(rst_n), .advance(advance), .burst_request(burst_request), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
         .along_sum(along_now), .across_sum(across_now),

@@ -16,6 +16,7 @@
  * That needs the full 800 x 525 raster on pixel_x / pixel_y, one pixel per clock (800 is
  * exactly 25 cells).  Blending down and then across gives exactly the same number as blending
  * across and then down, so this matches sky() in model/fancy.py bit for bit.
+ * Signed values are 32 bits wide (see fp_tables.vh).
  */
 `default_nettype none
 
@@ -47,9 +48,9 @@ module fp_sky (
 
     // top * 8 + (bottom - top) * step: a column's value for this line, 0..8 times an entry.
     function automatic [6:0] down(input [3:0] top, input [3:0] bottom, input [3:0] step);
-        reg signed [8:0] value;
+        reg signed [31:0] value;
         begin
-            value = $signed({2'b0, top, 3'b0}) + ($signed({1'b0, bottom}) - $signed({1'b0, top})) * $signed(step);
+            value = s32({25'd0, top, 3'b0}) + (s32({28'd0, bottom}) - s32({28'd0, top})) * s32({28'd0, step});
             down  = value[6:0];
         end
     endfunction
@@ -71,9 +72,9 @@ module fp_sky (
 
     // left * 8 + (right - left) * step, then drop the six fraction bits.
     function automatic [3:0] across(input [6:0] left, input [6:0] right, input [3:0] step);
-        reg signed [11:0] value;
+        reg signed [31:0] value;
         begin
-            value  = $signed({2'b0, left, 3'b0}) + ($signed({1'b0, right}) - $signed({1'b0, left})) * $signed(step);
+            value  = s32({22'd0, left, 3'b0}) + (s32({25'd0, right}) - s32({25'd0, left})) * s32({28'd0, step});
             across = value[9:6];
         end
     endfunction

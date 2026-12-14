@@ -48,15 +48,15 @@ module fp_frame (
     input  wire [10:0] ring_log,            // fine log of the innermost ring's radius
     input  wire        particles_on,
     // ---- per-frame setup: the shooting star
-    input  wire               streak_on,
-    input  wire signed [9:0]  streak_cos,    // its direction, 8 fraction bits
-    input  wire signed [9:0]  streak_sin,
-    input  wire        [9:0]  streak_length,
-    input  wire signed [21:0] streak_along, // the two coordinates at pixel (0, 0)
-    input  wire signed [21:0] streak_across,
+    input  wire        streak_on,
+    input  wire [9:0]  streak_cos,          // its direction, 8 fraction bits, two's complement
+    input  wire [9:0]  streak_sin,
+    input  wire [9:0]  streak_length,
+    input  wire [21:0] streak_along,        // the two coordinates at pixel (0, 0), two's complement
+    input  wire [21:0] streak_across,
     // ---- result
-    output wire signed [21:0] along_now,    // the shooting star's running sums at this pixel
-    output wire signed [21:0] across_now,   //   (the sequencer reads them to aim a new one)
+    output wire [21:0] along_now,           // the shooting star's running sums at this pixel
+    output wire [21:0] across_now,          //   (the sequencer reads them to aim a new one)
     output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
 );
 `include "fp_tables.vh"
@@ -70,15 +70,15 @@ module fp_frame (
     fp_stars stars (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .light(star_light));
 
     // ------------------------------------------------------------------ birds
-    wire [2:0]  plane_opaque;
-    wire [53:0] plane_paint, plane_light;
-    genvar p;
-    generate
-        for (p = 1; p <= 3; p = p + 1) begin : planes
-            fp_bird_plane #(.PLANE(p)) plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
-                .opaque(plane_opaque[p-1]), .paint(plane_paint[(p-1)*18 +: 18]), .light(plane_light[(p-1)*18 +: 18]));
-        end
-    endgenerate
+    wire        far_opaque, middle_opaque, near_opaque;
+    wire [17:0] far_paint,  middle_paint,  near_paint;
+    wire [17:0] far_light,  middle_light,  near_light;
+    fp_bird_plane #(.PLANE(1)) far_plane    (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+        .opaque(far_opaque),    .paint(far_paint),    .light(far_light));
+    fp_bird_plane #(.PLANE(2)) middle_plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+        .opaque(middle_opaque), .paint(middle_paint), .light(middle_light));
+    fp_bird_plane #(.PLANE(3)) near_plane   (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+        .opaque(near_opaque),   .paint(near_paint),   .light(near_light));
 
     // ------------------------------------------------------------------ light
     wire [17:0] impact_light;
@@ -96,9 +96,10 @@ module fp_frame (
 
     // The shooting star's coordinates: along = x cos + y sin + start, across = x sin - y cos + start,
     // kept as running sums.  Each holds the value for the pixel now on pixel_x / pixel_y.
-    reg signed [21:0] along_sum, along_row, across_sum, across_row;
-    wire signed [21:0] cos_step = streak_cos;
-    wire signed [21:0] sin_step = streak_sin;
+    // They are 22 bits of two's complement; adding and subtracting need no sign handling.
+    reg  [21:0] along_sum, along_row, across_sum, across_row;
+    wire [21:0] cos_step = {{12{streak_cos[9]}}, streak_cos};
+    wire [21:0] sin_step = {{12{streak_sin[9]}}, streak_sin};
     always @(posedge clk) begin
         if (pixel_x == LAST_X && pixel_y == LAST_Y) begin          // next: pixel (0, 0)
             along_sum  <= streak_along;   along_row  <= streak_along;
@@ -113,7 +114,7 @@ module fp_frame (
     end
     assign along_now  = along_sum;
     assign across_now = across_sum;
-    wire [21:0] across_size = across_sum[21] ? -across_sum : across_sum;
+    wire [21:0] across_size = across_sum[21] ? 22'd0 - across_sum : across_sum;
     wire [17:0] streak_light;
     fp_streak streak (.on(streak_on), .along(along_sum[21:8]), .across(across_size[21:6]), .length(streak_length),
                       .light(streak_light));
@@ -131,15 +132,15 @@ module fp_frame (
     endfunction
     // The far plane is three-quarters opaque: a quarter of what is behind shows through.
     function automatic [5:0] veil(input [5:0] behind, input [5:0] paint);
-        veil = {2'b0, behind[5:2]} + paint - {2'b0, paint[5:2]};
+        veil = {2'b0, behind[5:2]} + (paint - {2'b0, paint[5:2]});
     endfunction
 
     wire [17:0] background = add_color(sky_color, star_light);
-    wire [17:0] veiled     = {veil(background[17:12], plane_paint[17:12]), veil(background[11:6], plane_paint[11:6]),
-                              veil(background[5:0], plane_paint[5:0])};
-    wire [17:0] after_far  = add_color(plane_opaque[0] ? veiled : background,              plane_light[17:0]);
-    wire [17:0] after_mid  = add_color(plane_opaque[1] ? plane_paint[35:18] : after_far,  plane_light[35:18]);
-    wire [17:0] after_near = add_color(plane_opaque[2] ? plane_paint[53:36] : after_mid,  plane_light[53:36]);
+    wire [17:0] veiled     = {veil(background[17:12], far_paint[17:12]), veil(background[11:6], far_paint[11:6]),
+                              veil(background[5:0], far_paint[5:0])};
+    wire [17:0] after_far  = add_color(far_opaque    ? veiled       : background, far_light);
+    wire [17:0] after_mid  = add_color(middle_opaque ? middle_paint : after_far,  middle_light);
+    wire [17:0] after_near = add_color(near_opaque   ? near_paint   : after_mid,  near_light);
     wire [17:0] lit        = add_color(add_color(after_near, impact_light), streak_light);
 
     // ------------------------------------------------------------------ dither to two bits a channel

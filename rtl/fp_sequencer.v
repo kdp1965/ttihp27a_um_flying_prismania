@@ -19,6 +19,8 @@
  *
  * The state advances on the next-to-last pixel of the raster, so that the outputs are already
  * those of the coming frame when fp_frame loads its running sums on the last pixel.
+ * Signed values are 32 bits wide (see fp_tables.vh); the registers that hold a signed number
+ * keep it as plain two's complement bits.
  * Matches class Sequencer and sequencer_outputs() in model/fancy.py bit for bit.
  */
 `default_nettype none
@@ -37,8 +39,8 @@ module fp_sequencer #(
     input  wire [9:0]  pixel_x,             // 0..799
     input  wire [9:0]  pixel_y,             // 0..524
     input  wire [10:0] frame,
-    input  wire signed [21:0] along_sum,    // fp_frame's running sums at this pixel
-    input  wire signed [21:0] across_sum,
+    input  wire [21:0] along_sum,           // fp_frame's running sums at this pixel (two's complement)
+    input  wire [21:0] across_sum,
     // ---- the light engine's setup
     output wire [9:0]  center_x,
     output wire [8:0]  center_y,
@@ -68,16 +70,16 @@ module fp_sequencer #(
     output wire [10:0] ring_log,
     output wire        particles_on,
     // ---- the shooting star's setup
-    output wire               streak_on,
-    output wire signed [9:0]  streak_cos,
-    output wire signed [9:0]  streak_sin,
-    output wire        [9:0]  streak_length,
-    output wire signed [21:0] streak_along,
-    output wire signed [21:0] streak_across
+    output wire        streak_on,
+    output wire [9:0]  streak_cos,          // two's complement, 8 fraction bits
+    output wire [9:0]  streak_sin,
+    output wire [9:0]  streak_length,
+    output wire [21:0] streak_along,        // two's complement
+    output wire [21:0] streak_across
 );
 `include "fp_tables.vh"
 
-    localparam signed [8:0] APPROACH = 9'sd26;      // frames the ray takes to arrive
+    localparam [8:0] MINUS_APPROACH  = 9'd486;      // -26: the ray takes 26 frames to arrive
     localparam [6:0] STREAK_FRAMES   = 7'd64;       // how long a shooting star lasts
 
     // Phases of an event, and of a shooting star.
@@ -91,7 +93,7 @@ module fp_sequencer #(
     reg [2:0]        phase;
     reg              first;                 // no starburst by chance on the very first event
     reg              burst_pending;         // a starburst has been asked for
-    reg signed [8:0] age_now;               // frames since the hit: negative while the ray approaches, stops at 255
+    reg [8:0]        age_now;               // frames since the hit, two's complement: negative while the ray approaches, stops at 255
     reg [7:0]        period;                // age at which the next event takes its turn
     reg [4:0]        candidate, target;
     reg [15:0]       seed_now;
@@ -113,7 +115,7 @@ module fp_sequencer #(
     reg [1:0]        streak_length_choice;
     reg [9:0]        streak_x;              // the point it is aimed through
     reg [8:0]        streak_y;
-    reg signed [21:0] along_start, across_start;    // where its running sums start each frame
+    reg [21:0]       along_start, across_start;     // where its running sums start each frame (two's complement)
 
     // ------------------------------------------------------------------ randomness
     // Sixteen steps of a 16-bit shift register (taps 16, 14, 13, 11): sixteen fresh bits a frame.
@@ -150,31 +152,31 @@ module fp_sequencer #(
     wire [8:0]  scroll_y = (scroll_y_long >= 11'd960)  ? scroll_y_long - 11'd960  :
                            (scroll_y_long >= 11'd480)  ? scroll_y_long - 11'd480  : scroll_y_long[8:0];
 
-    wire signed [11:0] minus_frame = -$signed({1'b0, frame});
-    wire signed [11:0] half_back   = minus_frame >>> 1;
+    wire signed [31:0] minus_frame = -s32({21'd0, frame});
+    wire signed [31:0] half_back   = minus_frame >>> 1;
     wire [7:0]  beat_extra  = (bird_beat == 2'd0) ? half_back[7:0] : (bird_beat == 2'd1) ? 8'd0 :
                               (bird_beat == 2'd2) ? frame[8:1]     : frame[7:0];
     wire [7:0]  flap_phase  = {frame[5:0], 2'b0} + beat_extra + bird_phase;
     wire [10:0] slow_frame  = frame - {3'b0, frame[10:3]};
-    wire signed [7:0]  sway_x_wave    = triangle(frame[8:1] + bird_phase);
-    wire signed [7:0]  sway_flap_wave = triangle(flap_phase - 8'd37);
-    wire signed [7:0]  sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
-    wire signed [11:0] sway_x = (bird_plane == 2'd1) ? sway_x_wave >>> 5 : sway_x_wave >>> 4;
-    wire signed [11:0] sway_y = ((bird_plane == 2'd3) ? sway_flap_wave >>> 5 : sway_flap_wave >>> 6)
+    wire signed [31:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
+    wire signed [31:0] sway_flap_wave = triangle(flap_phase - 8'd37);
+    wire signed [31:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
+    wire signed [31:0] sway_x = (bird_plane == 2'd1) ? sway_x_wave >>> 5 : sway_x_wave >>> 4;
+    wire signed [31:0] sway_y = ((bird_plane == 2'd3) ? sway_flap_wave >>> 5 : sway_flap_wave >>> 6)
                               + ((bird_plane == 2'd1) ? sway_y_wave >>> 5 : (bird_plane == 2'd2) ? sway_y_wave >>> 4 : sway_y_wave >>> 3);
 
-    wire signed [11:0] bird_x_long = $signed({2'b0, bird_x0}) - $signed({2'b0, scroll_x}) + sway_x;
-    wire signed [11:0] bird_y_long = $signed({3'b0, bird_y0}) + $signed({3'b0, scroll_y}) + sway_y;
-    wire signed [11:0] bird_x = bird_x_long[11] ? bird_x_long + 12'sd640 : (bird_x_long >= 12'sd640) ? bird_x_long - 12'sd640 : bird_x_long;
-    wire signed [11:0] bird_y = bird_y_long[11] ? bird_y_long + 12'sd480 : (bird_y_long >= 12'sd480) ? bird_y_long - 12'sd480 : bird_y_long;
-    wire away_from_edge = !ENABLE_FOLLOW || bird_x >= 12'sd64 && bird_x < 12'sd576 && bird_y >= 12'sd64 && bird_y < 12'sd416;
+    wire signed [31:0] bird_x_long = s32({22'd0, bird_x0}) - s32({22'd0, scroll_x}) + sway_x;
+    wire signed [31:0] bird_y_long = s32({23'd0, bird_y0}) + s32({23'd0, scroll_y}) + sway_y;
+    wire signed [31:0] bird_x = bird_x_long[31] ? bird_x_long + 32'sd640 : (bird_x_long >= 32'sd640) ? bird_x_long - 32'sd640 : bird_x_long;
+    wire signed [31:0] bird_y = bird_y_long[31] ? bird_y_long + 32'sd480 : (bird_y_long >= 32'sd480) ? bird_y_long - 32'sd480 : bird_y_long;
+    wire away_from_edge = !ENABLE_FOLLOW || bird_x >= 32'sd64 && bird_x < 32'sd576 && bird_y >= 32'sd64 && bird_y < 32'sd416;
 
     // ------------------------------------------------------------------ one step per frame
     wire        before_hit   = age_now[8];
-    wire [6:0]  table_age    = before_hit ? 7'd0 : (age_now > 9'sd127) ? 7'd127 : age_now[6:0];
+    wire [6:0]  table_age    = before_hit ? 7'd0 : age_now[7] ? 7'd127 : age_now[6:0];
     // How far the sparks' distance scale advances this frame: fast, then slowing.
-    wire signed [4:0] spark_slowing = 5'sd8 - $signed({2'b0, table_age[6:4]}) - $signed({3'b0, table_age[6:5]});
-    wire [10:0] spark_step   = (spark_slowing < 5'sd1) ? 11'd1 : {7'b0, spark_slowing[3:0]};
+    wire signed [31:0] spark_slowing = 32'sd8 - s32({29'd0, table_age[6:4]}) - s32({30'd0, table_age[6:5]});
+    wire [10:0] spark_step   = (spark_slowing < 32'sd1) ? 11'd1 : {7'b0, spark_slowing[3:0]};
     wire [11:0] travel_sum   = {1'b0, travel} + {1'b0, spark_step};
     wire [4:0]  ray_step     = 5'd16 + {2'b0, speed};
 
@@ -183,7 +185,7 @@ module fp_sequencer #(
     wire [5:0]  period_six   = random[15:10];
     wire [4:0]  candidate_five = random[14:10] ^ random[4:0];
     wire        accept       = phase == SEARCH && away_from_edge;
-    wire        turn_over    = phase == RUN && age_now == $signed({1'b0, period});
+    wire        turn_over    = phase == RUN && age_now == {1'b0, period};
     wire [2:0]  phase_next   = (phase == CHOOSE_A) ? CHOOSE_B :
                                (phase == CHOOSE_B) ? CHOOSE_C :
                                (phase == CHOOSE_C) ? SEARCH :
@@ -193,18 +195,18 @@ module fp_sequencer #(
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            lfsr <= SEQ_LFSR_RESET;  phase <= CHOOSE_A;  first <= 1'b1;  burst_pending <= 1'b0;  age_now <= 9'sd255;  period <= 8'd0;
+            lfsr <= SEQ_LFSR_RESET;  phase <= CHOOSE_A;  first <= 1'b1;  burst_pending <= 1'b0;  age_now <= 9'd255;  period <= 8'd0;
             candidate <= 5'd0;  target <= 5'd0;  seed_now <= 16'd0;  burst <= 1'b0;  angle <= 8'd0;
             bend_sign <= 1'b0;  bend <= 9'd192;  speed <= 3'd0;  ray_length_choice <= 2'd0;  reach <= 2'd0;
             spread <= 3'd0;  head <= 11'd0;  travel <= 11'd0;  streak_enable <= 1'b0;  streak_start <= 7'd0;
             streak_state <= IDLE;  streak_count <= 7'd0;  streak_direction <= 5'd0;  streak_speed <= 3'd0;
             streak_length_choice <= 2'd0;  streak_x <= 10'd0;  streak_y <= 9'd0;
-            along_start <= 22'sd0;  across_start <= 22'sd0;
+            along_start <= 22'd0;  across_start <= 22'd0;
         end else begin
             // While a shooting star is being aimed, read the running sums as the scan passes its aim point.
             if (streak_state == MEASURE && pixel_x == streak_x && pixel_y == {1'b0, streak_y}) begin
-                along_start  <= -along_sum;
-                across_start <= -across_sum;
+                along_start  <= 22'd0 - along_sum;
+                across_start <= 22'd0 - across_sum;
             end
             if (burst_request)
                 burst_pending <= 1'b1;
@@ -213,8 +215,8 @@ module fp_sequencer #(
                 phase <= phase_next;
 
                 // The clock of the event.
-                if (age_now != 9'sd255)
-                    age_now <= age_now + 9'sd1;
+                if (age_now != 9'd255)
+                    age_now <= age_now + 9'd1;
                 if (before_hit)
                     head <= head - {6'b0, ray_step};
                 else
@@ -245,7 +247,7 @@ module fp_sequencer #(
                         if (accept) begin
                             target  <= candidate;
                             first   <= 1'b0;
-                            age_now <= -APPROACH;
+                            age_now <= MINUS_APPROACH;
                             travel  <= 11'd0;
                             head    <= {2'b0, ray_step, 4'b0} + {3'b0, ray_step, 3'b0} + {5'b0, ray_step, 1'b0};   // 26 steps
                         end else
@@ -255,13 +257,13 @@ module fp_sequencer #(
                         // The event's turn is over.  Its age jumps to "long ago" so that nothing
                         // of it is still drawn while the next event's choices replace its own.
                         if (turn_over)
-                            age_now <= 9'sd255;
+                            age_now <= 9'd255;
                 endcase
 
                 // The shooting star.
                 case (streak_state)
                     IDLE:
-                        if (phase_next == RUN && age_now == $signed({2'b0, streak_start}) && streak_enable)
+                        if (phase_next == RUN && age_now == {2'b0, streak_start} && streak_enable)
                             streak_state <= AIM;
                     AIM: begin
                         streak_direction     <= random[4:0];
@@ -273,12 +275,12 @@ module fp_sequencer #(
                     end
                     MEASURE: begin
                         // Start 32 frames of travel short of the aim point.
-                        along_start  <= along_start + $signed({4'b0, streak_step, 13'b0});
+                        along_start  <= along_start + {4'b0, streak_step, 13'b0};
                         streak_count <= 7'd0;
                         streak_state <= FLY;
                     end
                     FLY: begin
-                        along_start  <= along_start - $signed({9'b0, streak_step, 8'b0});
+                        along_start  <= along_start - {9'b0, streak_step, 8'b0};
                         streak_count <= streak_count + 7'd1;
                         if (streak_count == STREAK_FRAMES - 7'd1)
                             streak_state <= IDLE;
@@ -338,10 +340,12 @@ module fp_sequencer #(
 
     wire flying = ENABLE_STREAK && streak_state == FLY;
     assign streak_on     = flying;
-    assign streak_cos    = ENABLE_STREAK ? seq_streak_cos(streak_direction) : 10'sd0;
-    assign streak_sin    = ENABLE_STREAK ? seq_streak_sin(streak_direction) : 10'sd0;
+    wire signed [31:0] cos_wide = seq_streak_cos(streak_direction);
+    wire signed [31:0] sin_wide = seq_streak_sin(streak_direction);
+    assign streak_cos    = ENABLE_STREAK ? cos_wide[9:0] : 10'd0;
+    assign streak_sin    = ENABLE_STREAK ? sin_wide[9:0] : 10'd0;
     assign streak_length = ENABLE_STREAK ? 10'd160 + {3'b0, streak_length_choice, 5'b0} : 10'd0;
-    assign streak_along  = flying ? along_start  : 22'sd0;
-    assign streak_across = flying ? across_start : 22'sd0;
+    assign streak_along  = flying ? along_start  : 22'd0;
+    assign streak_across = flying ? across_start : 22'd0;
 
 endmodule

@@ -43,11 +43,11 @@ module fp_tb (
     input  wire [10:0] ring_log,
     input  wire particles_on,
     input  wire streak_on,
-    input  wire signed [9:0] streak_cos,
-    input  wire signed [9:0] streak_sin,
+    input  wire [9:0] streak_cos,
+    input  wire [9:0] streak_sin,
     input  wire [9:0] streak_length,
-    input  wire signed [21:0] streak_along,
-    input  wire signed [21:0] streak_across,
+    input  wire [21:0] streak_along,
+    input  wire [21:0] streak_across,
     output wire [5:0]  rgb,
     output wire [2:0]  plane_opaque,
     output wire [53:0] plane_paint,
@@ -97,9 +97,9 @@ module fp_tb (
         .streak_length(streak_length),
         .streak_along(streak_along),
         .streak_across(streak_across),
-        .rgb(rgb));
-    assign plane_opaque = picture.plane_opaque;
-    assign plane_paint  = picture.plane_paint;
-    assign plane_light  = picture.plane_light;
+        .along_now(), .across_now(), .rgb(rgb));
+    assign plane_opaque = {picture.near_opaque, picture.middle_opaque, picture.far_opaque};
+    assign plane_paint  = {picture.near_paint, picture.middle_paint, picture.far_paint};
+    assign plane_light  = {picture.near_light, picture.middle_light, picture.far_light};
     assign impact_light = picture.impact_light;
 endmodule

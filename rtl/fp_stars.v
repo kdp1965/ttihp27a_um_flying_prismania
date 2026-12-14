@@ -26,17 +26,19 @@ module fp_stars (
     // The brighter kinds stay four pixels inside their cell so their halo and arms fit in it.
     wire [3:0] star_x = faint ? hash[3:0] : 4'd4 + {1'b0, hash[2:0]};
     wire [3:0] star_y = faint ? hash[7:4] : 4'd4 + {1'b0, hash[5:3]};
-    wire signed [4:0] dx = $signed({1'b0, world_x[3:0]}) - $signed({1'b0, star_x});
-    wire signed [4:0] dy = $signed({1'b0, world_y[3:0]}) - $signed({1'b0, star_y});
-    wire [4:0] ax = dx[4] ? -dx : dx;
-    wire [4:0] ay = dy[4] ? -dy : dy;
+    wire signed [31:0] dx = s32({28'd0, world_x[3:0]}) - s32({28'd0, star_x});       // signed values are 32 bits wide
+    wire signed [31:0] dy = s32({28'd0, world_y[3:0]}) - s32({28'd0, star_y});
+    wire signed [31:0] ax_wide = dx[31] ? -dx : dx;
+    wire signed [31:0] ay_wide = dy[31] ? -dy : dy;
+    wire [4:0] ax = ax_wide[4:0];
+    wire [4:0] ay = ay_wide[4:0];
 
     wire [7:0] twinkle_phase = frame[10:3] + {2'b0, hash[5:0]};
     wire [1:0] twinkle       = twinkle_phase[5:4];
     wire [4:0] arm           = {2'b0, star_arm(twinkle)};
 
-    wire center = dx == 5'sd0 && dy == 5'sd0;
-    wire on_arms  = (dy == 5'sd0 && ax <= arm) || (dx == 5'sd0 && ay <= arm + 5'd1);
+    wire center = ax == 5'd0 && ay == 5'd0;
+    wire on_arms  = (ay == 5'd0 && ax <= arm) || (ax == 5'd0 && ay <= arm + 5'd1);
     wire [3:0] level = (faint && center)    ? star_dim(twinkle) :
                        (haloed && center)   ? star_bright(twinkle) :
                        (glinting && on_arms)  ? 4'd0 : OFF;

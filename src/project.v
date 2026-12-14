@@ -216,12 +216,12 @@ module fp_core (
     wire [10:0] ring_log;
     wire particles_on;
     wire streak_on;
-    wire signed [9:0] streak_cos;
-    wire signed [9:0] streak_sin;
+    wire [9:0] streak_cos;
+    wire [9:0] streak_sin;
     wire [9:0] streak_length;
-    wire signed [21:0] streak_along;
-    wire signed [21:0] streak_across;
-    wire signed [21:0] along_now, across_now;
+    wire [21:0] streak_along;
+    wire [21:0] streak_across;
+    wire [21:0] along_now, across_now;
 
     fp_sequencer sequencer (.clk(clk), .rst_n(rst_n), .advance(advance), .burst_request(burst_request), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
         .along_sum(along_now), .across_sum(across_now),
@@ -270,6 +270,8 @@ endmodule
  *
  * The state advances on the next-to-last pixel of the raster, so that the outputs are already
  * those of the coming frame when fp_frame loads its running sums on the last pixel.
+ * Signed values are 32 bits wide (see fp_tables.vh); the registers that hold a signed number
+ * keep it as plain two's complement bits.
  * Matches class Sequencer and sequencer_outputs() in model/fancy.py bit for bit.
  */
 
@@ -287,8 +289,8 @@ module fp_sequencer #(
     input  wire [9:0]  pixel_x,             // 0..799
     input  wire [9:0]  pixel_y,             // 0..524
     input  wire [10:0] frame,
-    input  wire signed [21:0] along_sum,    // fp_frame's running sums at this pixel
-    input  wire signed [21:0] across_sum,
+    input  wire [21:0] along_sum,           // fp_frame's running sums at this pixel (two's complement)
+    input  wire [21:0] across_sum,
     // ---- the light engine's setup
     output wire [9:0]  center_x,
     output wire [8:0]  center_y,
@@ -318,14 +320,19 @@ module fp_sequencer #(
     output wire [10:0] ring_log,
     output wire        particles_on,
     // ---- the shooting star's setup
-    output wire               streak_on,
-    output wire signed [9:0]  streak_cos,
-    output wire signed [9:0]  streak_sin,
-    output wire        [9:0]  streak_length,
-    output wire signed [21:0] streak_along,
-    output wire signed [21:0] streak_across
+    output wire        streak_on,
+    output wire [9:0]  streak_cos,          // two's complement, 8 fraction bits
+    output wire [9:0]  streak_sin,
+    output wire [9:0]  streak_length,
+    output wire [21:0] streak_along,        // two's complement
+    output wire [21:0] streak_across
 );
 // ---- tables and helpers (from fp_tables.vh)
+    // An unsigned value as a signed number.
+    function automatic signed [31:0] s32(input [31:0] value);
+        s32 = value;
+    endfunction
+
     function automatic [3:0] seq_ray_level(input [6:0] index);
         case (index)
             7'd0: seq_ray_level = 4'd0;
@@ -2556,79 +2563,79 @@ module fp_sequencer #(
         endcase
     endfunction
 
-    function automatic signed [9:0] seq_streak_cos(input [4:0] index);
+    function automatic signed [31:0] seq_streak_cos(input [4:0] index);
         case (index)
-            5'd0: seq_streak_cos = 10'sd183;
-            5'd1: seq_streak_cos = 10'sd201;
-            5'd2: seq_streak_cos = 10'sd216;
-            5'd3: seq_streak_cos = 10'sd229;
-            5'd4: seq_streak_cos = 10'sd240;
-            5'd5: seq_streak_cos = 10'sd248;
-            5'd6: seq_streak_cos = 10'sd253;
-            5'd7: seq_streak_cos = 10'sd256;
-            5'd8: seq_streak_cos = 10'sd256;
-            5'd9: seq_streak_cos = 10'sd253;
-            5'd10: seq_streak_cos = 10'sd248;
-            5'd11: seq_streak_cos = 10'sd240;
-            5'd12: seq_streak_cos = 10'sd229;
-            5'd13: seq_streak_cos = 10'sd216;
-            5'd14: seq_streak_cos = 10'sd201;
-            5'd15: seq_streak_cos = 10'sd183;
-            5'd16: seq_streak_cos = -10'sd183;
-            5'd17: seq_streak_cos = -10'sd201;
-            5'd18: seq_streak_cos = -10'sd216;
-            5'd19: seq_streak_cos = -10'sd229;
-            5'd20: seq_streak_cos = -10'sd240;
-            5'd21: seq_streak_cos = -10'sd248;
-            5'd22: seq_streak_cos = -10'sd253;
-            5'd23: seq_streak_cos = -10'sd256;
-            5'd24: seq_streak_cos = -10'sd256;
-            5'd25: seq_streak_cos = -10'sd253;
-            5'd26: seq_streak_cos = -10'sd248;
-            5'd27: seq_streak_cos = -10'sd240;
-            5'd28: seq_streak_cos = -10'sd229;
-            5'd29: seq_streak_cos = -10'sd216;
-            5'd30: seq_streak_cos = -10'sd201;
-            5'd31: seq_streak_cos = -10'sd183;
-            default: seq_streak_cos = 10'd0;
+            5'd0: seq_streak_cos = 32'sd183;
+            5'd1: seq_streak_cos = 32'sd201;
+            5'd2: seq_streak_cos = 32'sd216;
+            5'd3: seq_streak_cos = 32'sd229;
+            5'd4: seq_streak_cos = 32'sd240;
+            5'd5: seq_streak_cos = 32'sd248;
+            5'd6: seq_streak_cos = 32'sd253;
+            5'd7: seq_streak_cos = 32'sd256;
+            5'd8: seq_streak_cos = 32'sd256;
+            5'd9: seq_streak_cos = 32'sd253;
+            5'd10: seq_streak_cos = 32'sd248;
+            5'd11: seq_streak_cos = 32'sd240;
+            5'd12: seq_streak_cos = 32'sd229;
+            5'd13: seq_streak_cos = 32'sd216;
+            5'd14: seq_streak_cos = 32'sd201;
+            5'd15: seq_streak_cos = 32'sd183;
+            5'd16: seq_streak_cos = -32'sd183;
+            5'd17: seq_streak_cos = -32'sd201;
+            5'd18: seq_streak_cos = -32'sd216;
+            5'd19: seq_streak_cos = -32'sd229;
+            5'd20: seq_streak_cos = -32'sd240;
+            5'd21: seq_streak_cos = -32'sd248;
+            5'd22: seq_streak_cos = -32'sd253;
+            5'd23: seq_streak_cos = -32'sd256;
+            5'd24: seq_streak_cos = -32'sd256;
+            5'd25: seq_streak_cos = -32'sd253;
+            5'd26: seq_streak_cos = -32'sd248;
+            5'd27: seq_streak_cos = -32'sd240;
+            5'd28: seq_streak_cos = -32'sd229;
+            5'd29: seq_streak_cos = -32'sd216;
+            5'd30: seq_streak_cos = -32'sd201;
+            5'd31: seq_streak_cos = -32'sd183;
+            default: seq_streak_cos = 32'd0;
         endcase
     endfunction
 
-    function automatic signed [9:0] seq_streak_sin(input [4:0] index);
+    function automatic signed [31:0] seq_streak_sin(input [4:0] index);
         case (index)
-            5'd0: seq_streak_sin = -10'sd179;
-            5'd1: seq_streak_sin = -10'sd159;
-            5'd2: seq_streak_sin = -10'sd138;
-            5'd3: seq_streak_sin = -10'sd115;
-            5'd4: seq_streak_sin = -10'sd90;
-            5'd5: seq_streak_sin = -10'sd65;
-            5'd6: seq_streak_sin = -10'sd39;
-            5'd7: seq_streak_sin = -10'sd13;
-            5'd8: seq_streak_sin = 10'sd13;
-            5'd9: seq_streak_sin = 10'sd39;
-            5'd10: seq_streak_sin = 10'sd65;
-            5'd11: seq_streak_sin = 10'sd90;
-            5'd12: seq_streak_sin = 10'sd115;
-            5'd13: seq_streak_sin = 10'sd138;
-            5'd14: seq_streak_sin = 10'sd159;
-            5'd15: seq_streak_sin = 10'sd179;
-            5'd16: seq_streak_sin = 10'sd179;
-            5'd17: seq_streak_sin = 10'sd159;
-            5'd18: seq_streak_sin = 10'sd138;
-            5'd19: seq_streak_sin = 10'sd115;
-            5'd20: seq_streak_sin = 10'sd90;
-            5'd21: seq_streak_sin = 10'sd65;
-            5'd22: seq_streak_sin = 10'sd39;
-            5'd23: seq_streak_sin = 10'sd13;
-            5'd24: seq_streak_sin = -10'sd13;
-            5'd25: seq_streak_sin = -10'sd39;
-            5'd26: seq_streak_sin = -10'sd65;
-            5'd27: seq_streak_sin = -10'sd90;
-            5'd28: seq_streak_sin = -10'sd115;
-            5'd29: seq_streak_sin = -10'sd138;
-            5'd30: seq_streak_sin = -10'sd159;
-            5'd31: seq_streak_sin = -10'sd179;
-            default: seq_streak_sin = 10'd0;
+            5'd0: seq_streak_sin = -32'sd179;
+            5'd1: seq_streak_sin = -32'sd159;
+            5'd2: seq_streak_sin = -32'sd138;
+            5'd3: seq_streak_sin = -32'sd115;
+            5'd4: seq_streak_sin = -32'sd90;
+            5'd5: seq_streak_sin = -32'sd65;
+            5'd6: seq_streak_sin = -32'sd39;
+            5'd7: seq_streak_sin = -32'sd13;
+            5'd8: seq_streak_sin = 32'sd13;
+            5'd9: seq_streak_sin = 32'sd39;
+            5'd10: seq_streak_sin = 32'sd65;
+            5'd11: seq_streak_sin = 32'sd90;
+            5'd12: seq_streak_sin = 32'sd115;
+            5'd13: seq_streak_sin = 32'sd138;
+            5'd14: seq_streak_sin = 32'sd159;
+            5'd15: seq_streak_sin = 32'sd179;
+            5'd16: seq_streak_sin = 32'sd179;
+            5'd17: seq_streak_sin = 32'sd159;
+            5'd18: seq_streak_sin = 32'sd138;
+            5'd19: seq_streak_sin = 32'sd115;
+            5'd20: seq_streak_sin = 32'sd90;
+            5'd21: seq_streak_sin = 32'sd65;
+            5'd22: seq_streak_sin = 32'sd39;
+            5'd23: seq_streak_sin = 32'sd13;
+            5'd24: seq_streak_sin = -32'sd13;
+            5'd25: seq_streak_sin = -32'sd39;
+            5'd26: seq_streak_sin = -32'sd65;
+            5'd27: seq_streak_sin = -32'sd90;
+            5'd28: seq_streak_sin = -32'sd115;
+            5'd29: seq_streak_sin = -32'sd138;
+            5'd30: seq_streak_sin = -32'sd159;
+            5'd31: seq_streak_sin = -32'sd179;
+            default: seq_streak_sin = 32'd0;
         endcase
     endfunction
 
@@ -2639,10 +2646,10 @@ module fp_sequencer #(
     localparam [15:0] SEQ_LFSR_RESET = 16'hc0de;
 
     // A triangle wave, 256 steps per cycle, -64..64: the cheap stand-in for a sine.
-    function automatic signed [7:0] triangle(input [7:0] phase);
-        reg [7:0] size;
+    function automatic signed [31:0] triangle(input [7:0] phase);
+        reg signed [31:0] size;
         begin
-            size     = phase[6] ? 8'd64 - {2'b0, phase[5:0]} : {2'b0, phase[5:0]};
+            size     = phase[6] ? 32'sd64 - s32({26'd0, phase[5:0]}) : s32({26'd0, phase[5:0]});
             triangle = phase[7] ? -size : size;
         end
     endfunction
@@ -2657,18 +2664,9 @@ module fp_sequencer #(
             add_levels = sum[4] ? OFF : sum[3:0];
         end
     endfunction
-
-    // One color channel times k/16.
-    function automatic [6:0] scale(input [5:0] channel, input [5:0] k);
-        reg [11:0] product;
-        begin
-            product = channel * k;
-            scale = product[10:4];
-        end
-    endfunction
     // ---- end of tables
 
-    localparam signed [8:0] APPROACH = 9'sd26;      // frames the ray takes to arrive
+    localparam [8:0] MINUS_APPROACH  = 9'd486;      // -26: the ray takes 26 frames to arrive
     localparam [6:0] STREAK_FRAMES   = 7'd64;       // how long a shooting star lasts
 
     // Phases of an event, and of a shooting star.
@@ -2682,7 +2680,7 @@ module fp_sequencer #(
     reg [2:0]        phase;
     reg              first;                 // no starburst by chance on the very first event
     reg              burst_pending;         // a starburst has been asked for
-    reg signed [8:0] age_now;               // frames since the hit: negative while the ray approaches, stops at 255
+    reg [8:0]        age_now;               // frames since the hit, two's complement: negative while the ray approaches, stops at 255
     reg [7:0]        period;                // age at which the next event takes its turn
     reg [4:0]        candidate, target;
     reg [15:0]       seed_now;
@@ -2704,7 +2702,7 @@ module fp_sequencer #(
     reg [1:0]        streak_length_choice;
     reg [9:0]        streak_x;              // the point it is aimed through
     reg [8:0]        streak_y;
-    reg signed [21:0] along_start, across_start;    // where its running sums start each frame
+    reg [21:0]       along_start, across_start;     // where its running sums start each frame (two's complement)
 
     // ------------------------------------------------------------------ randomness
     // Sixteen steps of a 16-bit shift register (taps 16, 14, 13, 11): sixteen fresh bits a frame.
@@ -2741,31 +2739,31 @@ module fp_sequencer #(
     wire [8:0]  scroll_y = (scroll_y_long >= 11'd960)  ? scroll_y_long - 11'd960  :
                            (scroll_y_long >= 11'd480)  ? scroll_y_long - 11'd480  : scroll_y_long[8:0];
 
-    wire signed [11:0] minus_frame = -$signed({1'b0, frame});
-    wire signed [11:0] half_back   = minus_frame >>> 1;
+    wire signed [31:0] minus_frame = -s32({21'd0, frame});
+    wire signed [31:0] half_back   = minus_frame >>> 1;
     wire [7:0]  beat_extra  = (bird_beat == 2'd0) ? half_back[7:0] : (bird_beat == 2'd1) ? 8'd0 :
                               (bird_beat == 2'd2) ? frame[8:1]     : frame[7:0];
     wire [7:0]  flap_phase  = {frame[5:0], 2'b0} + beat_extra + bird_phase;
     wire [10:0] slow_frame  = frame - {3'b0, frame[10:3]};
-    wire signed [7:0]  sway_x_wave    = triangle(frame[8:1] + bird_phase);
-    wire signed [7:0]  sway_flap_wave = triangle(flap_phase - 8'd37);
-    wire signed [7:0]  sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
-    wire signed [11:0] sway_x = (bird_plane == 2'd1) ? sway_x_wave >>> 5 : sway_x_wave >>> 4;
-    wire signed [11:0] sway_y = ((bird_plane == 2'd3) ? sway_flap_wave >>> 5 : sway_flap_wave >>> 6)
+    wire signed [31:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
+    wire signed [31:0] sway_flap_wave = triangle(flap_phase - 8'd37);
+    wire signed [31:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
+    wire signed [31:0] sway_x = (bird_plane == 2'd1) ? sway_x_wave >>> 5 : sway_x_wave >>> 4;
+    wire signed [31:0] sway_y = ((bird_plane == 2'd3) ? sway_flap_wave >>> 5 : sway_flap_wave >>> 6)
                               + ((bird_plane == 2'd1) ? sway_y_wave >>> 5 : (bird_plane == 2'd2) ? sway_y_wave >>> 4 : sway_y_wave >>> 3);
 
-    wire signed [11:0] bird_x_long = $signed({2'b0, bird_x0}) - $signed({2'b0, scroll_x}) + sway_x;
-    wire signed [11:0] bird_y_long = $signed({3'b0, bird_y0}) + $signed({3'b0, scroll_y}) + sway_y;
-    wire signed [11:0] bird_x = bird_x_long[11] ? bird_x_long + 12'sd640 : (bird_x_long >= 12'sd640) ? bird_x_long - 12'sd640 : bird_x_long;
-    wire signed [11:0] bird_y = bird_y_long[11] ? bird_y_long + 12'sd480 : (bird_y_long >= 12'sd480) ? bird_y_long - 12'sd480 : bird_y_long;
-    wire away_from_edge = !ENABLE_FOLLOW || bird_x >= 12'sd64 && bird_x < 12'sd576 && bird_y >= 12'sd64 && bird_y < 12'sd416;
+    wire signed [31:0] bird_x_long = s32({22'd0, bird_x0}) - s32({22'd0, scroll_x}) + sway_x;
+    wire signed [31:0] bird_y_long = s32({23'd0, bird_y0}) + s32({23'd0, scroll_y}) + sway_y;
+    wire signed [31:0] bird_x = bird_x_long[31] ? bird_x_long + 32'sd640 : (bird_x_long >= 32'sd640) ? bird_x_long - 32'sd640 : bird_x_long;
+    wire signed [31:0] bird_y = bird_y_long[31] ? bird_y_long + 32'sd480 : (bird_y_long >= 32'sd480) ? bird_y_long - 32'sd480 : bird_y_long;
+    wire away_from_edge = !ENABLE_FOLLOW || bird_x >= 32'sd64 && bird_x < 32'sd576 && bird_y >= 32'sd64 && bird_y < 32'sd416;
 
     // ------------------------------------------------------------------ one step per frame
     wire        before_hit   = age_now[8];
-    wire [6:0]  table_age    = before_hit ? 7'd0 : (age_now > 9'sd127) ? 7'd127 : age_now[6:0];
+    wire [6:0]  table_age    = before_hit ? 7'd0 : age_now[7] ? 7'd127 : age_now[6:0];
     // How far the sparks' distance scale advances this frame: fast, then slowing.
-    wire signed [4:0] spark_slowing = 5'sd8 - $signed({2'b0, table_age[6:4]}) - $signed({3'b0, table_age[6:5]});
-    wire [10:0] spark_step   = (spark_slowing < 5'sd1) ? 11'd1 : {7'b0, spark_slowing[3:0]};
+    wire signed [31:0] spark_slowing = 32'sd8 - s32({29'd0, table_age[6:4]}) - s32({30'd0, table_age[6:5]});
+    wire [10:0] spark_step   = (spark_slowing < 32'sd1) ? 11'd1 : {7'b0, spark_slowing[3:0]};
     wire [11:0] travel_sum   = {1'b0, travel} + {1'b0, spark_step};
     wire [4:0]  ray_step     = 5'd16 + {2'b0, speed};
 
@@ -2774,7 +2772,7 @@ module fp_sequencer #(
     wire [5:0]  period_six   = random[15:10];
     wire [4:0]  candidate_five = random[14:10] ^ random[4:0];
     wire        accept       = phase == SEARCH && away_from_edge;
-    wire        turn_over    = phase == RUN && age_now == $signed({1'b0, period});
+    wire        turn_over    = phase == RUN && age_now == {1'b0, period};
     wire [2:0]  phase_next   = (phase == CHOOSE_A) ? CHOOSE_B :
                                (phase == CHOOSE_B) ? CHOOSE_C :
                                (phase == CHOOSE_C) ? SEARCH :
@@ -2784,18 +2782,18 @@ module fp_sequencer #(
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            lfsr <= SEQ_LFSR_RESET;  phase <= CHOOSE_A;  first <= 1'b1;  burst_pending <= 1'b0;  age_now <= 9'sd255;  period <= 8'd0;
+            lfsr <= SEQ_LFSR_RESET;  phase <= CHOOSE_A;  first <= 1'b1;  burst_pending <= 1'b0;  age_now <= 9'd255;  period <= 8'd0;
             candidate <= 5'd0;  target <= 5'd0;  seed_now <= 16'd0;  burst <= 1'b0;  angle <= 8'd0;
             bend_sign <= 1'b0;  bend <= 9'd192;  speed <= 3'd0;  ray_length_choice <= 2'd0;  reach <= 2'd0;
             spread <= 3'd0;  head <= 11'd0;  travel <= 11'd0;  streak_enable <= 1'b0;  streak_start <= 7'd0;
             streak_state <= IDLE;  streak_count <= 7'd0;  streak_direction <= 5'd0;  streak_speed <= 3'd0;
             streak_length_choice <= 2'd0;  streak_x <= 10'd0;  streak_y <= 9'd0;
-            along_start <= 22'sd0;  across_start <= 22'sd0;
+            along_start <= 22'd0;  across_start <= 22'd0;
         end else begin
             // While a shooting star is being aimed, read the running sums as the scan passes its aim point.
             if (streak_state == MEASURE && pixel_x == streak_x && pixel_y == {1'b0, streak_y}) begin
-                along_start  <= -along_sum;
-                across_start <= -across_sum;
+                along_start  <= 22'd0 - along_sum;
+                across_start <= 22'd0 - across_sum;
             end
             if (burst_request)
                 burst_pending <= 1'b1;
@@ -2804,8 +2802,8 @@ module fp_sequencer #(
                 phase <= phase_next;
 
                 // The clock of the event.
-                if (age_now != 9'sd255)
-                    age_now <= age_now + 9'sd1;
+                if (age_now != 9'd255)
+                    age_now <= age_now + 9'd1;
                 if (before_hit)
                     head <= head - {6'b0, ray_step};
                 else
@@ -2836,7 +2834,7 @@ module fp_sequencer #(
                         if (accept) begin
                             target  <= candidate;
                             first   <= 1'b0;
-                            age_now <= -APPROACH;
+                            age_now <= MINUS_APPROACH;
                             travel  <= 11'd0;
                             head    <= {2'b0, ray_step, 4'b0} + {3'b0, ray_step, 3'b0} + {5'b0, ray_step, 1'b0};   // 26 steps
                         end else
@@ -2846,13 +2844,13 @@ module fp_sequencer #(
                         // The event's turn is over.  Its age jumps to "long ago" so that nothing
                         // of it is still drawn while the next event's choices replace its own.
                         if (turn_over)
-                            age_now <= 9'sd255;
+                            age_now <= 9'd255;
                 endcase
 
                 // The shooting star.
                 case (streak_state)
                     IDLE:
-                        if (phase_next == RUN && age_now == $signed({2'b0, streak_start}) && streak_enable)
+                        if (phase_next == RUN && age_now == {2'b0, streak_start} && streak_enable)
                             streak_state <= AIM;
                     AIM: begin
                         streak_direction     <= random[4:0];
@@ -2864,12 +2862,12 @@ module fp_sequencer #(
                     end
                     MEASURE: begin
                         // Start 32 frames of travel short of the aim point.
-                        along_start  <= along_start + $signed({4'b0, streak_step, 13'b0});
+                        along_start  <= along_start + {4'b0, streak_step, 13'b0};
                         streak_count <= 7'd0;
                         streak_state <= FLY;
                     end
                     FLY: begin
-                        along_start  <= along_start - $signed({9'b0, streak_step, 8'b0});
+                        along_start  <= along_start - {9'b0, streak_step, 8'b0};
                         streak_count <= streak_count + 7'd1;
                         if (streak_count == STREAK_FRAMES - 7'd1)
                             streak_state <= IDLE;
@@ -2929,11 +2927,13 @@ module fp_sequencer #(
 
     wire flying = ENABLE_STREAK && streak_state == FLY;
     assign streak_on     = flying;
-    assign streak_cos    = ENABLE_STREAK ? seq_streak_cos(streak_direction) : 10'sd0;
-    assign streak_sin    = ENABLE_STREAK ? seq_streak_sin(streak_direction) : 10'sd0;
+    wire signed [31:0] cos_wide = seq_streak_cos(streak_direction);
+    wire signed [31:0] sin_wide = seq_streak_sin(streak_direction);
+    assign streak_cos    = ENABLE_STREAK ? cos_wide[9:0] : 10'd0;
+    assign streak_sin    = ENABLE_STREAK ? sin_wide[9:0] : 10'd0;
     assign streak_length = ENABLE_STREAK ? 10'd160 + {3'b0, streak_length_choice, 5'b0} : 10'd0;
-    assign streak_along  = flying ? along_start  : 22'sd0;
-    assign streak_across = flying ? across_start : 22'sd0;
+    assign streak_along  = flying ? along_start  : 22'd0;
+    assign streak_across = flying ? across_start : 22'd0;
 
 endmodule
 
@@ -2986,15 +2986,15 @@ module fp_frame (
     input  wire [10:0] ring_log,            // fine log of the innermost ring's radius
     input  wire        particles_on,
     // ---- per-frame setup: the shooting star
-    input  wire               streak_on,
-    input  wire signed [9:0]  streak_cos,    // its direction, 8 fraction bits
-    input  wire signed [9:0]  streak_sin,
-    input  wire        [9:0]  streak_length,
-    input  wire signed [21:0] streak_along, // the two coordinates at pixel (0, 0)
-    input  wire signed [21:0] streak_across,
+    input  wire        streak_on,
+    input  wire [9:0]  streak_cos,          // its direction, 8 fraction bits, two's complement
+    input  wire [9:0]  streak_sin,
+    input  wire [9:0]  streak_length,
+    input  wire [21:0] streak_along,        // the two coordinates at pixel (0, 0), two's complement
+    input  wire [21:0] streak_across,
     // ---- result
-    output wire signed [21:0] along_now,    // the shooting star's running sums at this pixel
-    output wire signed [21:0] across_now,   //   (the sequencer reads them to aim a new one)
+    output wire [21:0] along_now,           // the shooting star's running sums at this pixel
+    output wire [21:0] across_now,          //   (the sequencer reads them to aim a new one)
     output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
 );
 // ---- tables and helpers (from fp_tables.vh)
@@ -3063,15 +3063,6 @@ module fp_frame (
             default: dither_threshold_3 = 6'd0;
         endcase
     endfunction
-
-    // One color channel times k/16.
-    function automatic [6:0] scale(input [5:0] channel, input [5:0] k);
-        reg [11:0] product;
-        begin
-            product = channel * k;
-            scale = product[10:4];
-        end
-    endfunction
     // ---- end of tables
 
     localparam LAST_X = 10'd799;
@@ -3083,15 +3074,15 @@ module fp_frame (
     fp_stars stars (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .light(star_light));
 
     // ------------------------------------------------------------------ birds
-    wire [2:0]  plane_opaque;
-    wire [53:0] plane_paint, plane_light;
-    genvar p;
-    generate
-        for (p = 1; p <= 3; p = p + 1) begin : planes
-            fp_bird_plane #(.PLANE(p)) plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
-                .opaque(plane_opaque[p-1]), .paint(plane_paint[(p-1)*18 +: 18]), .light(plane_light[(p-1)*18 +: 18]));
-        end
-    endgenerate
+    wire        far_opaque, middle_opaque, near_opaque;
+    wire [17:0] far_paint,  middle_paint,  near_paint;
+    wire [17:0] far_light,  middle_light,  near_light;
+    fp_bird_plane #(.PLANE(1)) far_plane    (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+        .opaque(far_opaque),    .paint(far_paint),    .light(far_light));
+    fp_bird_plane #(.PLANE(2)) middle_plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+        .opaque(middle_opaque), .paint(middle_paint), .light(middle_light));
+    fp_bird_plane #(.PLANE(3)) near_plane   (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+        .opaque(near_opaque),   .paint(near_paint),   .light(near_light));
 
     // ------------------------------------------------------------------ light
     wire [17:0] impact_light;
@@ -3109,9 +3100,10 @@ module fp_frame (
 
     // The shooting star's coordinates: along = x cos + y sin + start, across = x sin - y cos + start,
     // kept as running sums.  Each holds the value for the pixel now on pixel_x / pixel_y.
-    reg signed [21:0] along_sum, along_row, across_sum, across_row;
-    wire signed [21:0] cos_step = streak_cos;
-    wire signed [21:0] sin_step = streak_sin;
+    // They are 22 bits of two's complement; adding and subtracting need no sign handling.
+    reg  [21:0] along_sum, along_row, across_sum, across_row;
+    wire [21:0] cos_step = {{12{streak_cos[9]}}, streak_cos};
+    wire [21:0] sin_step = {{12{streak_sin[9]}}, streak_sin};
     always @(posedge clk) begin
         if (pixel_x == LAST_X && pixel_y == LAST_Y) begin          // next: pixel (0, 0)
             along_sum  <= streak_along;   along_row  <= streak_along;
@@ -3126,7 +3118,7 @@ module fp_frame (
     end
     assign along_now  = along_sum;
     assign across_now = across_sum;
-    wire [21:0] across_size = across_sum[21] ? -across_sum : across_sum;
+    wire [21:0] across_size = across_sum[21] ? 22'd0 - across_sum : across_sum;
     wire [17:0] streak_light;
     fp_streak streak (.on(streak_on), .along(along_sum[21:8]), .across(across_size[21:6]), .length(streak_length),
                       .light(streak_light));
@@ -3144,15 +3136,15 @@ module fp_frame (
     endfunction
     // The far plane is three-quarters opaque: a quarter of what is behind shows through.
     function automatic [5:0] veil(input [5:0] behind, input [5:0] paint);
-        veil = {2'b0, behind[5:2]} + paint - {2'b0, paint[5:2]};
+        veil = {2'b0, behind[5:2]} + (paint - {2'b0, paint[5:2]});
     endfunction
 
     wire [17:0] background = add_color(sky_color, star_light);
-    wire [17:0] veiled     = {veil(background[17:12], plane_paint[17:12]), veil(background[11:6], plane_paint[11:6]),
-                              veil(background[5:0], plane_paint[5:0])};
-    wire [17:0] after_far  = add_color(plane_opaque[0] ? veiled : background,              plane_light[17:0]);
-    wire [17:0] after_mid  = add_color(plane_opaque[1] ? plane_paint[35:18] : after_far,  plane_light[35:18]);
-    wire [17:0] after_near = add_color(plane_opaque[2] ? plane_paint[53:36] : after_mid,  plane_light[53:36]);
+    wire [17:0] veiled     = {veil(background[17:12], far_paint[17:12]), veil(background[11:6], far_paint[11:6]),
+                              veil(background[5:0], far_paint[5:0])};
+    wire [17:0] after_far  = add_color(far_opaque    ? veiled       : background, far_light);
+    wire [17:0] after_mid  = add_color(middle_opaque ? middle_paint : after_far,  middle_light);
+    wire [17:0] after_near = add_color(near_opaque   ? near_paint   : after_mid,  near_light);
     wire [17:0] lit        = add_color(add_color(after_near, impact_light), streak_light);
 
     // ------------------------------------------------------------------ dither to two bits a channel
@@ -3185,6 +3177,7 @@ endmodule
  * That needs the full 800 x 525 raster on pixel_x / pixel_y, one pixel per clock (800 is
  * exactly 25 cells).  Blending down and then across gives exactly the same number as blending
  * across and then down, so this matches sky() in model/fancy.py bit for bit.
+ * Signed values are 32 bits wide (see fp_tables.vh).
  */
 
 module fp_sky (
@@ -3194,6 +3187,11 @@ module fp_sky (
     output wire [17:0] color
 );
 // ---- tables and helpers (from fp_tables.vh)
+    // An unsigned value as a signed number.
+    function automatic signed [31:0] s32(input [31:0] value);
+        s32 = value;
+    endfunction
+
     function automatic [6:0] sky_rom(input [8:0] index);
         case (index)
             9'd0: sky_rom = 7'd17;
@@ -3733,9 +3731,9 @@ module fp_sky (
 
     // top * 8 + (bottom - top) * step: a column's value for this line, 0..8 times an entry.
     function automatic [6:0] down(input [3:0] top, input [3:0] bottom, input [3:0] step);
-        reg signed [8:0] value;
+        reg signed [31:0] value;
         begin
-            value = $signed({2'b0, top, 3'b0}) + ($signed({1'b0, bottom}) - $signed({1'b0, top})) * $signed(step);
+            value = s32({25'd0, top, 3'b0}) + (s32({28'd0, bottom}) - s32({28'd0, top})) * s32({28'd0, step});
             down  = value[6:0];
         end
     endfunction
@@ -3757,9 +3755,9 @@ module fp_sky (
 
     // left * 8 + (right - left) * step, then drop the six fraction bits.
     function automatic [3:0] across(input [6:0] left, input [6:0] right, input [3:0] step);
-        reg signed [11:0] value;
+        reg signed [31:0] value;
         begin
-            value  = $signed({2'b0, left, 3'b0}) + ($signed({1'b0, right}) - $signed({1'b0, left})) * $signed(step);
+            value  = s32({22'd0, left, 3'b0}) + (s32({25'd0, right}) - s32({25'd0, left})) * s32({28'd0, step});
             across = value[9:6];
         end
     endfunction
@@ -3786,6 +3784,11 @@ module fp_stars (
     output wire [17:0] light
 );
 // ---- tables and helpers (from fp_tables.vh)
+    // An unsigned value as a signed number.
+    function automatic signed [31:0] s32(input [31:0] value);
+        s32 = value;
+    endfunction
+
     function automatic [3:0] star_dim(input [1:0] index);
         case (index)
             2'd0: star_dim = 4'd2;
@@ -3871,17 +3874,19 @@ module fp_stars (
     // The brighter kinds stay four pixels inside their cell so their halo and arms fit in it.
     wire [3:0] star_x = faint ? hash[3:0] : 4'd4 + {1'b0, hash[2:0]};
     wire [3:0] star_y = faint ? hash[7:4] : 4'd4 + {1'b0, hash[5:3]};
-    wire signed [4:0] dx = $signed({1'b0, world_x[3:0]}) - $signed({1'b0, star_x});
-    wire signed [4:0] dy = $signed({1'b0, world_y[3:0]}) - $signed({1'b0, star_y});
-    wire [4:0] ax = dx[4] ? -dx : dx;
-    wire [4:0] ay = dy[4] ? -dy : dy;
+    wire signed [31:0] dx = s32({28'd0, world_x[3:0]}) - s32({28'd0, star_x});       // signed values are 32 bits wide
+    wire signed [31:0] dy = s32({28'd0, world_y[3:0]}) - s32({28'd0, star_y});
+    wire signed [31:0] ax_wide = dx[31] ? -dx : dx;
+    wire signed [31:0] ay_wide = dy[31] ? -dy : dy;
+    wire [4:0] ax = ax_wide[4:0];
+    wire [4:0] ay = ay_wide[4:0];
 
     wire [7:0] twinkle_phase = frame[10:3] + {2'b0, hash[5:0]};
     wire [1:0] twinkle       = twinkle_phase[5:4];
     wire [4:0] arm           = {2'b0, star_arm(twinkle)};
 
-    wire center = dx == 5'sd0 && dy == 5'sd0;
-    wire on_arms  = (dy == 5'sd0 && ax <= arm) || (dx == 5'sd0 && ay <= arm + 5'd1);
+    wire center = ax == 5'd0 && ay == 5'd0;
+    wire on_arms  = (ay == 5'd0 && ax <= arm) || (ax == 5'd0 && ay <= arm + 5'd1);
     wire [3:0] level = (faint && center)    ? star_dim(twinkle) :
                        (haloed && center)   ? star_bright(twinkle) :
                        (glinting && on_arms)  ? 4'd0 : OFF;
@@ -3910,6 +3915,7 @@ endmodule
  * wing ROM.
  *
  * Purely combinational function of (pixel_x, pixel_y, frame).
+ * Signed values are 32 bits wide (see fp_tables.vh).
  * Matches bird_plane() in model/fancy.py bit for bit.
  */
 
@@ -3932,25 +3938,35 @@ module fp_bird_plane #(
     output wire [17:0] light
 );
 // ---- tables and helpers (from fp_tables.vh)
-    function automatic signed [2:0] tilt_rom(input [3:0] index);
+    // An unsigned value as a signed number.
+    function automatic signed [31:0] s32(input [31:0] value);
+        s32 = value;
+    endfunction
+
+    // 9 bits of two's complement as a signed number.
+    function automatic signed [31:0] sx9(input [8:0] value);
+        sx9 = {{23{value[8]}}, value};
+    endfunction
+
+    function automatic signed [31:0] tilt_rom(input [3:0] index);
         case (index)
-            4'd0: tilt_rom = -3'sd2;
-            4'd1: tilt_rom = -3'sd1;
-            4'd2: tilt_rom = -3'sd1;
-            4'd3: tilt_rom = 3'sd0;
-            4'd4: tilt_rom = 3'sd0;
-            4'd5: tilt_rom = -3'sd1;
-            4'd6: tilt_rom = -3'sd1;
-            4'd7: tilt_rom = -3'sd2;
-            4'd8: tilt_rom = -3'sd2;
-            4'd9: tilt_rom = -3'sd3;
-            4'd10: tilt_rom = -3'sd3;
-            4'd11: tilt_rom = -3'sd3;
-            4'd12: tilt_rom = -3'sd3;
-            4'd13: tilt_rom = -3'sd3;
-            4'd14: tilt_rom = -3'sd3;
-            4'd15: tilt_rom = -3'sd2;
-            default: tilt_rom = 3'd0;
+            4'd0: tilt_rom = -32'sd2;
+            4'd1: tilt_rom = -32'sd1;
+            4'd2: tilt_rom = -32'sd1;
+            4'd3: tilt_rom = 32'sd0;
+            4'd4: tilt_rom = 32'sd0;
+            4'd5: tilt_rom = -32'sd1;
+            4'd6: tilt_rom = -32'sd1;
+            4'd7: tilt_rom = -32'sd2;
+            4'd8: tilt_rom = -32'sd2;
+            4'd9: tilt_rom = -32'sd3;
+            4'd10: tilt_rom = -32'sd3;
+            4'd11: tilt_rom = -32'sd3;
+            4'd12: tilt_rom = -32'sd3;
+            4'd13: tilt_rom = -32'sd3;
+            4'd14: tilt_rom = -32'sd3;
+            4'd15: tilt_rom = -32'sd2;
+            default: tilt_rom = 32'd0;
         endcase
     endfunction
 
@@ -4039,10 +4055,10 @@ module fp_bird_plane #(
     localparam [17:0] C_8EECFF = 18'h23ebf;
 
     // A triangle wave, 256 steps per cycle, -64..64: the cheap stand-in for a sine.
-    function automatic signed [7:0] triangle(input [7:0] phase);
-        reg [7:0] size;
+    function automatic signed [31:0] triangle(input [7:0] phase);
+        reg signed [31:0] size;
         begin
-            size     = phase[6] ? 8'd64 - {2'b0, phase[5:0]} : {2'b0, phase[5:0]};
+            size     = phase[6] ? 32'sd64 - s32({26'd0, phase[5:0]}) : s32({26'd0, phase[5:0]});
             triangle = phase[7] ? -size : size;
         end
     endfunction
@@ -4056,8 +4072,8 @@ module fp_bird_plane #(
     localparam WING_SHIFT      = (PLANE == 1) ? 2 : 1;                     // log2 of the wing texel size
     localparam WING_COLUMNS    = (PLANE == 1) ? 20 : 40;
     localparam WING_ROWS       = (PLANE == 1) ? 26 : 52;
-    localparam signed [10:0] EDGE_REACH = (PLANE == 3) ? 11'sd0 : 11'sd1;  // edge lines are wider on small birds
-    localparam signed [10:0] TIP_Y      = -11'sd35;
+    localparam signed [31:0] EDGE_REACH = (PLANE == 3) ? 32'sd0 : 32'sd1;  // edge lines are wider on small birds
+    localparam signed [31:0] TIP_Y      = -32'sd35;
 
     // ------------------------------------------------------------------ scroll
     // The world moves 5/16 pixel left and 15/64 pixel down per frame, times the plane number.
@@ -4072,8 +4088,8 @@ module fp_bird_plane #(
 
     wire [10:0]        world_x_long = pixel_x + scroll_x;
     wire [9:0]         world_x      = (world_x_long >= 11'd640) ? world_x_long - 11'd640 : world_x_long[9:0];
-    wire signed [10:0] world_y_long = $signed({2'b0, pixel_y}) - $signed({2'b0, scroll_y});
-    wire [8:0]         world_y      = world_y_long[10] ? world_y_long + 11'sd480 : world_y_long[8:0];
+    wire [10:0]        world_y_long = {2'b0, pixel_y} + 11'd480 - {2'b0, scroll_y};          // kept positive
+    wire [8:0]         world_y      = (world_y_long >= 11'd480) ? world_y_long - 11'd480 : world_y_long[8:0];
 
     // ------------------------------------------------------------------ which bird
     wire       hit;
@@ -4102,14 +4118,14 @@ module fp_bird_plane #(
         reg [7:0] difference, distance;
         begin
             difference = phase - center;
-            distance   = difference[7] ? -difference : difference;
+            distance   = difference[7] ? 8'd0 - difference : difference;
             pulse      = (width > distance) ? width - distance : 5'd0;
         end
     endfunction
 
     // Wing beats per loop: 28, 32, 36 or 40.  Rocks of the pyramid per loop: 4..7.
-    wire signed [11:0] minus_frame = -$signed({1'b0, frame});
-    wire signed [11:0] half_back   = minus_frame >>> 1;
+    wire signed [31:0] minus_frame = -s32({21'd0, frame});
+    wire signed [31:0] half_back   = minus_frame >>> 1;
     wire [7:0]  beat_extra  = (bird_beat == 2'd0) ? half_back[7:0] : (bird_beat == 2'd1) ? 8'd0 :
                               (bird_beat == 2'd2) ? frame[8:1]     : frame[7:0];
     wire [7:0]  flap_phase  = {frame[5:0], 2'b0} + beat_extra + bird_phase;      // 256 per wing beat
@@ -4117,47 +4133,47 @@ module fp_bird_plane #(
     wire [7:0]  spin_phase  = frame[8:1] + turn_product[10:3] + bird_spin;       // 256 per rock of the pyramid
 
     wire [10:0] slow_frame  = frame - {3'b0, frame[10:3]};
-    wire signed [7:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
-    wire signed [7:0] sway_flap_wave = triangle(flap_phase - 8'd37);
-    wire signed [7:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
-    wire signed [10:0] sway_x = ENABLE_SWAY ? (sway_x_wave >>> SWAY_X_SHIFT) : 11'sd0;
-    wire signed [10:0] sway_y = ENABLE_SWAY ? (sway_flap_wave >>> SWAY_FLAP_SHIFT) + (sway_y_wave >>> SWAY_Y_SHIFT) : 11'sd0;
+    wire signed [31:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
+    wire signed [31:0] sway_flap_wave = triangle(flap_phase - 8'd37);
+    wire signed [31:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
+    wire signed [31:0] sway_x = ENABLE_SWAY ? (sway_x_wave >>> SWAY_X_SHIFT) : 32'sd0;
+    wire signed [31:0] sway_y = ENABLE_SWAY ? (sway_flap_wave >>> SWAY_FLAP_SHIFT) + (sway_y_wave >>> SWAY_Y_SHIFT) : 32'sd0;
 
     // ------------------------------------------------------------------ into bird space
     // Offset from the bird's center, wrapped around the world.
-    wire signed [10:0] raw_x  = $signed({1'b0, world_x}) - $signed({1'b0, bird_x0});
-    wire signed [10:0] raw_y  = $signed({2'b0, world_y}) - $signed({2'b0, bird_y0});
-    wire signed [10:0] wrap_x = (raw_x >= 11'sd320)  ? raw_x - 11'sd640 : (raw_x < -11'sd320) ? raw_x + 11'sd640 : raw_x;
-    wire signed [10:0] wrap_y = (raw_y >= 11'sd240)  ? raw_y - 11'sd480 : (raw_y < -11'sd240) ? raw_y + 11'sd480 : raw_y;
-    wire signed [10:0] offset_x_long = wrap_x - sway_x;
-    wire signed [10:0] offset_y_long = wrap_y - sway_y;
-    wire signed [8:0]  offset_x = offset_x_long[8:0];      // inside a bird's box these fit nine bits
-    wire signed [8:0]  offset_y = offset_y_long[8:0];
+    wire signed [31:0] raw_x  = s32({22'd0, world_x}) - s32({22'd0, bird_x0});
+    wire signed [31:0] raw_y  = s32({23'd0, world_y}) - s32({23'd0, bird_y0});
+    wire signed [31:0] wrap_x = (raw_x >= 32'sd320)  ? raw_x - 32'sd640 : (raw_x < -32'sd320) ? raw_x + 32'sd640 : raw_x;
+    wire signed [31:0] wrap_y = (raw_y >= 32'sd240)  ? raw_y - 32'sd480 : (raw_y < -32'sd240) ? raw_y + 32'sd480 : raw_y;
+    wire signed [31:0] offset_x_long = wrap_x - sway_x;
+    wire signed [31:0] offset_y_long = wrap_y - sway_y;
+    wire signed [31:0] offset_x = sx9(offset_x_long[8:0]);     // inside a bird's box these fit nine bits
+    wire signed [31:0] offset_y = sx9(offset_y_long[8:0]);
 
     // Divide by the bird's size (multiply by its 5-bit reciprocal); keep three fraction bits.
-    wire signed [5:0]  inverse  = ENABLE_SCALE ? $signed({1'b0, bird_inverse}) : 6'sd16;
-    wire signed [15:0] scaled_x = offset_x * inverse;
-    wire signed [15:0] scaled_y = offset_y * inverse;
-    wire signed [15:0] fine_u   = (scaled_x <<< INVERSE_SHIFT) >>> 3;
-    wire signed [15:0] fine_v   = (scaled_y <<< INVERSE_SHIFT) >>> 3;
+    wire signed [31:0] inverse  = ENABLE_SCALE ? s32({27'd0, bird_inverse}) : 32'sd16;
+    wire signed [31:0] scaled_x = offset_x * inverse;
+    wire signed [31:0] scaled_y = offset_y * inverse;
+    wire signed [31:0] fine_u   = (scaled_x <<< INVERSE_SHIFT) >>> 3;
+    wire signed [31:0] fine_v   = (scaled_y <<< INVERSE_SHIFT) >>> 3;
 
     // The body rocks a few degrees with the spin: a small-angle rotation as two shears.
     wire [7:0]         tilt_phase = spin_phase + 8'd16;
-    wire signed [2:0]  tilt       = ENABLE_TILT ? tilt_rom(tilt_phase[7:4]) : 3'sd0;             // sixteenths of a radian, -3..0
-    wire signed [18:0] tilt_v     = tilt * fine_v;
-    wire signed [18:0] tilt_u     = tilt * fine_u;
-    wire signed [18:0] turned_u   = fine_u + (tilt_v >>> 4) + 19'sd4;
-    wire signed [18:0] turned_v   = fine_v - (tilt_u >>> 4) + 19'sd4;
-    wire signed [10:0] u          = $signed(turned_u[11:3]);               // bird space: x right, y down, about +-120
-    wire signed [10:0] v          = $signed(turned_v[11:3]);
+    wire signed [31:0] tilt       = ENABLE_TILT ? tilt_rom(tilt_phase[7:4]) : 32'sd0;            // sixteenths of a radian, -3..0
+    wire signed [31:0] tilt_v     = tilt * fine_v;
+    wire signed [31:0] tilt_u     = tilt * fine_u;
+    wire signed [31:0] turned_u   = fine_u + (tilt_v >>> 4) + 32'sd4;
+    wire signed [31:0] turned_v   = fine_v - (tilt_u >>> 4) + 32'sd4;
+    wire signed [31:0] u          = sx9(turned_u[11:3]);                   // bird space: x right, y down, about +-120
+    wire signed [31:0] v          = sx9(turned_v[11:3]);
 
     // ------------------------------------------------------------------ wings
     wire [8:0]         pose_sum  = {1'b0, flap_phase} + 9'd16;
     wire [2:0]         pose      = wing_pose(pose_sum[7:5]);           // five poses, played forward and back
-    wire signed [10:0] abs_u     = u[10] ? -u : u;                         // the left wing mirrors the right
-    wire signed [10:0] texel_x   = (abs_u - 11'sd8)  >>> WING_SHIFT;
-    wire signed [10:0] texel_y   = (v     + 11'sd64) >>> WING_SHIFT;
-    wire               in_rom    = ENABLE_WINGS && hit && texel_x >= 11'sd0 && texel_x < WING_COLUMNS && texel_y >= 11'sd0 && texel_y < WING_ROWS;
+    wire signed [31:0] abs_u     = u[31] ? -u : u;                         // the left wing mirrors the right
+    wire signed [31:0] texel_x   = (abs_u - 32'sd8)  >>> WING_SHIFT;
+    wire signed [31:0] texel_y   = (v     + 32'sd64) >>> WING_SHIFT;
+    wire               in_rom    = ENABLE_WINGS && hit && texel_x >= 32'sd0 && texel_x < WING_COLUMNS && texel_y >= 32'sd0 && texel_y < WING_ROWS;
     wire [1:0]         rom_texel;
     generate
         if (PLANE == 1) begin : wings
@@ -4170,71 +4186,73 @@ module fp_bird_plane #(
     wire               wing_opaque = texel != 2'd0;
 
     // ------------------------------------------------------------------ pyramid
-    wire signed [7:0] left_x, left_y, front_x, front_y;
-    wire signed [7:0] slope_tip_left, slope_tip_front, slope_tip_right, slope_bottom_left, slope_bottom_right;
-    wire signed [1:0] wide_face;
+    wire signed [31:0] left_x, left_y, front_x, front_y, right_x, right_y;
+    wire signed [31:0] slope_tip_left, slope_tip_front, slope_tip_right, slope_bottom_left, slope_bottom_right;
+    wire               wide_face;
     fp_crystal_rom crystal_rom (.step(spin_phase[7:3]), .lx(left_x), .ly(left_y), .mx(front_x), .my(front_y),
-        .rx(), .ry(), .s_tl(slope_tip_left), .s_tf(slope_tip_front), .s_tr(slope_tip_right),
+        .rx(right_x), .ry(right_y), .s_tl(slope_tip_left), .s_tf(slope_tip_front), .s_tr(slope_tip_right),
         .s_bl(slope_bottom_left), .s_br(slope_bottom_right), .wide(wide_face));
 
     // Clamp a distance to 0..127 so the edge multipliers stay 8 x 8.
-    function automatic signed [7:0] clamp7(input signed [10:0] value);
-        clamp7 = value[10] ? 8'sd0 : (value > 11'sd127) ? 8'sd127 : value[7:0];
+    function automatic signed [31:0] clamp7(input signed [31:0] value);
+        clamp7 = value[31] ? 32'sd0 : (value > 32'sd127) ? 32'sd127 : value;
     endfunction
 
-    wire signed [10:0] below_tip     = v - TIP_Y;
-    wire signed [7:0]  rows_down     = clamp7(below_tip);
-    wire signed [10:0] from_left     = u - left_x;
-    wire signed [10:0] from_front    = u - front_x;
+    wire signed [31:0] below_tip     = v - TIP_Y;
+    wire signed [31:0] rows_down     = clamp7(below_tip);
+    wire signed [31:0] from_left     = u - left_x;
+    wire signed [31:0] from_front    = u - front_x;
     wire               left_of_front = u < front_x;
-    wire signed [7:0]  along         = clamp7(left_of_front ? from_left : from_front);     // along the bottom edge
-    wire signed [15:0] product_tl    = slope_tip_left  * rows_down;
-    wire signed [15:0] product_tf    = slope_tip_front * rows_down;
-    wire signed [15:0] product_tr    = slope_tip_right * rows_down;
-    wire signed [15:0] product_bottom = (left_of_front ? slope_bottom_left : slope_bottom_right) * along;
-    wire signed [10:0] edge_tl       = product_tl >>> 6;                   // x of each edge from the tip, on this row
-    wire signed [10:0] edge_tf       = product_tf >>> 6;
-    wire signed [10:0] edge_tr       = product_tr >>> 6;
-    wire signed [10:0] edge_bottom   = (left_of_front ? left_y : front_y) + (product_bottom >>> 6);
+    wire signed [31:0] along         = clamp7(left_of_front ? from_left : from_front);     // along the bottom edge
+    wire signed [31:0] product_tl    = slope_tip_left  * rows_down;
+    wire signed [31:0] product_tf    = slope_tip_front * rows_down;
+    wire signed [31:0] product_tr    = slope_tip_right * rows_down;
+    wire signed [31:0] product_bottom = (left_of_front ? slope_bottom_left : slope_bottom_right) * along;
+    wire signed [31:0] edge_tl       = product_tl >>> 6;                   // x of each edge from the tip, on this row
+    wire signed [31:0] edge_tf       = product_tf >>> 6;
+    wire signed [31:0] edge_tr       = product_tr >>> 6;
+    wire signed [31:0] edge_bottom   = (left_of_front ? left_y : front_y) + (product_bottom >>> 6);
 
     wire on_left_side = u < edge_tf;
-    wire in_pyramid = ENABLE_PYRAMID && hit && below_tip >= 11'sd0  && u >= edge_tl          && u <= edge_tr          && v <= edge_bottom;
-    wire outline    = ENABLE_PYRAMID && hit && below_tip >= -11'sd2 && u >= edge_tl - 11'sd2 && u <= edge_tr + 11'sd2 && v <= edge_bottom + 11'sd2;
+    wire in_pyramid = ENABLE_PYRAMID && hit && below_tip >= 32'sd0  && u >= edge_tl          && u <= edge_tr          && v <= edge_bottom;
+    wire outline    = ENABLE_PYRAMID && hit && below_tip >= -32'sd2 && u >= edge_tl - 32'sd2 && u <= edge_tr + 32'sd2 && v <= edge_bottom + 32'sd2;
     wire left_face  = in_pyramid &&  on_left_side;
     wire right_face = in_pyramid && !on_left_side;
 
     // Face shading: a gradient across each face, a bright rim along the bottom, a sliver by the outer edge.
-    wire [7:0]         across_left = clamp7(from_left);
+    wire signed [31:0] across_clamped = clamp7(from_left);
+    wire [7:0]         across_left = across_clamped[7:0];
     wire [9:0]         across_left_3 = {2'b0, across_left} + {1'b0, across_left, 1'b0};
-    wire [5:0]         left_ramp   = wide_face[0] ? across_left_3[9:4] : across_left[7:2];
+    wire [5:0]         left_ramp   = wide_face ? across_left_3[9:4] : across_left[7:2];
     wire [2:0]         left_step   = (left_ramp > 6'd7) ? 3'd7 : left_ramp[2:0];
-    wire signed [10:0] right_ramp  = (from_front + v + 11'sd14) >>> 3;
-    wire [2:0]         right_step  = right_ramp[10] ? 3'd0 : (right_ramp > 11'sd7) ? 3'd7 : right_ramp[2:0];
-    wire               rim         = v > edge_bottom - 11'sd4;
+    wire signed [31:0] right_ramp  = (from_front + v + 32'sd14) >>> 3;
+    wire [2:0]         right_step  = right_ramp[31] ? 3'd0 : (right_ramp > 32'sd7) ? 3'd7 : right_ramp[2:0];
+    wire               rim         = v > edge_bottom - 32'sd4;
 
     // Light inside: the white ray in from the left, the spectrum out to the right.
-    wire [7:0]         left_of_tip = clamp7(-u);
+    wire signed [31:0] tip_clamped = clamp7(-u);
+    wire [7:0]         left_of_tip = tip_clamped[7:0];
     wire [9:0]         ray_drop    = {2'b0, left_of_tip} + {left_of_tip, 2'b0};
-    wire signed [10:0] ray_y       = -11'sd2 + $signed({5'b0, ray_drop[9:4]});
-    wire signed [10:0] ray_miss    = v - ray_y;
-    wire               ray         = ENABLE_INSIDE && left_face && u <= 11'sd0 && ray_miss >= -11'sd1 && ray_miss <= 11'sd1;
+    wire signed [31:0] ray_y       = -32'sd2 + s32({26'd0, ray_drop[9:4]});
+    wire signed [31:0] ray_miss    = v - ray_y;
+    wire               ray         = ENABLE_INSIDE && left_face && u <= 32'sd0 && ray_miss >= -32'sd1 && ray_miss <= 32'sd1;
 
-    wire signed [14:0] rise = (v + 11'sd2) <<< 4;
-    wire signed [14:0] u_1 = u, u_2 = u <<< 1, u_3 = u_1 + u_2, u_4 = u <<< 2, u_5 = u_4 + u_1;
-    wire [3:0] band_count = (rise >= -u_3) + (rise >= -u_2) + (rise >= -u_1) + (rise >= 15'sd0)
-                          + (rise >= u_1)  + (rise >= u_2)  + (rise >= u_3)  + (rise >= u_4) + (rise >= u_5);
-    wire       rainbow = ENABLE_INSIDE && right_face && u > 11'sd0 && band_count >= 4'd1 && band_count <= 4'd8;
+    wire signed [31:0] rise = (v + 32'sd2) <<< 4;
+    wire signed [31:0] u_1 = u, u_2 = u <<< 1, u_3 = u_1 + u_2, u_4 = u <<< 2, u_5 = u_4 + u_1;
+    wire [3:0] band_count = {3'b0, rise >= -u_3} + {3'b0, rise >= -u_2} + {3'b0, rise >= -u_1} + {3'b0, rise >= 32'sd0}
+                          + {3'b0, rise >= u_1}  + {3'b0, rise >= u_2}  + {3'b0, rise >= u_3}  + {3'b0, rise >= u_4} + {3'b0, rise >= u_5};
+    wire       rainbow = ENABLE_INSIDE && right_face && u > 32'sd0 && band_count >= 4'd1 && band_count <= 4'd8;
     wire [3:0] band    = band_count - 4'd1;
 
-    wire [17:0] left_shade  = ray ? ((ray_miss == 11'sd0) ? C_FFFFFF : C_8EECFF) :
-                              (u - edge_tl <= 11'sd4 && v < -11'sd12) ? C_D0F6FF :
+    wire [17:0] left_shade  = ray ? ((ray_miss == 32'sd0) ? C_FFFFFF : C_8EECFF) :
+                              (u - edge_tl <= 32'sd4 && v < -32'sd12) ? C_D0F6FF :
                               rim ? C_39D8F4 : left_gradient(left_step);
     wire [17:0] right_shade = rainbow ? spectrum(band[2:0]) :
-                              (edge_tr - u <= 11'sd4 && v < -11'sd6) ? C_C9A0EE :
+                              (edge_tr - u <= 32'sd4 && v < -32'sd6) ? C_C9A0EE :
                               rim ? C_E884F0 : right_gradient(right_step);
 
     // Bright lines on the edges, dark ink around the whole pyramid.
-    function automatic close_to(input signed [10:0] difference, input signed [10:0] reach);
+    function automatic close_to(input signed [31:0] difference, input signed [31:0] reach);
         close_to = difference >= -reach && difference <= reach;
     endfunction
     wire near_edge = close_to(u - edge_tl, EDGE_REACH) || close_to(u - edge_tf, EDGE_REACH)
@@ -4248,21 +4266,21 @@ module fp_bird_plane #(
     // ------------------------------------------------------------------ glints
     // Two glints, added on top, which may spill outside the pyramid: a sparkle on the tip that
     // flares now and then, and a small steady one where the ray meets the spectrum.
-    function automatic signed [10:0] magnitude(input signed [10:0] value);
-        magnitude = value[10] ? -value : value;
+    function automatic signed [31:0] magnitude(input signed [31:0] value);
+        magnitude = value[31] ? -value : value;
     endfunction
     // A small four-point glint: horizontal arm 'arm', vertical arm a little longer.
-    function automatic plus(input signed [10:0] du, input signed [10:0] dv, input [4:0] arm);
-        plus = (dv == 11'sd0 && magnitude(du) <= $signed({6'd0, arm}))
-            || (du == 11'sd0 && magnitude(dv) <= $signed({6'd0, arm}) + $signed({8'd0, arm[4:2]}) + 11'sd1);
+    function automatic plus(input signed [31:0] du, input signed [31:0] dv, input [4:0] arm);
+        plus = (dv == 32'sd0 && magnitude(du) <= s32({27'd0, arm}))
+            || (du == 32'sd0 && magnitude(dv) <= s32({27'd0, arm}) + s32({29'd0, arm[4:2]}) + 32'sd1);
     endfunction
 
     wire [7:0]  frame_times_3 = frame[7:0] + {frame[6:0], 1'b0};
     wire [4:0]  tip_pulse     = pulse(frame_times_3 + bird_phase, 8'd64, 8'd24);
     wire [4:0]  tip_arm       = 5'd2 + {2'b0, tip_pulse[4:2]};
 
-    wire signed [10:0] from_tip_y   = v - TIP_Y;
-    wire signed [10:0] from_heart_y = v + 11'sd2;
+    wire signed [31:0] from_tip_y   = v - TIP_Y;
+    wire signed [31:0] from_heart_y = v + 32'sd2;
     wire glint = ENABLE_GLINTS && hit && (plus(u, from_tip_y, tip_arm) || plus(u, from_heart_y, 5'd2));
 
     assign light = glint ? C_FFFFFF : 18'd0;
@@ -4290,6 +4308,7 @@ endmodule
  *
  * The per-frame inputs come from the event sequencer (not written yet; see impact_setup() in
  * model/fancy.py for their meaning).  Output: the color to add, saturated at 63 per channel.
+ * Signed values are 32 bits wide (see fp_tables.vh).
  * Matches impact_pixels() in model/fancy.py bit for bit.
  */
 
@@ -4341,6 +4360,16 @@ module fp_impact #(
     output wire [17:0] light
 );
 // ---- tables and helpers (from fp_tables.vh)
+    // An unsigned value as a signed number.
+    function automatic signed [31:0] s32(input [31:0] value);
+        s32 = value;
+    endfunction
+
+    // 12 bits of two's complement as a signed number.
+    function automatic signed [31:0] sx12(input [11:0] value);
+        sx12 = {{20{value[11]}}, value};
+    endfunction
+
     function automatic [5:0] mant32(input [4:0] index);
         case (index)
             5'd0: mant32 = 6'd0;
@@ -4729,87 +4758,87 @@ module fp_impact #(
         endcase
     endfunction
 
-    function automatic signed [10:0] particle_width(input [2:0] index);
+    function automatic signed [31:0] particle_width(input [2:0] index);
         case (index)
-            3'd0: particle_width = -11'sd16;
-            3'd1: particle_width = -11'sd15;
-            3'd2: particle_width = -11'sd12;
-            3'd3: particle_width = -11'sd7;
-            3'd4: particle_width = 11'sd0;
-            3'd5: particle_width = 11'sd9;
-            3'd6: particle_width = 11'sd20;
-            3'd7: particle_width = 11'sd33;
-            default: particle_width = 11'd0;
+            3'd0: particle_width = -32'sd16;
+            3'd1: particle_width = -32'sd15;
+            3'd2: particle_width = -32'sd12;
+            3'd3: particle_width = -32'sd7;
+            3'd4: particle_width = 32'sd0;
+            3'd5: particle_width = 32'sd9;
+            3'd6: particle_width = 32'sd20;
+            3'd7: particle_width = 32'sd33;
+            default: particle_width = 32'd0;
         endcase
     endfunction
 
-    function automatic signed [9:0] odds(input [5:0] index);
+    function automatic signed [31:0] odds(input [5:0] index);
         case (index)
-            6'd0: odds = -10'sd224;
-            6'd1: odds = -10'sd191;
-            6'd2: odds = -10'sd159;
-            6'd3: odds = -10'sd139;
-            6'd4: odds = -10'sd125;
-            6'd5: odds = -10'sd114;
-            6'd6: odds = -10'sd105;
-            6'd7: odds = -10'sd97;
-            6'd8: odds = -10'sd90;
-            6'd9: odds = -10'sd84;
-            6'd10: odds = -10'sd78;
-            6'd11: odds = -10'sd73;
-            6'd12: odds = -10'sd68;
-            6'd13: odds = -10'sd63;
-            6'd14: odds = -10'sd59;
-            6'd15: odds = -10'sd55;
-            6'd16: odds = -10'sd51;
-            6'd17: odds = -10'sd47;
-            6'd18: odds = -10'sd43;
-            6'd19: odds = -10'sd40;
-            6'd20: odds = -10'sd36;
-            6'd21: odds = -10'sd33;
-            6'd22: odds = -10'sd30;
-            6'd23: odds = -10'sd27;
-            6'd24: odds = -10'sd24;
-            6'd25: odds = -10'sd21;
-            6'd26: odds = -10'sd18;
-            6'd27: odds = -10'sd15;
-            6'd28: odds = -10'sd12;
-            6'd29: odds = -10'sd9;
-            6'd30: odds = -10'sd6;
-            6'd31: odds = -10'sd3;
-            6'd32: odds = 10'sd0;
-            6'd33: odds = 10'sd3;
-            6'd34: odds = 10'sd6;
-            6'd35: odds = 10'sd9;
-            6'd36: odds = 10'sd12;
-            6'd37: odds = 10'sd15;
-            6'd38: odds = 10'sd18;
-            6'd39: odds = 10'sd21;
-            6'd40: odds = 10'sd24;
-            6'd41: odds = 10'sd27;
-            6'd42: odds = 10'sd30;
-            6'd43: odds = 10'sd33;
-            6'd44: odds = 10'sd36;
-            6'd45: odds = 10'sd40;
-            6'd46: odds = 10'sd43;
-            6'd47: odds = 10'sd47;
-            6'd48: odds = 10'sd51;
-            6'd49: odds = 10'sd55;
-            6'd50: odds = 10'sd59;
-            6'd51: odds = 10'sd63;
-            6'd52: odds = 10'sd68;
-            6'd53: odds = 10'sd73;
-            6'd54: odds = 10'sd78;
-            6'd55: odds = 10'sd84;
-            6'd56: odds = 10'sd90;
-            6'd57: odds = 10'sd97;
-            6'd58: odds = 10'sd105;
-            6'd59: odds = 10'sd114;
-            6'd60: odds = 10'sd125;
-            6'd61: odds = 10'sd139;
-            6'd62: odds = 10'sd159;
-            6'd63: odds = 10'sd191;
-            default: odds = 10'd0;
+            6'd0: odds = -32'sd224;
+            6'd1: odds = -32'sd191;
+            6'd2: odds = -32'sd159;
+            6'd3: odds = -32'sd139;
+            6'd4: odds = -32'sd125;
+            6'd5: odds = -32'sd114;
+            6'd6: odds = -32'sd105;
+            6'd7: odds = -32'sd97;
+            6'd8: odds = -32'sd90;
+            6'd9: odds = -32'sd84;
+            6'd10: odds = -32'sd78;
+            6'd11: odds = -32'sd73;
+            6'd12: odds = -32'sd68;
+            6'd13: odds = -32'sd63;
+            6'd14: odds = -32'sd59;
+            6'd15: odds = -32'sd55;
+            6'd16: odds = -32'sd51;
+            6'd17: odds = -32'sd47;
+            6'd18: odds = -32'sd43;
+            6'd19: odds = -32'sd40;
+            6'd20: odds = -32'sd36;
+            6'd21: odds = -32'sd33;
+            6'd22: odds = -32'sd30;
+            6'd23: odds = -32'sd27;
+            6'd24: odds = -32'sd24;
+            6'd25: odds = -32'sd21;
+            6'd26: odds = -32'sd18;
+            6'd27: odds = -32'sd15;
+            6'd28: odds = -32'sd12;
+            6'd29: odds = -32'sd9;
+            6'd30: odds = -32'sd6;
+            6'd31: odds = -32'sd3;
+            6'd32: odds = 32'sd0;
+            6'd33: odds = 32'sd3;
+            6'd34: odds = 32'sd6;
+            6'd35: odds = 32'sd9;
+            6'd36: odds = 32'sd12;
+            6'd37: odds = 32'sd15;
+            6'd38: odds = 32'sd18;
+            6'd39: odds = 32'sd21;
+            6'd40: odds = 32'sd24;
+            6'd41: odds = 32'sd27;
+            6'd42: odds = 32'sd30;
+            6'd43: odds = 32'sd33;
+            6'd44: odds = 32'sd36;
+            6'd45: odds = 32'sd40;
+            6'd46: odds = 32'sd43;
+            6'd47: odds = 32'sd47;
+            6'd48: odds = 32'sd51;
+            6'd49: odds = 32'sd55;
+            6'd50: odds = 32'sd59;
+            6'd51: odds = 32'sd63;
+            6'd52: odds = 32'sd68;
+            6'd53: odds = 32'sd73;
+            6'd54: odds = 32'sd78;
+            6'd55: odds = 32'sd84;
+            6'd56: odds = 32'sd90;
+            6'd57: odds = 32'sd97;
+            6'd58: odds = 32'sd105;
+            6'd59: odds = 32'sd114;
+            6'd60: odds = 32'sd125;
+            6'd61: odds = 32'sd139;
+            6'd62: odds = 32'sd159;
+            6'd63: odds = 32'sd191;
+            default: odds = 32'd0;
         endcase
     endfunction
 
@@ -4851,7 +4880,7 @@ module fp_impact #(
 
     localparam [17:0] C_7ECAFF = 18'h1fcbf;
 
-    localparam signed [10:0] LOG_UNITS_PER_PIXEL = 11'sd299;
+    localparam signed [31:0] LOG_UNITS_PER_PIXEL = 32'sd299;
 
     localparam [8:0] BURST_GLOW_LOG = 9'd277;
 
@@ -4940,69 +4969,62 @@ module fp_impact #(
     function automatic [17:0] at_level(input [17:0] color, input [3:0] level);
         at_level = {channel_at_level(color[17:12], level), channel_at_level(color[11:6], level), channel_at_level(color[5:0], level)};
     endfunction
-
-    // One color channel times k/16.
-    function automatic [6:0] scale(input [5:0] channel, input [5:0] k);
-        reg [11:0] product;
-        begin
-            product = channel * k;
-            scale = product[10:4];
-        end
-    endfunction
     // ---- end of tables
 
     // ------------------------------------------------------------------ polar coordinates
-    wire signed [10:0] dx = $signed({1'b0, pixel_x}) - $signed({1'b0, center_x});
-    wire signed [10:0] dy = $signed({2'b0, pixel_y}) - $signed({2'b0, center_y});
+    wire signed [31:0] dx = s32({pixel_x}) - s32({center_x});
+    wire signed [31:0] dy = s32({pixel_y}) - s32({center_y});
     wire [9:0]  radius;
     wire [11:0] theta;
-    fp_polar polar (.dx(dx), .dy(dy), .radius(radius), .theta(theta));
+    fp_polar polar (.dx(dx[10:0]), .dy(dy[10:0]), .radius(radius), .theta(theta));
 
     wire [10:0]        log_fine          = log128(radius);                // 1/128 octave
     wire [8:0]         log_radius        = log_fine[10:2];                // 1/32 octave
-    wire signed [10:0] log_radius_signed = {2'b0, log_radius};
+    wire signed [31:0] log_radius_signed = {2'b0, log_radius};
 
     // Log of the distance from a radial axis, given the angle offset from that axis.
-    function automatic signed [10:0] log_across(input signed [10:0] log_r, input [11:0] offset_size);
-        log_across = (offset_size == 12'd0) ? -11'sd64 : log_r + $signed({2'b0, log32(offset_size)}) - LOG_UNITS_PER_PIXEL;
+    function automatic signed [31:0] log_across(input signed [31:0] log_r, input [11:0] offset_size);
+        log_across = (offset_size == 12'd0) ? -32'sd64 : log_r + s32({log32(offset_size)}) - LOG_UNITS_PER_PIXEL;
     endfunction
 
     // ------------------------------------------------------------------ incoming ray
-    wire signed [11:0] ray_offset      = theta - ray_angle;                 // wraps to -2048..2047
-    wire [11:0]        ray_offset_size = ray_offset[11] ? -ray_offset : ray_offset;
-    wire signed [10:0] ray_log_perp    = (radius == 10'd0) ? -11'sd64 : log_across(log_radius_signed, ray_offset_size);
-    wire signed [11:0] ray_along       = $signed({2'b0, radius}) - $signed({1'b0, ray_head});
-    wire signed [11:0] ray_quarter_1   = {4'b0, ray_length[9:2]};
-    wire signed [11:0] ray_quarter_2   = {3'b0, ray_length[9:1]};
-    wire signed [11:0] ray_quarter_3   = ray_quarter_1 + ray_quarter_2;
-    wire signed [11:0] ray_quarter_4   = {2'b0, ray_length};
+    wire signed [31:0] ray_offset      = sx12(theta - ray_angle);           // wraps to -2048..2047
+    wire signed [31:0] ray_offset_wide = ray_offset[31] ? -ray_offset : ray_offset;
+    wire [11:0]        ray_offset_size = ray_offset_wide[11:0];
+    wire signed [31:0] ray_log_perp    = (radius == 10'd0) ? -32'sd64 : log_across(log_radius_signed, ray_offset_size);
+    wire signed [31:0] ray_along       = s32({radius}) - s32({ray_head});
+    wire signed [31:0] ray_quarter_1   = {4'b0, ray_length[9:2]};
+    wire signed [31:0] ray_quarter_2   = {3'b0, ray_length[9:1]};
+    wire signed [31:0] ray_quarter_3   = ray_quarter_1 + ray_quarter_2;
+    wire signed [31:0] ray_quarter_4   = {2'b0, ray_length};
     wire [1:0]         ray_quarter     = (ray_along >= ray_quarter_1) + (ray_along >= ray_quarter_2) + (ray_along >= ray_quarter_3);
-    wire signed [10:0] ray_taper_now   = {4'b0, ray_taper(ray_quarter)};    // the tail is thinner
-    wire               on_ray          = ENABLE_RAY && ray_along >= 12'sd0 && ray_along < ray_quarter_4 && ray_offset_size < 12'd1024;
-    wire               ray_core        = on_ray && ray_log_perp < -11'sd8  - ray_taper_now;
-    wire               ray_mid         = on_ray && ray_log_perp <  11'sd26 - ray_taper_now;
-    wire               ray_halo        = on_ray && ray_log_perp <  11'sd80;
-    wire signed [10:0] ray_halo_ramp   = (11'sd84 - ray_log_perp) >>> 3;
-    wire [2:0]         ray_halo_step   = ray_halo_ramp[10] ? 3'd0 : (ray_halo_ramp > 11'sd5) ? 3'd5 : ray_halo_ramp[2:0];
+    wire signed [31:0] ray_taper_now   = {4'b0, ray_taper(ray_quarter)};    // the tail is thinner
+    wire               on_ray          = ENABLE_RAY && ray_along >= 32'sd0 && ray_along < ray_quarter_4 && ray_offset_size < 12'd1024;
+    wire               ray_core        = on_ray && ray_log_perp < -32'sd8  - ray_taper_now;
+    wire               ray_mid         = on_ray && ray_log_perp <  32'sd26 - ray_taper_now;
+    wire               ray_halo        = on_ray && ray_log_perp <  32'sd80;
+    wire signed [31:0] ray_halo_ramp   = (32'sd84 - ray_log_perp) >>> 3;
+    wire [2:0]         ray_halo_step   = ray_halo_ramp[31] ? 3'd0 : (ray_halo_ramp > 32'sd5) ? 3'd5 : ray_halo_ramp[2:0];
     wire [3:0]         ray_white_level = ray_core ? ray_level : OFF;
     wire [17:0]        ray_color       = ray_mid ? C_A4D6FF : C_619BFF;
     wire [3:0]         ray_color_level = ray_mid  ? add_levels(ray_level, 4'd1) :
                                          ray_halo ? add_levels(ray_halo_level(ray_halo_step), ray_level) : OFF;
 
     // ------------------------------------------------------------------ spray
-    wire signed [11:0] fan_offset      = theta - fan_angle;
-    wire signed [12:0] fan_phi         = fan_mirror ? -$signed({fan_offset[11], fan_offset}) : $signed({fan_offset[11], fan_offset});
-    wire [12:0]        fan_phi_size    = fan_phi[12] ? -fan_phi : fan_phi;
-    wire [12:0]        fan_from_edge   = fan_phi + {4'b0, fan_half};
+    wire signed [31:0] fan_offset      = sx12(theta - fan_angle);
+    wire signed [31:0] fan_phi         = fan_mirror ? -fan_offset : fan_offset;
+    wire signed [31:0] fan_phi_wide    = fan_phi[31] ? -fan_phi : fan_phi;
+    wire [12:0]        fan_phi_size    = fan_phi_wide[12:0];
+    wire signed [31:0] fan_from_edge   = fan_phi + s32({fan_half});
     wire [16:0]        fan_position_product = fan_from_edge[8:0] * fan_inverse;
     wire [5:0]         fan_position    = fan_position_product[14:9];        // 0..63 across the wedge
     wire               in_wedge        = ENABLE_FAN && fan_phi_size < {4'b0, fan_half} && log_radius < fan_log_length;
-    wire signed [10:0] fan_back        = $signed({2'b0, fan_log_length}) - log_radius_signed;
-    wire signed [10:0] fan_back_half   = fan_back >>> 1;
-    wire [4:0]         fan_fall_index  = fan_back_half[10] ? 5'd0 : (fan_back_half > 11'sd31) ? 5'd31 : fan_back_half[4:0];
+    wire signed [31:0] fan_back        = s32({fan_log_length}) - log_radius_signed;
+    wire signed [31:0] fan_back_half   = fan_back >>> 1;
+    wire [4:0]         fan_fall_index  = fan_back_half[31] ? 5'd0 : (fan_back_half > 32'sd31) ? 5'd31 : fan_back_half[4:0];
     wire [15:0]        fan_hash        = hash16({10'd0, fan_position}, seed);
-    wire signed [10:0] fan_tail        = {4'b0, fan_hash[4:0] * 7'd3};
-    wire signed [10:0] fan_span        = 11'sd12 + $signed({5'b0, fan_hash[10:5]});
+    wire signed [31:0] fan_tail        = {4'b0, fan_hash[4:0] * 7'd3};
+    wire signed [31:0] fan_span        = 32'sd12 + s32({fan_hash[10:5]});
     wire               fan_blink       = fan_hash[13] && frame[2];
     wire               fan_streak_on   = fan_hash[12:11] != 2'd0 && fan_back >= fan_tail && fan_back < fan_tail + fan_span && !fan_blink;
     wire [3:0]         fan_color_level = !in_wedge ? OFF :
@@ -5010,30 +5032,34 @@ module fp_impact #(
 
     // ------------------------------------------------------------------ glows
     // A soft disc: its level from a table of (log of its radius - log of this radius).
-    function automatic [3:0] glow_level(input signed [10:0] log_r, input [8:0] log_size, input [3:0] level);
-        reg signed [10:0] inside_by;
+    function automatic [3:0] glow_level(input signed [31:0] log_r, input [8:0] log_size, input [3:0] level);
+        reg signed [31:0] inside_by;
         reg [5:0]         index;
         begin
-            inside_by  = $signed({2'b0, log_size}) - log_r;
+            inside_by  = s32({log_size}) - log_r;
             index      = (inside_by[10:2] > 9'd47) ? 6'd47 : inside_by[7:2];
-            glow_level = (!ENABLE_GLOWS || inside_by <= 11'sd0) ? OFF : add_levels(glow_level_rom(index), level);
+            glow_level = (!ENABLE_GLOWS || inside_by <= 32'sd0) ? OFF : add_levels(glow_level_rom(index), level);
         end
     endfunction
     wire [3:0] glow0_now       = glow_level(log_radius_signed, glow0_log, glow0_level);
     wire [3:0] glow1_now       = glow_level(log_radius_signed, glow1_log, glow1_level);
     // The starburst's one big glow: pale blue in its inner half, pink outside.
     wire [3:0] burst_glow_now  = glow_level(log_radius_signed, BURST_GLOW_LOG, burst_glow_level);
-    wire       burst_glow_inner = $signed({2'b0, BURST_GLOW_LOG}) - log_radius_signed > 11'sd32;
+    wire       burst_glow_inner = s32({BURST_GLOW_LOG}) - log_radius_signed > 32'sd32;
     wire [3:0] glow_white_level = brighter(glow_level(log_radius_signed, white_glow_log, white_glow_level),
                                            glow_level(log_radius_signed, BURST_WHITE_LOG, burst_white_level));
 
     // ------------------------------------------------------------------ four-point flares
-    wire [10:0]        abs_dx        = dx[10] ? -dx : dx;
-    wire [10:0]        abs_dy        = dy[10] ? -dy : dy;
-    wire signed [11:0] diagonal_sum  = dx + dy;
-    wire signed [11:0] diagonal_diff = dx - dy;
-    wire [11:0]        abs_sum       = diagonal_sum[11]  ? -diagonal_sum  : diagonal_sum;
-    wire [11:0]        abs_diff      = diagonal_diff[11] ? -diagonal_diff : diagonal_diff;
+    wire signed [31:0] abs_dx_wide   = dx[31] ? -dx : dx;
+    wire signed [31:0] abs_dy_wide   = dy[31] ? -dy : dy;
+    wire [10:0]        abs_dx        = abs_dx_wide[10:0];
+    wire [10:0]        abs_dy        = abs_dy_wide[10:0];
+    wire signed [31:0] diagonal_sum  = dx + dy;
+    wire signed [31:0] diagonal_diff = dx - dy;
+    wire signed [31:0] abs_sum_wide  = diagonal_sum[31]  ? -diagonal_sum  : diagonal_sum;
+    wire signed [31:0] abs_diff_wide = diagonal_diff[31] ? -diagonal_diff : diagonal_diff;
+    wire [11:0]        abs_sum       = abs_sum_wide[11:0];
+    wire [11:0]        abs_diff      = abs_diff_wide[11:0];
     wire [15:0]        arm_wide      = abs_dx   + {abs_dy, 3'b0}   - abs_dy;      // x + 7 y: a thin horizontal arm
     wire [15:0]        arm_tall      = abs_dy   + {abs_dx, 3'b0}   + abs_dx;      // y + 9 x: a thin vertical arm
     wire [15:0]        arm_slash     = abs_sum  + {abs_diff, 3'b0} - abs_diff;
@@ -5055,16 +5081,17 @@ module fp_impact #(
                                           (spark_speed == 2'd1) ? {3'b0, spark_travel[10:3]} + {4'b0, spark_travel[10:4]} :
                                           (spark_speed == 2'd2) ? {2'b0, spark_travel[10:2]} :
                                                                   {2'b0, spark_travel[10:2]} + {3'b0, spark_travel[10:3]};
-    wire signed [12:0] spark_reach    = {2'b0, spark_travel_now};
-    wire signed [12:0] spark_radius   = {3'b0, radius};
-    wire signed [5:0]  spark_from_axis = $signed({1'b0, theta[4:0]}) - 6'sd16;
-    wire [5:0]         spark_from_axis_size = spark_from_axis[5] ? -spark_from_axis : spark_from_axis;
-    wire signed [10:0] spark_log_across  = log_across(log_radius_signed, {6'd0, spark_from_axis_size});
+    wire signed [31:0] spark_reach    = {2'b0, spark_travel_now};
+    wire signed [31:0] spark_radius   = {3'b0, radius};
+    wire signed [31:0] spark_from_axis = s32({theta[4:0]}) - 32'sd16;
+    wire signed [31:0] spark_from_axis_wide = spark_from_axis[31] ? -spark_from_axis : spark_from_axis;
+    wire [5:0]         spark_from_axis_size = spark_from_axis_wide[5:0];
+    wire signed [31:0] spark_log_across  = log_across(log_radius_signed, {6'd0, spark_from_axis_size});
     wire               spark_alive    = ENABLE_SPARKS && spark_on && spark_frac < 10'd128 && spark_hash[9];
     wire               spark_dot      = spark_alive && spark_radius <= spark_reach
-                                     && spark_radius > spark_reach - 13'sd4 - $signed({11'b0, spark_speed})
-                                     && spark_log_across < 11'sd24;
-    wire               spark_core     = spark_dot && spark_radius > spark_reach - 13'sd2 && spark_log_across < 11'sd0;
+                                     && spark_radius > spark_reach - 32'sd4 - s32({spark_speed})
+                                     && spark_log_across < 32'sd24;
+    wire               spark_core     = spark_dot && spark_radius > spark_reach - 32'sd2 && spark_log_across < 32'sd0;
     wire [3:0]         spark_fade     = {1'b0, spark_frac[6:4]};
     wire [3:0]         spark_color_level = spark_dot  ? spark_fade : OFF;
     wire [3:0]         spark_white_level = spark_core ? spark_fade : OFF;
@@ -5081,13 +5108,14 @@ module fp_impact #(
             wire [11:0]        turned   = spoke_theta + (set ? 12'd32 : 12'd0);
             wire [5:0]         bin      = turned[11:6];
             wire [15:0]        hash     = hash16({10'd0, bin}, seed ^ (set ? 16'h1281 : 16'h1234));
-            wire signed [7:0]  offset   = $signed({2'b0, turned[5:0]}) - 8'sd32;
-            wire [7:0]         off_axis = offset[7] ? -offset : offset;        // angle units from the spoke's axis
-            wire signed [10:0] back     = $signed({2'b0, spoke_log_grow}) + $signed({4'b0, hash[7:3], 1'b0}) - 11'sd62 - log_radius_signed;
-            wire signed [10:0] back_half = back >>> 1;
-            wire [3:0]         fall_step = back_half[10] ? 4'd0 : (back_half > 11'sd15) ? 4'd15 : back_half[3:0];
+            wire signed [31:0] offset   = s32({turned[5:0]}) - 32'sd32;
+            wire signed [31:0] offset_size = offset[31] ? -offset : offset;
+            wire [7:0]         off_axis = offset_size[7:0];                 // angle units from the spoke's axis
+            wire signed [31:0] back     = s32({spoke_log_grow}) + s32({hash[7:3], 1'b0}) - 32'sd62 - log_radius_signed;
+            wire signed [31:0] back_half = back >>> 1;
+            wire [3:0]         fall_step = back_half[31] ? 4'd0 : (back_half > 32'sd15) ? 4'd15 : back_half[3:0];
             wire [3:0]         fall     = spoke_fall_level(fall_step);         // fades toward the tip
-            wire               lit      = ENABLE_SPOKES && set < SPOKE_SETS && off_axis < {2'b0, spoke_half(hash[2:0])} && back > 11'sd0;
+            wire               lit      = ENABLE_SPOKES && set < SPOKE_SETS && off_axis < {2'b0, spoke_half(hash[2:0])} && back > 32'sd0;
             assign spoke_tint[set*3 +: 3]        = bin[3:1];
             assign spoke_color_level[set*4 +: 4] = lit ? add_levels(add_levels(fall, spoke_alpha_level(hash[10:8])), burst_level) : OFF;
             assign spoke_white_level[set*4 +: 4] = (lit && off_axis < 8'd2 && hash[12:11] == 2'd0) ? add_levels(fall, burst_level) : OFF;
@@ -5096,8 +5124,8 @@ module fp_impact #(
 
     // ------------------------------------------------------------------ expanding rings
     // Eight rings spaced by a fixed ratio of radius: in logs, eight units apart, two units wide.
-    wire signed [11:0] ring_beyond = $signed({1'b0, log_fine}) - $signed({1'b0, ring_log});   // 1/128 octave past the innermost ring
-    wire        in_ring    = ENABLE_RINGS && ring_beyond >= 12'sd0 && ring_beyond < 12'sd64 && ring_beyond[2:0] < 3'd2;
+    wire signed [31:0] ring_beyond = s32({log_fine}) - s32({ring_log});   // 1/128 octave past the innermost ring
+    wire        in_ring    = ENABLE_RINGS && ring_beyond >= 32'sd0 && ring_beyond < 32'sd64 && ring_beyond[2:0] < 3'd2;
     wire [2:0]  ring       = ring_beyond[5:3];
     wire [3:0]  ring_color_level = in_ring ? add_levels(burst_level, 4'd3) : OFF;
 
@@ -5113,23 +5141,24 @@ module fp_impact #(
             wire [7:0]         bin      = turned[11:4];                        // 256 bins
             wire [15:0]        hash     = hash16({8'd0, bin}, seed ^ (set ? 16'h0B06 : 16'h0777));
             wire [15:0]        hash2    = {hash[10:0], hash[15:11]};           // the same bits in another order
-            wire signed [9:0]  since    = $signed({2'b0, age}) - $signed({5'b0, particle_delay(hash[3:0])});   // starts 0..28 frames late
-            wire signed [9:0]  progress = (hash[5:4] == 2'd0) ? since :                       // lives 64 frames
+            wire signed [31:0]  since    = s32({age}) - s32({particle_delay(hash[3:0])});   // starts 0..28 frames late
+            wire signed [31:0]  progress = (hash[5:4] == 2'd0) ? since :                       // lives 64 frames
                                           (hash[5:4] == 2'd1) ? since + (since >>> 1) :       // 43
                                           (hash[5:4] == 2'd2) ? since - (since >>> 2) :       // 85
                                                                 (since >>> 1) + (since >>> 3); // 102
-            wire               alive    = ENABLE_PARTICLES && set < PARTICLE_SETS && particles_on && since > 10'sd0 && progress < 10'sd64;
+            wire               alive    = ENABLE_PARTICLES && set < PARTICLE_SETS && particles_on && since > 32'sd0 && progress < 32'sd64;
             wire [5:0]         frac     = progress[5:0];
-            wire signed [10:0] back     = 11'sd107 + $signed({4'b0, hash[13:7]}) + odds(frac) - log_radius_signed;
-            wire signed [10:0] tail     = 11'sd3 + $signed({7'b0, hash2[3:0]}) + (frac[5] ? $signed({8'b0, hash2[3:1]}) : 11'sd0);
-            wire signed [10:0] log_width = particle_width(hash2[6:4]) + $signed({6'b0, frac[5:1]}) + 11'sd8;
-            wire signed [4:0]  from_axis = $signed({1'b0, turned[3:0]}) - 5'sd8;
-            wire [4:0]         from_axis_size = from_axis[4] ? -from_axis : from_axis;
-            wire signed [10:0] across   = log_across(log_radius_signed, {7'd0, from_axis_size});
+            wire signed [31:0] back     = 32'sd107 + s32({hash[13:7]}) + odds(frac) - log_radius_signed;
+            wire signed [31:0] tail     = 32'sd3 + s32({hash2[3:0]}) + (frac[5] ? s32({hash2[3:1]}) : 32'sd0);
+            wire signed [31:0] log_width = particle_width(hash2[6:4]) + s32({frac[5:1]}) + 32'sd8;
+            wire signed [31:0] from_axis = s32({turned[3:0]}) - 32'sd8;
+            wire signed [31:0] from_axis_wide = from_axis[31] ? -from_axis : from_axis;
+            wire [4:0]         from_axis_size = from_axis_wide[4:0];
+            wire signed [31:0] across   = log_across(log_radius_signed, {7'd0, from_axis_size});
             wire [5:0]         to_end   = 6'd63 - frac;
             wire [3:0]         fade     = particle_fade((frac < to_end) ? frac[4:0] : to_end[4:0]);
-            wire               body     = alive && back >= 11'sd0 && back < tail && across < log_width;
-            wire               core     = body && back < (tail >>> 1) && across < log_width - 11'sd48;
+            wire               body     = alive && back >= 32'sd0 && back < tail && across < log_width;
+            wire               core     = body && back < (tail >>> 1) && across < log_width - 32'sd48;
             assign particle_tint[set*3 +: 3]        = bin[2:0] + hash2[10:8];
             assign particle_color_level[set*4 +: 4] = body ? fade : OFF;
             assign particle_white_level[set*4 +: 4] = core ? fade : OFF;
@@ -5142,34 +5171,26 @@ module fp_impact #(
                                       brighter(brighter(spoke_white_level[3:0], spoke_white_level[7:4]),
                                                brighter(particle_white_level[3:0], particle_white_level[7:4])));
 
-    localparam TERMS = 12;
-    wire [18*TERMS-1:0] term;               // 18 bits per term
-    assign term[0*18 +: 18]  = at_level(C_FFFFFF, white_level);
-    assign term[1*18 +: 18]  = at_level(ray_color, ray_color_level);
-    assign term[2*18 +: 18]  = at_level(spectrum(fan_position[5:3]), fan_color_level);
-    assign term[3*18 +: 18]  = at_level(C_477CFF, glow0_now);
-    assign term[4*18 +: 18]  = at_level(C_FFBEF7, glow1_now);
-    assign term[5*18 +: 18]  = at_level(burst_glow_inner ? C_7ECAFF : C_F281CB, burst_glow_now);
-    assign term[6*18 +: 18]  = at_level(spectrum(spark_bin[2:0]), spark_color_level);
-    assign term[7*18 +: 18]  = at_level(spectrum(spoke_tint[2:0]), spoke_color_level[3:0]);
-    assign term[8*18 +: 18]  = at_level(spectrum(spoke_tint[5:3]), spoke_color_level[7:4]);
-    assign term[9*18 +: 18]  = at_level(spectrum(ring), ring_color_level);
-    assign term[10*18 +: 18] = at_level(spectrum(particle_tint[2:0]), particle_color_level[3:0]);
-    assign term[11*18 +: 18] = at_level(spectrum(particle_tint[5:3]), particle_color_level[7:4]);
+    // Add the twelve sources.  The running total is three 10-bit sums, {red, green, blue}.
+    function automatic [29:0] add_term(input [29:0] total, input [17:0] term);
+        add_term = {total[29:20] + {4'd0, term[17:12]}, total[19:10] + {4'd0, term[11:6]}, total[9:0] + {4'd0, term[5:0]}};
+    endfunction
+    wire [29:0] total_0  = add_term(30'd0,    at_level(C_FFFFFF, white_level));
+    wire [29:0] total_1  = add_term(total_0,  at_level(ray_color, ray_color_level));
+    wire [29:0] total_2  = add_term(total_1,  at_level(spectrum(fan_position[5:3]), fan_color_level));
+    wire [29:0] total_3  = add_term(total_2,  at_level(C_477CFF, glow0_now));
+    wire [29:0] total_4  = add_term(total_3,  at_level(C_FFBEF7, glow1_now));
+    wire [29:0] total_5  = add_term(total_4,  at_level(burst_glow_inner ? C_7ECAFF : C_F281CB, burst_glow_now));
+    wire [29:0] total_6  = add_term(total_5,  at_level(spectrum(spark_bin[2:0]), spark_color_level));
+    wire [29:0] total_7  = add_term(total_6,  at_level(spectrum(spoke_tint[2:0]), spoke_color_level[3:0]));
+    wire [29:0] total_8  = add_term(total_7,  at_level(spectrum(spoke_tint[5:3]), spoke_color_level[7:4]));
+    wire [29:0] total_9  = add_term(total_8,  at_level(spectrum(ring), ring_color_level));
+    wire [29:0] total_10 = add_term(total_9,  at_level(spectrum(particle_tint[2:0]), particle_color_level[3:0]));
+    wire [29:0] total    = add_term(total_10, at_level(spectrum(particle_tint[5:3]), particle_color_level[7:4]));
 
-    reg [9:0] red_sum, green_sum, blue_sum;
-    integer   n;
-    always @* begin
-        red_sum = 10'd0; green_sum = 10'd0; blue_sum = 10'd0;
-        for (n = 0; n < TERMS; n = n + 1) begin
-            red_sum   = red_sum   + {4'd0, term[n*18+12 +: 6]};
-            green_sum = green_sum + {4'd0, term[n*18+6 +: 6]};
-            blue_sum  = blue_sum  + {4'd0, term[n*18+0 +: 6]};
-        end
-    end
-    assign light = {(red_sum   > 10'd63) ? 6'd63 : red_sum[5:0],
-                    (green_sum > 10'd63) ? 6'd63 : green_sum[5:0],
-                    (blue_sum  > 10'd63) ? 6'd63 : blue_sum[5:0]};
+    assign light = {(total[29:20] > 10'd63) ? 6'd63 : total[25:20],
+                    (total[19:10] > 10'd63) ? 6'd63 : total[15:10],
+                    (total[9:0]   > 10'd63) ? 6'd63 : total[5:0]};
 
 endmodule
 
@@ -5178,25 +5199,35 @@ endmodule
  *
  *   (dx, dy)  ->  radius in pixels, angle in 4096ths of a turn (clockwise on screen, 0 = +x).
  *
+ * dx and dy are 11 bits of two's complement.
+ *
  * Trimmed to what the picture needs:
  *   - the length stops changing visibly after six steps, so x is frozen from there and the
  *     last five steps only refine the angle;
- *   - y shrinks by about half per step, so each later step is one bit narrower (the widths
+ *   - y shrinks by about half per step, so each later step keeps one bit fewer (the widths
  *     below hold the largest value any screen position produces, with a bit to spare);
  *   - the angle is one sum of constants selected by the steps' directions, not a chain;
  *   - the gain is undone with two shifted adds (x * 0.152).
+ *
+ * Signed values are 32 bits wide (see fp_tables.vh); synthesis keeps only the bits each step
+ * needs, because each step's y is cut to its width and widened again before use.
  *
  * Purely combinational here; the chip will cut it into pipeline stages.
  * Matches cordic() in model/fancy.py bit for bit.
  */
 
 module fp_polar (
-    input  wire signed [10:0] dx,
-    input  wire signed [10:0] dy,
-    output wire        [9:0]  radius,
-    output wire        [11:0] theta
+    input  wire [10:0] dx,                  // two's complement
+    input  wire [10:0] dy,
+    output wire [9:0]  radius,
+    output wire [11:0] theta
 );
 // ---- tables and helpers (from fp_tables.vh)
+    // 11 bits of two's complement as a signed number.
+    function automatic signed [31:0] sx11(input [10:0] value);
+        sx11 = {{21{value[10]}}, value};
+    endfunction
+
     function automatic [11:0] cordic_atan(input [3:0] index);
         case (index)
             4'd0: cordic_atan = 12'd2048;
@@ -5222,11 +5253,10 @@ module fp_polar (
 
     // Fold the left half plane onto the right one; that is half a turn.
     wire               flip    = dx[10];
-    wire signed [13:0] dx_wide = dx;
-    wire signed [13:0] dy_wide = dy;
-
-    wire signed [13:0] x_start = (flip ? -dx_wide : dx_wide) <<< 2;     // two guard bits below the pixel
-    wire signed [13:0] y_start = (flip ? -dy_wide : dy_wide) <<< 2;
+    wire signed [31:0] dx_wide = sx11(dx);
+    wire signed [31:0] dy_wide = sx11(dy);
+    wire signed [31:0] x_start = (flip ? -dx_wide : dx_wide) <<< 2;     // two guard bits below the pixel
+    wire signed [31:0] y_start = (flip ? -dy_wide : dy_wide) <<< 2;
     wire [STEPS-1:0]   up;                   // each step's direction
 
     // Each step has its own wires (x_out, y_out) and takes the step before's.
@@ -5235,7 +5265,7 @@ module fp_polar (
         for (i = 0; i < STEPS; i = i + 1) begin : step
             // Bits this step's y needs, sign included (measured over every screen position).
             localparam WIDTH = (i < 4) ? 14 : 16 - i;
-            wire signed [13:0] x_in, y_in;
+            wire signed [31:0] x_in, y_in;
             if (i == 0) begin : first
                 assign x_in = x_start;
                 assign y_in = y_start;
@@ -5243,19 +5273,19 @@ module fp_polar (
                 assign x_in = step[i-1].x_out;
                 assign y_in = step[i-1].y_out;
             end
-            wire signed [13:0]      x_shift = x_in >>> i;
-            wire signed [13:0]      y_shift = y_in >>> i;
-            wire signed [WIDTH-1:0] y_now   = y_in[WIDTH-1:0];
-            wire signed [WIDTH-1:0] x_step  = x_shift[WIDTH-1:0];
-            wire                    going_up = y_now > 0;
-            wire signed [WIDTH-1:0] y_next  = going_up ? y_now - x_step : y_now + x_step;
-            wire signed [13:0]      x_out, y_out;
+            wire signed [31:0] x_shift  = x_in >>> i;
+            wire signed [31:0] y_shift  = y_in >>> i;
+            // y and the piece of x it meets, cut to this step's width and widened again.
+            wire signed [31:0] y_now    = $signed({{(32-WIDTH){y_in[WIDTH-1]}},    y_in[WIDTH-1:0]});
+            wire signed [31:0] x_step   = $signed({{(32-WIDTH){x_shift[WIDTH-1]}}, x_shift[WIDTH-1:0]});
+            wire               going_up = y_now > 32'sd0;
+            wire signed [31:0] x_out, y_out;
             if (i < X_STEPS) begin : grow
                 assign x_out = going_up ? x_in + y_shift : x_in - y_shift;
             end else begin : frozen
                 assign x_out = x_in;
             end
-            assign y_out = y_next;           // sign-extends
+            assign y_out = going_up ? y_now - x_step : y_now + x_step;
             assign up[i] = going_up;
         end
     endgenerate
@@ -5272,7 +5302,7 @@ module fp_polar (
     end
 
     // Undo the CORDIC gain (1.6468) and the two guard bits: x / 8 + x / 32 - x / 256.
-    wire [13:0] length = step[STEPS-1].x_out;
+    wire [13:0] length = step[STEPS-1].x_out[13:0];
     wire [13:0] scaled = {3'b0, length[13:3]} + {5'b0, length[13:5]} - {8'b0, length[13:8]};
     assign radius = scaled[9:0];
     assign theta  = z[13:2];
@@ -5282,22 +5312,33 @@ endmodule
 /*
  * A passing shooting star, drawn in two coordinates measured from its head:
  *
- *   along  : pixels along its path, positive ahead of the head
+ *   along  : pixels along its path, positive ahead of the head (14 bits of two's complement)
  *   across : quarter pixels to either side of the path
  *
  * Both are linear in x and y, so fp_frame keeps them as running sums and hands them in.
  * Output: the light to add, saturated at 63.  Purely combinational.
+ * Signed values are 32 bits wide (see fp_tables.vh).
  * Matches streak_pixels() in model/fancy.py bit for bit.
  */
 
 module fp_streak (
-    input  wire               on,
-    input  wire signed [13:0] along,
-    input  wire        [15:0] across,
-    input  wire        [9:0]  length,
-    output wire        [17:0] light
+    input  wire        on,
+    input  wire [13:0] along,               // two's complement
+    input  wire [15:0] across,
+    input  wire [9:0]  length,
+    output wire [17:0] light
 );
 // ---- tables and helpers (from fp_tables.vh)
+    // An unsigned value as a signed number.
+    function automatic signed [31:0] s32(input [31:0] value);
+        s32 = value;
+    endfunction
+
+    // 14 bits of two's complement as a signed number.
+    function automatic signed [31:0] sx14(input [13:0] value);
+        sx14 = {{18{value[13]}}, value};
+    endfunction
+
     function automatic [3:0] streak_core(input [1:0] index);
         case (index)
             2'd0: streak_core = 4'd3;
@@ -5379,24 +5420,26 @@ module fp_streak (
     endfunction
     // ---- end of tables
 
-    wire signed [14:0] behind    = -$signed({along[13], along});
-    wire signed [14:0] quarter_1 = {7'b0, length[9:2]};
-    wire signed [14:0] quarter_2 = {6'b0, length[9:1]};
-    wire signed [14:0] quarter_3 = quarter_1 + quarter_2;
-    wire signed [14:0] quarter_4 = {5'b0, length};
-    wire [1:0] quarter = (behind >= quarter_1) + (behind >= quarter_2) + (behind >= quarter_3);
+    wire signed [31:0] ahead     = sx14(along);
+    wire signed [31:0] behind    = -ahead;
+    wire signed [31:0] to_side   = s32({16'd0, across});
+    wire signed [31:0] quarter_1 = s32({24'd0, length[9:2]});
+    wire signed [31:0] quarter_2 = s32({23'd0, length[9:1]});
+    wire signed [31:0] quarter_3 = quarter_1 + quarter_2;
+    wire signed [31:0] quarter_4 = s32({22'd0, length});
+    wire [1:0] quarter = {1'b0, behind >= quarter_1} + {1'b0, behind >= quarter_2} + {1'b0, behind >= quarter_3};
 
     // The tail: a white core that narrows toward its end, a paler sheath, a blue glow near the head.
-    wire tail = on && behind >= 15'sd0 && behind < quarter_4;
+    wire tail = on && behind >= 32'sd0 && behind < quarter_4;
     wire core = tail && across <= {12'b0, streak_core(quarter)};
     wire mid  = tail && across <= {12'b0, streak_mid(quarter)};
-    wire glow = on && behind > -15'sd8 && behind < 15'sd90 && across < 16'd24;
+    wire glow = on && behind > -32'sd8 && behind < 32'sd90 && across < 16'd24;
 
     // The head: a small diamond of glow and a four-point glint lying along the path.
-    wire [14:0]        along_size = along[13] ? behind : {along[13], along};
-    wire signed [16:0] left_over  = 17'sd14 - $signed({2'b0, along_size}) - $signed({3'b0, across[15:2]});
-    wire [3:0]         nearness   = left_over[16] ? 4'd0 : (left_over > 17'sd15) ? 4'd15 : left_over[3:0];
-    wire glint = on && ((along_size <= 15'd4 && across < 16'd4) || (along == 14'sd0 && across < 16'd24));
+    wire signed [31:0] along_size = ahead[31] ? behind : ahead;
+    wire signed [31:0] left_over  = 32'sd14 - along_size - s32({18'd0, across[15:2]});
+    wire [3:0]         nearness   = left_over[31] ? 4'd0 : (left_over > 32'sd15) ? 4'd15 : left_over[3:0];
+    wire glint = on && ((along_size <= 32'sd4 && across < 16'd4) || (along == 14'd0 && across < 16'd24));
 
     wire [3:0]  white_level = (core || glint) ? 4'd0 : OFF;
     wire [17:0] tail_color  = mid ? C_88BDFF : C_367EFF;
@@ -5410,9 +5453,9 @@ module fp_streak (
     function automatic [5:0] saturate(input [7:0] sum);
         saturate = (sum > 8'd63) ? 6'd63 : sum[5:0];
     endfunction
-    assign light = {saturate(white_term[17:12] + tail_term[17:12] + head_term[17:12]),
-                    saturate(white_term[11:6]  + tail_term[11:6]  + head_term[11:6]),
-                    saturate(white_term[5:0]   + tail_term[5:0]   + head_term[5:0])};
+    assign light = {saturate({2'b0, white_term[17:12]} + {2'b0, tail_term[17:12]} + {2'b0, head_term[17:12]}),
+                    saturate({2'b0, white_term[11:6]}  + {2'b0, tail_term[11:6]}  + {2'b0, head_term[11:6]}),
+                    saturate({2'b0, white_term[5:0]}   + {2'b0, tail_term[5:0]}   + {2'b0, head_term[5:0]})};
 
 endmodule
 
@@ -5584,55 +5627,56 @@ endmodule
 
 // Generated by gen_tables.py from the model's crystal_table().  Do not edit.
 // Vertices of the rocking pyramid in bird space and the slopes of its edges (6 fraction bits).
+// The numbers are signed and so 32 bits wide (see fp_tables.vh); they all fit in 8.
 module fp_crystal_rom (
     input  wire [4:0] step,
-    output reg signed [7:0] lx,
-    output reg signed [7:0] ly,
-    output reg signed [7:0] mx,
-    output reg signed [7:0] my,
-    output reg signed [7:0] rx,
-    output reg signed [7:0] ry,
-    output reg signed [7:0] s_tl,
-    output reg signed [7:0] s_tf,
-    output reg signed [7:0] s_tr,
-    output reg signed [7:0] s_bl,
-    output reg signed [7:0] s_br,
-    output reg signed [1:0] wide
+    output reg signed [31:0] lx,
+    output reg signed [31:0] ly,
+    output reg signed [31:0] mx,
+    output reg signed [31:0] my,
+    output reg signed [31:0] rx,
+    output reg signed [31:0] ry,
+    output reg signed [31:0] s_tl,
+    output reg signed [31:0] s_tf,
+    output reg signed [31:0] s_tr,
+    output reg signed [31:0] s_bl,
+    output reg signed [31:0] s_br,
+    output reg wide
 );
     always @* begin
         case (step)
-            5'd0: begin lx = -8'sd34; ly = 8'sd16; mx = 8'sd0; my = 8'sd30; rx = 8'sd34; ry = 8'sd15; s_tl = -8'sd43; s_tf = 8'sd0; s_tr = 8'sd44; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd1: begin lx = -8'sd34; ly = 8'sd17; mx = -8'sd3; my = 8'sd30; rx = 8'sd34; ry = 8'sd14; s_tl = -8'sd42; s_tf = -8'sd3; s_tr = 8'sd44; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd2: begin lx = -8'sd34; ly = 8'sd18; mx = -8'sd6; my = 8'sd30; rx = 8'sd34; ry = 8'sd13; s_tl = -8'sd41; s_tf = -8'sd6; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd3: begin lx = -8'sd33; ly = 8'sd19; mx = -8'sd9; my = 8'sd30; rx = 8'sd33; ry = 8'sd12; s_tl = -8'sd39; s_tf = -8'sd8; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd4: begin lx = -8'sd32; ly = 8'sd20; mx = -8'sd11; my = 8'sd30; rx = 8'sd32; ry = 8'sd11; s_tl = -8'sd38; s_tf = -8'sd11; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd5: begin lx = -8'sd32; ly = 8'sd21; mx = -8'sd12; my = 8'sd29; rx = 8'sd32; ry = 8'sd10; s_tl = -8'sd37; s_tf = -8'sd12; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd6: begin lx = -8'sd31; ly = 8'sd21; mx = -8'sd14; my = 8'sd29; rx = 8'sd31; ry = 8'sd9; s_tl = -8'sd36; s_tf = -8'sd14; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd7: begin lx = -8'sd31; ly = 8'sd22; mx = -8'sd14; my = 8'sd29; rx = 8'sd31; ry = 8'sd9; s_tl = -8'sd35; s_tf = -8'sd14; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd8: begin lx = -8'sd31; ly = 8'sd22; mx = -8'sd15; my = 8'sd29; rx = 8'sd31; ry = 8'sd9; s_tl = -8'sd35; s_tf = -8'sd15; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd9: begin lx = -8'sd31; ly = 8'sd22; mx = -8'sd14; my = 8'sd29; rx = 8'sd31; ry = 8'sd9; s_tl = -8'sd35; s_tf = -8'sd14; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd10: begin lx = -8'sd31; ly = 8'sd21; mx = -8'sd14; my = 8'sd29; rx = 8'sd31; ry = 8'sd9; s_tl = -8'sd36; s_tf = -8'sd14; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd11: begin lx = -8'sd32; ly = 8'sd21; mx = -8'sd12; my = 8'sd29; rx = 8'sd32; ry = 8'sd10; s_tl = -8'sd37; s_tf = -8'sd12; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd12: begin lx = -8'sd32; ly = 8'sd20; mx = -8'sd11; my = 8'sd30; rx = 8'sd32; ry = 8'sd11; s_tl = -8'sd38; s_tf = -8'sd11; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd13: begin lx = -8'sd33; ly = 8'sd19; mx = -8'sd9; my = 8'sd30; rx = 8'sd33; ry = 8'sd12; s_tl = -8'sd39; s_tf = -8'sd8; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd14: begin lx = -8'sd34; ly = 8'sd18; mx = -8'sd6; my = 8'sd30; rx = 8'sd34; ry = 8'sd13; s_tl = -8'sd41; s_tf = -8'sd6; s_tr = 8'sd45; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd15: begin lx = -8'sd34; ly = 8'sd17; mx = -8'sd3; my = 8'sd30; rx = 8'sd34; ry = 8'sd14; s_tl = -8'sd42; s_tf = -8'sd3; s_tr = 8'sd44; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd16: begin lx = -8'sd34; ly = 8'sd16; mx = 8'sd0; my = 8'sd30; rx = 8'sd34; ry = 8'sd15; s_tl = -8'sd43; s_tf = 8'sd0; s_tr = 8'sd44; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd0; end
-            5'd17: begin lx = -8'sd34; ly = 8'sd14; mx = 8'sd2; my = 8'sd30; rx = 8'sd34; ry = 8'sd16; s_tl = -8'sd44; s_tf = 8'sd2; s_tr = 8'sd42; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd18: begin lx = -8'sd34; ly = 8'sd13; mx = 8'sd5; my = 8'sd30; rx = 8'sd34; ry = 8'sd18; s_tl = -8'sd45; s_tf = 8'sd5; s_tr = 8'sd41; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd19: begin lx = -8'sd33; ly = 8'sd12; mx = 8'sd8; my = 8'sd30; rx = 8'sd33; ry = 8'sd19; s_tl = -8'sd45; s_tf = 8'sd7; s_tr = 8'sd40; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd20: begin lx = -8'sd33; ly = 8'sd11; mx = 8'sd10; my = 8'sd30; rx = 8'sd33; ry = 8'sd20; s_tl = -8'sd45; s_tf = 8'sd10; s_tr = 8'sd38; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd21: begin lx = -8'sd32; ly = 8'sd10; mx = 8'sd12; my = 8'sd30; rx = 8'sd32; ry = 8'sd20; s_tl = -8'sd45; s_tf = 8'sd11; s_tr = 8'sd37; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd22: begin lx = -8'sd32; ly = 8'sd10; mx = 8'sd13; my = 8'sd29; rx = 8'sd32; ry = 8'sd21; s_tl = -8'sd45; s_tf = 8'sd13; s_tr = 8'sd36; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd23: begin lx = -8'sd31; ly = 8'sd10; mx = 8'sd14; my = 8'sd29; rx = 8'sd31; ry = 8'sd21; s_tl = -8'sd45; s_tf = 8'sd14; s_tr = 8'sd36; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd24: begin lx = -8'sd31; ly = 8'sd9; mx = 8'sd14; my = 8'sd29; rx = 8'sd31; ry = 8'sd21; s_tl = -8'sd45; s_tf = 8'sd14; s_tr = 8'sd35; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd25: begin lx = -8'sd31; ly = 8'sd10; mx = 8'sd14; my = 8'sd29; rx = 8'sd31; ry = 8'sd21; s_tl = -8'sd45; s_tf = 8'sd14; s_tr = 8'sd36; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd26: begin lx = -8'sd32; ly = 8'sd10; mx = 8'sd13; my = 8'sd29; rx = 8'sd32; ry = 8'sd21; s_tl = -8'sd45; s_tf = 8'sd13; s_tr = 8'sd36; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd27: begin lx = -8'sd32; ly = 8'sd10; mx = 8'sd12; my = 8'sd30; rx = 8'sd32; ry = 8'sd20; s_tl = -8'sd45; s_tf = 8'sd11; s_tr = 8'sd37; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd28: begin lx = -8'sd33; ly = 8'sd11; mx = 8'sd10; my = 8'sd30; rx = 8'sd33; ry = 8'sd20; s_tl = -8'sd45; s_tf = 8'sd10; s_tr = 8'sd38; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd29: begin lx = -8'sd33; ly = 8'sd12; mx = 8'sd8; my = 8'sd30; rx = 8'sd33; ry = 8'sd19; s_tl = -8'sd45; s_tf = 8'sd7; s_tr = 8'sd40; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd30: begin lx = -8'sd34; ly = 8'sd13; mx = 8'sd5; my = 8'sd30; rx = 8'sd34; ry = 8'sd18; s_tl = -8'sd45; s_tf = 8'sd5; s_tr = 8'sd41; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
-            5'd31: begin lx = -8'sd34; ly = 8'sd14; mx = 8'sd2; my = 8'sd30; rx = 8'sd34; ry = 8'sd16; s_tl = -8'sd44; s_tf = 8'sd2; s_tr = 8'sd42; s_bl = 8'sd28; s_br = -8'sd28; wide = 2'sd1; end
+            5'd0: begin lx = -32'sd34; ly = 32'sd16; mx = 32'sd0; my = 32'sd30; rx = 32'sd34; ry = 32'sd15; s_tl = -32'sd43; s_tf = 32'sd0; s_tr = 32'sd44; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd1: begin lx = -32'sd34; ly = 32'sd17; mx = -32'sd3; my = 32'sd30; rx = 32'sd34; ry = 32'sd14; s_tl = -32'sd42; s_tf = -32'sd3; s_tr = 32'sd44; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd2: begin lx = -32'sd34; ly = 32'sd18; mx = -32'sd6; my = 32'sd30; rx = 32'sd34; ry = 32'sd13; s_tl = -32'sd41; s_tf = -32'sd6; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd3: begin lx = -32'sd33; ly = 32'sd19; mx = -32'sd9; my = 32'sd30; rx = 32'sd33; ry = 32'sd12; s_tl = -32'sd39; s_tf = -32'sd8; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd4: begin lx = -32'sd32; ly = 32'sd20; mx = -32'sd11; my = 32'sd30; rx = 32'sd32; ry = 32'sd11; s_tl = -32'sd38; s_tf = -32'sd11; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd5: begin lx = -32'sd32; ly = 32'sd21; mx = -32'sd12; my = 32'sd29; rx = 32'sd32; ry = 32'sd10; s_tl = -32'sd37; s_tf = -32'sd12; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd6: begin lx = -32'sd31; ly = 32'sd21; mx = -32'sd14; my = 32'sd29; rx = 32'sd31; ry = 32'sd9; s_tl = -32'sd36; s_tf = -32'sd14; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd7: begin lx = -32'sd31; ly = 32'sd22; mx = -32'sd14; my = 32'sd29; rx = 32'sd31; ry = 32'sd9; s_tl = -32'sd35; s_tf = -32'sd14; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd8: begin lx = -32'sd31; ly = 32'sd22; mx = -32'sd15; my = 32'sd29; rx = 32'sd31; ry = 32'sd9; s_tl = -32'sd35; s_tf = -32'sd15; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd9: begin lx = -32'sd31; ly = 32'sd22; mx = -32'sd14; my = 32'sd29; rx = 32'sd31; ry = 32'sd9; s_tl = -32'sd35; s_tf = -32'sd14; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd10: begin lx = -32'sd31; ly = 32'sd21; mx = -32'sd14; my = 32'sd29; rx = 32'sd31; ry = 32'sd9; s_tl = -32'sd36; s_tf = -32'sd14; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd11: begin lx = -32'sd32; ly = 32'sd21; mx = -32'sd12; my = 32'sd29; rx = 32'sd32; ry = 32'sd10; s_tl = -32'sd37; s_tf = -32'sd12; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd12: begin lx = -32'sd32; ly = 32'sd20; mx = -32'sd11; my = 32'sd30; rx = 32'sd32; ry = 32'sd11; s_tl = -32'sd38; s_tf = -32'sd11; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd13: begin lx = -32'sd33; ly = 32'sd19; mx = -32'sd9; my = 32'sd30; rx = 32'sd33; ry = 32'sd12; s_tl = -32'sd39; s_tf = -32'sd8; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd14: begin lx = -32'sd34; ly = 32'sd18; mx = -32'sd6; my = 32'sd30; rx = 32'sd34; ry = 32'sd13; s_tl = -32'sd41; s_tf = -32'sd6; s_tr = 32'sd45; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd15: begin lx = -32'sd34; ly = 32'sd17; mx = -32'sd3; my = 32'sd30; rx = 32'sd34; ry = 32'sd14; s_tl = -32'sd42; s_tf = -32'sd3; s_tr = 32'sd44; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd16: begin lx = -32'sd34; ly = 32'sd16; mx = 32'sd0; my = 32'sd30; rx = 32'sd34; ry = 32'sd15; s_tl = -32'sd43; s_tf = 32'sd0; s_tr = 32'sd44; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b0; end
+            5'd17: begin lx = -32'sd34; ly = 32'sd14; mx = 32'sd2; my = 32'sd30; rx = 32'sd34; ry = 32'sd16; s_tl = -32'sd44; s_tf = 32'sd2; s_tr = 32'sd42; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd18: begin lx = -32'sd34; ly = 32'sd13; mx = 32'sd5; my = 32'sd30; rx = 32'sd34; ry = 32'sd18; s_tl = -32'sd45; s_tf = 32'sd5; s_tr = 32'sd41; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd19: begin lx = -32'sd33; ly = 32'sd12; mx = 32'sd8; my = 32'sd30; rx = 32'sd33; ry = 32'sd19; s_tl = -32'sd45; s_tf = 32'sd7; s_tr = 32'sd40; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd20: begin lx = -32'sd33; ly = 32'sd11; mx = 32'sd10; my = 32'sd30; rx = 32'sd33; ry = 32'sd20; s_tl = -32'sd45; s_tf = 32'sd10; s_tr = 32'sd38; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd21: begin lx = -32'sd32; ly = 32'sd10; mx = 32'sd12; my = 32'sd30; rx = 32'sd32; ry = 32'sd20; s_tl = -32'sd45; s_tf = 32'sd11; s_tr = 32'sd37; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd22: begin lx = -32'sd32; ly = 32'sd10; mx = 32'sd13; my = 32'sd29; rx = 32'sd32; ry = 32'sd21; s_tl = -32'sd45; s_tf = 32'sd13; s_tr = 32'sd36; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd23: begin lx = -32'sd31; ly = 32'sd10; mx = 32'sd14; my = 32'sd29; rx = 32'sd31; ry = 32'sd21; s_tl = -32'sd45; s_tf = 32'sd14; s_tr = 32'sd36; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd24: begin lx = -32'sd31; ly = 32'sd9; mx = 32'sd14; my = 32'sd29; rx = 32'sd31; ry = 32'sd21; s_tl = -32'sd45; s_tf = 32'sd14; s_tr = 32'sd35; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd25: begin lx = -32'sd31; ly = 32'sd10; mx = 32'sd14; my = 32'sd29; rx = 32'sd31; ry = 32'sd21; s_tl = -32'sd45; s_tf = 32'sd14; s_tr = 32'sd36; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd26: begin lx = -32'sd32; ly = 32'sd10; mx = 32'sd13; my = 32'sd29; rx = 32'sd32; ry = 32'sd21; s_tl = -32'sd45; s_tf = 32'sd13; s_tr = 32'sd36; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd27: begin lx = -32'sd32; ly = 32'sd10; mx = 32'sd12; my = 32'sd30; rx = 32'sd32; ry = 32'sd20; s_tl = -32'sd45; s_tf = 32'sd11; s_tr = 32'sd37; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd28: begin lx = -32'sd33; ly = 32'sd11; mx = 32'sd10; my = 32'sd30; rx = 32'sd33; ry = 32'sd20; s_tl = -32'sd45; s_tf = 32'sd10; s_tr = 32'sd38; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd29: begin lx = -32'sd33; ly = 32'sd12; mx = 32'sd8; my = 32'sd30; rx = 32'sd33; ry = 32'sd19; s_tl = -32'sd45; s_tf = 32'sd7; s_tr = 32'sd40; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd30: begin lx = -32'sd34; ly = 32'sd13; mx = 32'sd5; my = 32'sd30; rx = 32'sd34; ry = 32'sd18; s_tl = -32'sd45; s_tf = 32'sd5; s_tr = 32'sd41; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
+            5'd31: begin lx = -32'sd34; ly = 32'sd14; mx = 32'sd2; my = 32'sd30; rx = 32'sd34; ry = 32'sd16; s_tl = -32'sd44; s_tf = 32'sd2; s_tr = 32'sd42; s_bl = 32'sd28; s_br = -32'sd28; wide = 1'b1; end
         endcase
     end
 endmodule
