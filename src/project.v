@@ -3158,12 +3158,12 @@ module fp_frame (
     // ------------------------------------------------------------------ dither to two bits a channel
     // The page's reduced-amplitude 4 x 4 ordered dither: three thresholds per Bayer cell.
     wire [3:0] bayer_cell = {pixel_y[1:0], pixel_x[1:0]};
-    function automatic [1:0] quantize(input [5:0] channel);
-        quantize = {1'b0, channel >= dither_threshold_1(bayer_cell)} + {1'b0, channel >= dither_threshold_2(bayer_cell)}
-                 + {1'b0, channel >= dither_threshold_3(bayer_cell)};
+    function automatic [1:0] quantize(input [5:0] channel, input [3:0] where);
+        quantize = {1'b0, channel >= dither_threshold_1(where)} + {1'b0, channel >= dither_threshold_2(where)}
+                 + {1'b0, channel >= dither_threshold_3(where)};
     endfunction
     wire visible = pixel_x < 10'd640 && pixel_y < 10'd480;
-    assign rgb = visible ? {quantize(lit[17:12]), quantize(lit[11:6]), quantize(lit[5:0])} : 6'd0;
+    assign rgb = visible ? {quantize(lit[17:12], bayer_cell), quantize(lit[11:6], bayer_cell), quantize(lit[5:0], bayer_cell)} : 6'd0;
 
 endmodule
 
