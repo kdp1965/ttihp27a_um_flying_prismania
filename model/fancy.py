@@ -166,6 +166,17 @@ WINGS_FAR    = np.load(ROOT / "art" / "wings_far.npy").astype(np.int32)   # the 
 WING_PALETTE = np.load(ROOT / "art" / "wing_palette.npy").astype(np.int32)
 WING_X0, WING_Y0 = 8, -64
 
+# The near plane's wing is one picture of the wing lying flat along +x from its shoulder, at full
+# resolution in seven shades, turned about the shoulder per pixel: sixteen angles through a beat.
+WING_FLAT         = np.load(ROOT / "art" / "wing_flat.npy").astype(np.int32)           # (row, column) 3-bit palette index
+WING_FLAT_PALETTE = np.load(ROOT / "art" / "wing_flat_palette.npy").astype(np.int32)
+SHOULDER_X, SHOULDER_Y = 20, 3                    # where a wing joins the body, in bird space
+FLAT_X0, FLAT_Y0 = 8 - SHOULDER_X, -19 - SHOULDER_Y      # the picture's corner, measured from the shoulder
+assert WING_FLAT.shape == (50, 80)
+WING_ANGLE = [-.27 - .66 * np.sin(2 * np.pi * k / 16) for k in range(16)]              # radians; negative lifts the tip
+WING_COS = np.array([int(round(32 * np.cos(a))) for a in WING_ANGLE], dtype=np.int32)  # 5 fraction bits
+WING_SIN = np.array([int(round(32 * np.sin(a))) for a in WING_ANGLE], dtype=np.int32)
+
 # Five poses, wings-down to wings-up, played forward and back over the eight steps of a wing beat.
 FORWARD_AND_BACK = np.array([2, 3, 4, 3, 2, 1, 0, 1])
 
@@ -173,7 +184,7 @@ FORWARD_AND_BACK = np.array([2, 3, 4, 3, 2, 1, 0, 1])
 # sways are triangle waves shifted down by a per-plane amount.
 PLANES = {1: dict(inverse_shift=4, sway_x=5, sway_flap=6, sway_y=5, wing_shift=2, edge_reach=1),
           2: dict(inverse_shift=3, sway_x=4, sway_flap=6, sway_y=4, wing_shift=1, edge_reach=1),
-          3: dict(inverse_shift=2, sway_x=4, sway_flap=5, sway_y=3, wing_shift=1, edge_reach=0)}
+          3: dict(inverse_shift=2, sway_x=4, sway_flap=5, sway_y=3, wing_shift=1, edge_reach=0, wing_turns=True)}
 
 def bird_constants(p):
     """Per-bird constants: what the chip holds in a small constant table."""
@@ -302,15 +313,28 @@ def bird_plane(speed, frame):
     u = (fine_u + ((tilt * fine_v) >> 4) + 4) >> 3                      # bird space, about +-120
     v = (fine_v - ((tilt * fine_u) >> 4) + 4) >> 3
 
-    # Wings: one ROM, mirrored about the bird's center line.
-    rom = WINGS_FAR if plane["wing_shift"] == 2 else WINGS
-    poses, rows, columns = rom.shape
-    pose = FORWARD_AND_BACK[((flap + 16) >> 5) & 7]
-    tx, ty = (np.abs(u) - WING_X0) >> plane["wing_shift"], (v - WING_Y0) >> plane["wing_shift"]
-    in_rom = hit & (tx >= 0) & (tx < columns) & (ty >= 0) & (ty < rows)
-    texel = np.where(in_rom, rom[pose, np.clip(ty, 0, rows - 1), np.clip(tx, 0, columns - 1)], 0)
+    # Wings, mirrored about the bird's center line.
+    if plane.get("wing_turns"):
+        # One flat picture, turned about the shoulder: rotate the pixel back into the picture.
+        angle = ((flap + 8) >> 4) & 15
+        from_shoulder_x, from_shoulder_y = np.abs(u) - SHOULDER_X, v - SHOULDER_Y
+        along = (WING_COS[angle] * from_shoulder_x + WING_SIN[angle] * from_shoulder_y) >> 5
+        down  = (WING_COS[angle] * from_shoulder_y - WING_SIN[angle] * from_shoulder_x) >> 5
+        tx, ty = along - FLAT_X0, down - FLAT_Y0
+        rows, columns = WING_FLAT.shape
+        in_rom = hit & (tx >= 0) & (tx < columns) & (ty >= 0) & (ty < rows)
+        texel = np.where(in_rom, WING_FLAT[np.clip(ty, 0, rows - 1), np.clip(tx, 0, columns - 1)], 0)
+        paint = WING_FLAT_PALETTE[texel]
+    else:
+        # Five pictures of the whole wing, played forward and back.
+        rom = WINGS_FAR if plane["wing_shift"] == 2 else WINGS
+        poses, rows, columns = rom.shape
+        pose = FORWARD_AND_BACK[((flap + 16) >> 5) & 7]
+        tx, ty = (np.abs(u) - WING_X0) >> plane["wing_shift"], (v - WING_Y0) >> plane["wing_shift"]
+        in_rom = hit & (tx >= 0) & (tx < columns) & (ty >= 0) & (ty < rows)
+        texel = np.where(in_rom, rom[pose, np.clip(ty, 0, rows - 1), np.clip(tx, 0, columns - 1)], 0)
+        paint = WING_PALETTE[texel]
     opaque = texel > 0
-    paint = WING_PALETTE[texel]
 
     # Crystal: two faces bounded by four edges whose slopes come from the spin table.
     lx, ly, mx, my, rx, ry, s_tl, s_tf, s_tr, s_bl, s_br, wide = np.moveaxis(CRYSTAL[spin >> 3], -1, 0)

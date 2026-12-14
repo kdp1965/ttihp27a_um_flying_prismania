@@ -3637,6 +3637,68 @@ function automatic [17:0] wing_palette(input [1:0] index);
     endcase
 endfunction
 
+function automatic [17:0] wing_flat_palette(input [2:0] index);
+    case (index)
+        3'd0: wing_flat_palette = 18'h00000;
+        3'd1: wing_flat_palette = 18'h0a257;
+        3'd2: wing_flat_palette = 18'h144e2;
+        3'd3: wing_flat_palette = 18'h1b72e;
+        3'd4: wing_flat_palette = 18'h229f7;
+        3'd5: wing_flat_palette = 18'h2acbc;
+        3'd6: wing_flat_palette = 18'h33e7e;
+        3'd7: wing_flat_palette = 18'h3dfff;
+        default: wing_flat_palette = 18'd0;
+    endcase
+endfunction
+
+function automatic signed [31:0] wing_cos(input [3:0] index);
+    case (index)
+        4'd0: wing_cos = 32'sd31;
+        4'd1: wing_cos = 32'sd28;
+        4'd2: wing_cos = 32'sd24;
+        4'd3: wing_cos = 32'sd20;
+        4'd4: wing_cos = 32'sd19;
+        4'd5: wing_cos = 32'sd20;
+        4'd6: wing_cos = 32'sd24;
+        4'd7: wing_cos = 32'sd28;
+        4'd8: wing_cos = 32'sd31;
+        4'd9: wing_cos = 32'sd32;
+        4'd10: wing_cos = 32'sd31;
+        4'd11: wing_cos = 32'sd30;
+        4'd12: wing_cos = 32'sd30;
+        4'd13: wing_cos = 32'sd30;
+        4'd14: wing_cos = 32'sd31;
+        4'd15: wing_cos = 32'sd32;
+        default: wing_cos = 32'd0;
+    endcase
+endfunction
+
+function automatic signed [31:0] wing_sin(input [3:0] index);
+    case (index)
+        4'd0: wing_sin = -32'sd9;
+        4'd1: wing_sin = -32'sd16;
+        4'd2: wing_sin = -32'sd21;
+        4'd3: wing_sin = -32'sd25;
+        4'd4: wing_sin = -32'sd26;
+        4'd5: wing_sin = -32'sd25;
+        4'd6: wing_sin = -32'sd21;
+        4'd7: wing_sin = -32'sd16;
+        4'd8: wing_sin = -32'sd9;
+        4'd9: wing_sin = -32'sd1;
+        4'd10: wing_sin = 32'sd6;
+        4'd11: wing_sin = 32'sd11;
+        4'd12: wing_sin = 32'sd12;
+        4'd13: wing_sin = 32'sd11;
+        4'd14: wing_sin = 32'sd6;
+        4'd15: wing_sin = -32'sd1;
+        default: wing_sin = 32'd0;
+    endcase
+endfunction
+
+localparam signed [31:0] SHOULDER_X = 32'sd20;
+localparam signed [31:0] SHOULDER_Y = 32'sd3;
+localparam signed [31:0] FLAT_X0 = -32'sd12;
+localparam signed [31:0] FLAT_Y0 = -32'sd22;
 function automatic [2:0] wing_pose(input [2:0] index);
     case (index)
         3'd0: wing_pose = 3'd2;

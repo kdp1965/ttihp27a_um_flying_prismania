@@ -3782,8 +3782,7 @@ endmodule
  *
  * Kept small on purpose: a bird's 1/size is a 5-bit number times a per-plane power of two,
  * sways and sparkles are triangle waves, edge slopes have six fraction bits and meet 7-bit
- * distances, the wings have five poses in three shades, and the far plane uses a quarter-size
- * wing ROM.
+ * distances, and the far plane uses a quarter-size wing ROM.
  *
  * Purely combinational function of (pixel_x, pixel_y, frame).
  * Signed values are 32 bits wide (see fp_tables.vh).
@@ -3895,6 +3894,72 @@ module fp_bird_plane #(
         endcase
     endfunction
 
+    function automatic [17:0] wing_flat_palette(input [2:0] index);
+        case (index)
+            3'd0: wing_flat_palette = 18'h00000;
+            3'd1: wing_flat_palette = 18'h0a257;
+            3'd2: wing_flat_palette = 18'h144e2;
+            3'd3: wing_flat_palette = 18'h1b72e;
+            3'd4: wing_flat_palette = 18'h229f7;
+            3'd5: wing_flat_palette = 18'h2acbc;
+            3'd6: wing_flat_palette = 18'h33e7e;
+            3'd7: wing_flat_palette = 18'h3dfff;
+            default: wing_flat_palette = 18'd0;
+        endcase
+    endfunction
+
+    function automatic signed [31:0] wing_cos(input [3:0] index);
+        case (index)
+            4'd0: wing_cos = 32'sd31;
+            4'd1: wing_cos = 32'sd28;
+            4'd2: wing_cos = 32'sd24;
+            4'd3: wing_cos = 32'sd20;
+            4'd4: wing_cos = 32'sd19;
+            4'd5: wing_cos = 32'sd20;
+            4'd6: wing_cos = 32'sd24;
+            4'd7: wing_cos = 32'sd28;
+            4'd8: wing_cos = 32'sd31;
+            4'd9: wing_cos = 32'sd32;
+            4'd10: wing_cos = 32'sd31;
+            4'd11: wing_cos = 32'sd30;
+            4'd12: wing_cos = 32'sd30;
+            4'd13: wing_cos = 32'sd30;
+            4'd14: wing_cos = 32'sd31;
+            4'd15: wing_cos = 32'sd32;
+            default: wing_cos = 32'd0;
+        endcase
+    endfunction
+
+    function automatic signed [31:0] wing_sin(input [3:0] index);
+        case (index)
+            4'd0: wing_sin = -32'sd9;
+            4'd1: wing_sin = -32'sd16;
+            4'd2: wing_sin = -32'sd21;
+            4'd3: wing_sin = -32'sd25;
+            4'd4: wing_sin = -32'sd26;
+            4'd5: wing_sin = -32'sd25;
+            4'd6: wing_sin = -32'sd21;
+            4'd7: wing_sin = -32'sd16;
+            4'd8: wing_sin = -32'sd9;
+            4'd9: wing_sin = -32'sd1;
+            4'd10: wing_sin = 32'sd6;
+            4'd11: wing_sin = 32'sd11;
+            4'd12: wing_sin = 32'sd12;
+            4'd13: wing_sin = 32'sd11;
+            4'd14: wing_sin = 32'sd6;
+            4'd15: wing_sin = -32'sd1;
+            default: wing_sin = 32'd0;
+        endcase
+    endfunction
+
+    localparam signed [31:0] SHOULDER_X = 32'sd20;
+
+    localparam signed [31:0] SHOULDER_Y = 32'sd3;
+
+    localparam signed [31:0] FLAT_X0 = -32'sd12;
+
+    localparam signed [31:0] FLAT_Y0 = -32'sd22;
+
     function automatic [2:0] wing_pose(input [2:0] index);
         case (index)
             3'd0: wing_pose = 3'd2;
@@ -3942,7 +4007,8 @@ module fp_bird_plane #(
     localparam SWAY_X_SHIFT    = (PLANE == 1) ? 5 : 4;
     localparam SWAY_FLAP_SHIFT = (PLANE == 3) ? 5 : 6;
     localparam SWAY_Y_SHIFT    = (PLANE == 1) ? 5 : (PLANE == 2) ? 4 : 3;
-    localparam WING_SHIFT      = (PLANE == 1) ? 2 : 1;                     // log2 of the wing texel size
+    localparam WING_TURNS      = (PLANE == 3);                             // one flat wing picture, turned per pixel
+    localparam WING_SHIFT      = (PLANE == 1) ? 2 : 1;                     // log2 of the pose pictures' texel size
     localparam WING_COLUMNS    = (PLANE == 1) ? 20 : 40;
     localparam WING_ROWS       = (PLANE == 1) ? 26 : 52;
     localparam signed [31:0] EDGE_REACH = (PLANE == 3) ? 32'sd0 : 32'sd1;  // edge lines are wider on small birds
@@ -4043,22 +4109,49 @@ module fp_bird_plane #(
     wire signed [31:0] v          = sx9(turned_v[11:3]);
 
     // ------------------------------------------------------------------ wings
-    wire [8:0]         pose_sum  = {1'b0, flap_phase} + 9'd16;
-    wire [2:0]         pose      = wing_pose(pose_sum[7:5]);           // five poses, played forward and back
-    wire signed [31:0] abs_u     = u[31] ? -u : u;                         // the left wing mirrors the right
-    wire signed [31:0] texel_x   = (abs_u - 32'sd8)  >>> WING_SHIFT;
-    wire signed [31:0] texel_y   = (v     + 32'sd64) >>> WING_SHIFT;
-    wire               in_rom    = ENABLE_WINGS && hit && texel_x >= 32'sd0 && texel_x < WING_COLUMNS && texel_y >= 32'sd0 && texel_y < WING_ROWS;
-    wire [1:0]         rom_texel;
+    // The left wing mirrors the right.  The near plane has one picture of the wing lying flat,
+    // at full resolution in seven shades, and turns it about the shoulder: each pixel is rotated
+    // back into the picture by the wing's angle, one of sixteen through a beat.  The other two
+    // planes have five pictures of the whole wing at lower resolution, played forward and back.
+    wire signed [31:0] abs_u = u[31] ? -u : u;
+    wire               wing_opaque;
+    wire [17:0]        wing_color;
     generate
-        if (PLANE == 1) begin : wings
-            fp_wing_rom_far rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+        if (WING_TURNS) begin : wings
+            wire [7:0]         angle_phase = flap_phase + 8'd8;
+            wire signed [31:0] turn_cos    = wing_cos(angle_phase[7:4]);       // 5 fraction bits
+            wire signed [31:0] turn_sin    = wing_sin(angle_phase[7:4]);
+            wire signed [31:0] reach_x_long = abs_u - SHOULDER_X;             // from the shoulder, in bird space
+            wire signed [31:0] reach_y_long = v     - SHOULDER_Y;
+            wire signed [31:0] reach_x     = sx9(reach_x_long[8:0]);
+            wire signed [31:0] reach_y     = sx9(reach_y_long[8:0]);
+            wire signed [31:0] along_sum   = turn_cos * reach_x + turn_sin * reach_y;
+            wire signed [31:0] down_sum    = turn_cos * reach_y - turn_sin * reach_x;
+            wire signed [31:0] texel_x     = (along_sum >>> 5) - FLAT_X0;      // in the picture
+            wire signed [31:0] texel_y     = (down_sum  >>> 5) - FLAT_Y0;
+            wire               in_rom      = ENABLE_WINGS && hit && texel_x >= 32'sd0 && texel_x < 32'sd80 && texel_y >= 32'sd0 && texel_y < 32'sd50;
+            wire [2:0]         rom_texel;
+            fp_wing_flat rom (.row(texel_y[5:0]), .column(texel_x[6:0]), .texel(rom_texel));
+            wire [2:0]         texel       = in_rom ? rom_texel : 3'd0;
+            assign wing_opaque = texel != 3'd0;
+            assign wing_color  = wing_flat_palette(texel);
         end else begin : wings
-            fp_wing_rom     rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+            wire [8:0]         pose_sum  = {1'b0, flap_phase} + 9'd16;
+            wire [2:0]         pose      = wing_pose(pose_sum[7:5]);
+            wire signed [31:0] texel_x   = (abs_u - 32'sd8)  >>> WING_SHIFT;
+            wire signed [31:0] texel_y   = (v     + 32'sd64) >>> WING_SHIFT;
+            wire               in_rom    = ENABLE_WINGS && hit && texel_x >= 32'sd0 && texel_x < WING_COLUMNS && texel_y >= 32'sd0 && texel_y < WING_ROWS;
+            wire [1:0]         rom_texel;
+            if (PLANE == 1) begin : far
+                fp_wing_rom_far rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+            end else begin : middle
+                fp_wing_rom     rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+            end
+            wire [1:0]         texel     = in_rom ? rom_texel : 2'd0;
+            assign wing_opaque = texel != 2'd0;
+            assign wing_color  = wing_palette(texel);
         end
     endgenerate
-    wire [1:0]         texel       = in_rom ? rom_texel : 2'd0;
-    wire               wing_opaque = texel != 2'd0;
 
     // ------------------------------------------------------------------ pyramid
     wire signed [31:0] left_x, left_y, front_x, front_y, right_x, right_y;
@@ -4136,7 +4229,7 @@ module fp_bird_plane #(
                           on_left_side ? left_shade : right_shade;
 
     assign opaque = wing_opaque || outline;
-    assign paint  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_palette(texel);
+    assign paint  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_color;
 
     // ------------------------------------------------------------------ glints
     // Two glints, added on top, which may spill outside the pyramid: a sparkle on the tip that
@@ -5845,4 +5938,94 @@ module fp_wing_rom_far (
     wire [31:0] piece   = (column[5:4] == 2'd1) ? piece_1 : piece_0;
     wire [31:0] shifted = piece >> {column[3:0], 1'b0};
     assign texel = shifted[1:0];
+endmodule
+
+// 50 rows x 80 texels, 3-bit palette index (0 = transparent), from art/wing_flat.npy.
+// A row is held as 10 pieces of 8 texels (24 bits), texel 0 in the low bits of piece 0.
+module fp_wing_flat (
+    input  wire [5:0] row,
+    input  wire [6:0] column,
+    output wire [2:0] texel
+);
+    reg [23:0] piece_0;
+    reg [23:0] piece_1;
+    reg [23:0] piece_2;
+    reg [23:0] piece_3;
+    reg [23:0] piece_4;
+    reg [23:0] piece_5;
+    reg [23:0] piece_6;
+    reg [23:0] piece_7;
+    reg [23:0] piece_8;
+    reg [23:0] piece_9;
+    always @* begin
+        case (row)
+            6'd2: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h000000; piece_3 = 24'h248000; piece_4 = 24'h001249; piece_5 = 24'h000000; piece_6 = 24'h000000; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd3: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h200000; piece_3 = 24'h49a489; piece_4 = 24'h249249; piece_5 = 24'h249249; piece_6 = 24'h249249; piece_7 = 24'h249249; piece_8 = 24'h249249; piece_9 = 24'h000001; end
+            6'd4: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h648000; piece_3 = 24'hfffffe; piece_4 = 24'h253977; piece_5 = 24'h249249; piece_6 = 24'h249249; piece_7 = 24'h249249; piece_8 = 24'h449249; piece_9 = 24'h000009; end
+            6'd5: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'hfe1200; piece_3 = 24'hffffff; piece_4 = 24'hdfffff; piece_5 = 24'h44929c; piece_6 = 24'h4926db; piece_7 = 24'h492492; piece_8 = 24'hb5a292; piece_9 = 24'h00000a; end
+            6'd6: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'hffe440; piece_3 = 24'hffffff; piece_4 = 24'hffffff; piece_5 = 24'h4e6fff; piece_6 = 24'hffe8d1; piece_7 = 24'hdfffff; piece_8 = 24'h7f58dc; piece_9 = 24'h000009; end
+            6'd7: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'hfffe88; piece_3 = 24'hffffff; piece_4 = 24'hffffff; piece_5 = 24'hffffff; piece_6 = 24'had152f; piece_7 = 24'h6dddb6; piece_8 = 24'h3bfdad; piece_9 = 24'h000001; end
+            6'd8: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'hffffd1; piece_3 = 24'hffffff; piece_4 = 24'hffffff; piece_5 = 24'hffffff; piece_6 = 24'h737fff; piece_7 = 24'hd6c492; piece_8 = 24'h2bffff; piece_9 = 24'h000001; end
+            6'd9: begin piece_0 = 24'h000000; piece_1 = 24'h200000; piece_2 = 24'hfffffa; piece_3 = 24'hffffff; piece_4 = 24'hffffff; piece_5 = 24'hffffff; piece_6 = 24'hffffff; piece_7 = 24'hffe46f; piece_8 = 24'h257fff; piece_9 = 24'h000000; end
+            6'd10: begin piece_0 = 24'h000000; piece_1 = 24'h200000; piece_2 = 24'hfffffe; piece_3 = 24'hffffff; piece_4 = 24'hffffff; piece_5 = 24'hffffff; piece_6 = 24'hffffff; piece_7 = 24'hfffc66; piece_8 = 24'h24afff; piece_9 = 24'h000000; end
+            6'd11: begin piece_0 = 24'h000000; piece_1 = 24'h840000; piece_2 = 24'hffffff; piece_3 = 24'hdfffff; piece_4 = 24'hfb6db6; piece_5 = 24'hffffff; piece_6 = 24'hdb6db6; piece_7 = 24'hffff4c; piece_8 = 24'h0495b7; piece_9 = 24'h000000; end
+            6'd12: begin piece_0 = 24'h000000; piece_1 = 24'hec8000; piece_2 = 24'hffffff; piece_3 = 24'hdb6dff; piece_4 = 24'hdb6db6; piece_5 = 24'hdb6db6; piece_6 = 24'h9b6db6; piece_7 = 24'hdb6fe1; piece_8 = 24'h0492ae; piece_9 = 24'h000000; end
+            6'd13: begin piece_0 = 24'h000000; piece_1 = 24'hf88000; piece_2 = 24'hffffff; piece_3 = 24'hdb6db7; piece_4 = 24'hdb6db6; piece_5 = 24'hdb6db6; piece_6 = 24'h2eddb6; piece_7 = 24'hb76db5; piece_8 = 24'h00924b; piece_9 = 24'h000000; end
+            6'd14: begin piece_0 = 24'h000000; piece_1 = 24'hfe1000; piece_2 = 24'hdbffff; piece_3 = 24'hdbffb6; piece_4 = 24'hdb6db6; piece_5 = 24'hb6ddb6; piece_6 = 24'ha94b6d; piece_7 = 24'h52db6d; piece_8 = 24'h001291; piece_9 = 24'h000000; end
+            6'd15: begin piece_0 = 24'h000000; piece_1 = 24'hffa200; piece_2 = 24'hdb6fff; piece_3 = 24'hdb6ffe; piece_4 = 24'hb6ddb6; piece_5 = 24'hb6db6d; piece_6 = 24'hb5952d; piece_7 = 24'h254b6d; piece_8 = 24'h000253; piece_9 = 24'h000000; end
+            6'd16: begin piece_0 = 24'h000000; piece_1 = 24'hffd200; piece_2 = 24'hfb6dff; piece_3 = 24'hb6ddbf; piece_4 = 24'hb6db6d; piece_5 = 24'h96db6d; piece_6 = 24'h96c653; piece_7 = 24'h8c9524; piece_8 = 24'h00024a; piece_9 = 24'h000000; end
+            6'd17: begin piece_0 = 24'h000000; piece_1 = 24'hffe840; piece_2 = 24'hff6dff; piece_3 = 24'hb6db77; piece_4 = 24'hb6db6d; piece_5 = 24'h253725; piece_6 = 24'h92491a; piece_7 = 24'h323253; piece_8 = 24'h000049; piece_9 = 24'h000000; end
+            6'd18: begin piece_0 = 24'h000000; piece_1 = 24'hfffc88; piece_2 = 24'hff5dbf; piece_3 = 24'hb6db6f; piece_4 = 24'h24cb6d; piece_5 = 24'h69a449; piece_6 = 24'h4936db; piece_7 = 24'h253449; piece_8 = 24'h000009; piece_9 = 24'h000000; end
+            6'd19: begin piece_0 = 24'h000000; piece_1 = 24'hffff49; piece_2 = 24'hffeb6d; piece_3 = 24'h92db6d; piece_4 = 24'h854924; piece_5 = 24'hdb6db5; piece_6 = 24'hb6db76; piece_7 = 24'h925b6d; piece_8 = 24'h000064; piece_9 = 24'h000000; end
+            6'd20: begin piece_0 = 24'h200000; piece_1 = 24'hbfffa1; piece_2 = 24'hfffb6d; piece_3 = 24'h924924; piece_4 = 24'h6a4924; piece_5 = 24'hffffff; piece_6 = 24'hffffff; piece_7 = 24'hdb6fff; piece_8 = 24'h000066; piece_9 = 24'h000000; end
+            6'd21: begin piece_0 = 24'h240000; piece_1 = 24'h9bffec; piece_2 = 24'hdffd6c; piece_3 = 24'h924924; piece_4 = 24'ha526e4; piece_5 = 24'hffffff; piece_6 = 24'hffffff; piece_7 = 24'hdb7fff; piece_8 = 24'h00004e; piece_9 = 24'h000000; end
+            6'd22: begin piece_0 = 24'h648000; piece_1 = 24'h937ffd; piece_2 = 24'hbfff64; piece_3 = 24'h24a924; piece_4 = 24'hfa2449; piece_5 = 24'hffffff; piece_6 = 24'hdbffff; piece_7 = 24'hb6db76; piece_8 = 24'h00000a; piece_9 = 24'h000000; end
+            6'd23: begin piece_0 = 24'hb09000; piece_1 = 24'h927fff; piece_2 = 24'h9bffa4; piece_3 = 24'h8cb924; piece_4 = 24'hdb6dad; piece_5 = 24'hbb6db6; piece_6 = 24'hb6db6d; piece_7 = 24'h52db6d; piece_8 = 24'h000001; piece_9 = 24'h000000; end
+            6'd24: begin piece_0 = 24'hfa2240; piece_1 = 24'h925fff; piece_2 = 24'h737fe4; piece_3 = 24'ha536db; piece_4 = 24'h8e4b6d; piece_5 = 24'h924924; piece_6 = 24'h924924; piece_7 = 24'h25c924; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd25: begin piece_0 = 24'hd24240; piece_1 = 24'h6dcdff; piece_2 = 24'h6dcbab; piece_3 = 24'ha5b6db; piece_4 = 24'h96db77; piece_5 = 24'h9246dc; piece_6 = 24'h924924; piece_7 = 24'h049724; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd26: begin piece_0 = 24'h6da240; piece_1 = 24'h6db9a3; piece_2 = 24'h6db6db; piece_3 = 24'hc536db; piece_4 = 24'hbb7fff; piece_5 = 24'h6d396d; piece_6 = 24'h6db6db; piece_7 = 24'h001252; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd27: begin piece_0 = 24'h6d1240; piece_1 = 24'h6db6db; piece_2 = 24'h2496db; piece_3 = 24'hf09249; piece_4 = 24'hffffff; piece_5 = 24'h72ddb7; piece_6 = 24'h2524d2; piece_7 = 24'h000049; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd28: begin piece_0 = 24'h68d240; piece_1 = 24'h6db6db; piece_2 = 24'hb616db; piece_3 = 24'hdb4893; piece_4 = 24'hffffff; piece_5 = 24'hbb6fff; piece_6 = 24'h0492e5; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd29: begin piece_0 = 24'h46e840; piece_1 = 24'h6db6db; piece_2 = 24'hff14db; piece_3 = 24'h96b77f; piece_4 = 24'hff6b64; piece_5 = 24'hffffff; piece_6 = 24'h054b76; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd30: begin piece_0 = 24'h335a88; piece_1 = 24'h492491; piece_2 = 24'hffc252; piece_3 = 24'h926fff; piece_4 = 24'h924925; piece_5 = 24'hffed6c; piece_6 = 24'h76edff; piece_7 = 24'h00000a; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd31: begin piece_0 = 24'h96da88; piece_1 = 24'h4924db; piece_2 = 24'hff5452; piece_3 = 24'hbfffff; piece_4 = 24'h91b964; piece_5 = 24'hb24924; piece_6 = 24'hdb6dad; piece_7 = 24'h00005d; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd32: begin piece_0 = 24'hb64888; piece_1 = 24'hfffdad; piece_2 = 24'hb629ff; piece_3 = 24'hfffff5; piece_4 = 24'h6e5b77; piece_5 = 24'h9246db; piece_6 = 24'hb24924; piece_7 = 24'h000055; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd33: begin piece_0 = 24'h924640; piece_1 = 24'hff5b6c; piece_2 = 24'ha9ffff; piece_3 = 24'hffeb25; piece_4 = 24'h76ddff; piece_5 = 24'h6db6da; piece_6 = 24'h92491b; piece_7 = 24'h00000a; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd34: begin piece_0 = 24'h923240; piece_1 = 24'hb6d924; piece_2 = 24'h7bfffe; piece_3 = 24'hd6492b; piece_4 = 24'hb77fff; piece_5 = 24'h6db695; piece_6 = 24'h4db6db; piece_7 = 24'h000001; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd35: begin piece_0 = 24'h6d1200; piece_1 = 24'h924924; piece_2 = 24'hffffad; piece_3 = 24'h924b5d; piece_4 = 24'hdfffac; piece_5 = 24'h49252d; piece_6 = 24'h2524db; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd36: begin piece_0 = 24'h449000; piece_1 = 24'h9248db; piece_2 = 24'hffdb24; piece_3 = 24'h6dd93f; piece_4 = 24'hff4924; piece_5 = 24'h24ab77; piece_6 = 24'h009249; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd37: begin piece_0 = 24'h240000; piece_1 = 24'h8db6d1; piece_2 = 24'hd64924; piece_3 = 24'h6ecdff; piece_4 = 24'h9246db; piece_5 = 24'h265bfe; piece_6 = 24'h000009; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd38: begin piece_0 = 24'h000000; piece_1 = 24'h6db449; piece_2 = 24'h92491b; piece_3 = 24'h96eff5; piece_4 = 24'h6db6da; piece_5 = 24'h56ed24; piece_6 = 24'h000001; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd39: begin piece_0 = 24'h000000; piece_1 = 24'h6d1240; piece_2 = 24'h91b6db; piece_3 = 24'hb7fd64; piece_4 = 24'h6db694; piece_5 = 24'hb6c8db; piece_6 = 24'h000002; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd40: begin piece_0 = 24'h000000; piece_1 = 24'h449000; piece_2 = 24'h6db6da; piece_3 = 24'hdf4923; piece_4 = 24'h6d24ad; piece_5 = 24'h6db6db; piece_6 = 24'h000001; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd41: begin piece_0 = 24'h000000; piece_1 = 24'h240000; piece_2 = 24'h6db491; piece_3 = 24'hd246db; piece_4 = 24'h49256e; piece_5 = 24'h2db6d2; piece_6 = 24'h000001; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd42: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h492449; piece_3 = 24'h6db6db; piece_4 = 24'h449b74; piece_5 = 24'h24a492; piece_6 = 24'h000000; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd43: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h489240; piece_3 = 24'h6db692; piece_4 = 24'h24db5b; piece_5 = 24'h009249; piece_6 = 24'h000000; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd44: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h249000; piece_3 = 24'h6d2492; piece_4 = 24'h0658db; piece_5 = 24'h000000; piece_6 = 24'h000000; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd45: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h240000; piece_3 = 24'h492449; piece_4 = 24'h0536d2; piece_5 = 24'h000000; piece_6 = 24'h000000; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd46: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h000000; piece_3 = 24'h489248; piece_4 = 24'h00a492; piece_5 = 24'h000000; piece_6 = 24'h000000; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd47: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h000000; piece_3 = 24'h249200; piece_4 = 24'h009249; piece_5 = 24'h000000; piece_6 = 24'h000000; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            6'd48: begin piece_0 = 24'h000000; piece_1 = 24'h000000; piece_2 = 24'h000000; piece_3 = 24'h200000; piece_4 = 24'h000249; piece_5 = 24'h000000; piece_6 = 24'h000000; piece_7 = 24'h000000; piece_8 = 24'h000000; piece_9 = 24'h000000; end
+            default: begin piece_0 = 24'd0; piece_1 = 24'd0; piece_2 = 24'd0; piece_3 = 24'd0; piece_4 = 24'd0; piece_5 = 24'd0; piece_6 = 24'd0; piece_7 = 24'd0; piece_8 = 24'd0; piece_9 = 24'd0; end
+        endcase
+    end
+    reg [23:0] piece;
+    always @* begin
+        case (column[6:3])
+            4'd0: piece = piece_0;
+            4'd1: piece = piece_1;
+            4'd2: piece = piece_2;
+            4'd3: piece = piece_3;
+            4'd4: piece = piece_4;
+            4'd5: piece = piece_5;
+            4'd6: piece = piece_6;
+            4'd7: piece = piece_7;
+            4'd8: piece = piece_8;
+            4'd9: piece = piece_9;
+            default: piece = 24'd0;
+        endcase
+    end
+    wire [4:0]  shift   = {column[2:0], 1'b0} + {2'b0, column[2:0]};      // three bits a texel
+    wire [23:0] shifted = piece >> shift;
+    assign texel = shifted[2:0];
 endmodule

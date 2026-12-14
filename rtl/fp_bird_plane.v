@@ -15,8 +15,7 @@
  *
  * Kept small on purpose: a bird's 1/size is a 5-bit number times a per-plane power of two,
  * sways and sparkles are triangle waves, edge slopes have six fraction bits and meet 7-bit
- * distances, the wings have five poses in three shades, and the far plane uses a quarter-size
- * wing ROM.
+ * distances, and the far plane uses a quarter-size wing ROM.
  *
  * Purely combinational function of (pixel_x, pixel_y, frame).
  * Signed values are 32 bits wide (see fp_tables.vh).
@@ -51,7 +50,8 @@ module fp_bird_plane #(
     localparam SWAY_X_SHIFT    = (PLANE == 1) ? 5 : 4;
     localparam SWAY_FLAP_SHIFT = (PLANE == 3) ? 5 : 6;
     localparam SWAY_Y_SHIFT    = (PLANE == 1) ? 5 : (PLANE == 2) ? 4 : 3;
-    localparam WING_SHIFT      = (PLANE == 1) ? 2 : 1;                     // log2 of the wing texel size
+    localparam WING_TURNS      = (PLANE == 3);                             // one flat wing picture, turned per pixel
+    localparam WING_SHIFT      = (PLANE == 1) ? 2 : 1;                     // log2 of the pose pictures' texel size
     localparam WING_COLUMNS    = (PLANE == 1) ? 20 : 40;
     localparam WING_ROWS       = (PLANE == 1) ? 26 : 52;
     localparam signed [31:0] EDGE_REACH = (PLANE == 3) ? 32'sd0 : 32'sd1;  // edge lines are wider on small birds
@@ -152,22 +152,49 @@ module fp_bird_plane #(
     wire signed [31:0] v          = sx9(turned_v[11:3]);
 
     // ------------------------------------------------------------------ wings
-    wire [8:0]         pose_sum  = {1'b0, flap_phase} + 9'd16;
-    wire [2:0]         pose      = wing_pose(pose_sum[7:5]);           // five poses, played forward and back
-    wire signed [31:0] abs_u     = u[31] ? -u : u;                         // the left wing mirrors the right
-    wire signed [31:0] texel_x   = (abs_u - 32'sd8)  >>> WING_SHIFT;
-    wire signed [31:0] texel_y   = (v     + 32'sd64) >>> WING_SHIFT;
-    wire               in_rom    = ENABLE_WINGS && hit && texel_x >= 32'sd0 && texel_x < WING_COLUMNS && texel_y >= 32'sd0 && texel_y < WING_ROWS;
-    wire [1:0]         rom_texel;
+    // The left wing mirrors the right.  The near plane has one picture of the wing lying flat,
+    // at full resolution in seven shades, and turns it about the shoulder: each pixel is rotated
+    // back into the picture by the wing's angle, one of sixteen through a beat.  The other two
+    // planes have five pictures of the whole wing at lower resolution, played forward and back.
+    wire signed [31:0] abs_u = u[31] ? -u : u;
+    wire               wing_opaque;
+    wire [17:0]        wing_color;
     generate
-        if (PLANE == 1) begin : wings
-            fp_wing_rom_far rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+        if (WING_TURNS) begin : wings
+            wire [7:0]         angle_phase = flap_phase + 8'd8;
+            wire signed [31:0] turn_cos    = wing_cos(angle_phase[7:4]);       // 5 fraction bits
+            wire signed [31:0] turn_sin    = wing_sin(angle_phase[7:4]);
+            wire signed [31:0] reach_x_long = abs_u - SHOULDER_X;             // from the shoulder, in bird space
+            wire signed [31:0] reach_y_long = v     - SHOULDER_Y;
+            wire signed [31:0] reach_x     = sx9(reach_x_long[8:0]);
+            wire signed [31:0] reach_y     = sx9(reach_y_long[8:0]);
+            wire signed [31:0] along_sum   = turn_cos * reach_x + turn_sin * reach_y;
+            wire signed [31:0] down_sum    = turn_cos * reach_y - turn_sin * reach_x;
+            wire signed [31:0] texel_x     = (along_sum >>> 5) - FLAT_X0;      // in the picture
+            wire signed [31:0] texel_y     = (down_sum  >>> 5) - FLAT_Y0;
+            wire               in_rom      = ENABLE_WINGS && hit && texel_x >= 32'sd0 && texel_x < 32'sd80 && texel_y >= 32'sd0 && texel_y < 32'sd50;
+            wire [2:0]         rom_texel;
+            fp_wing_flat rom (.row(texel_y[5:0]), .column(texel_x[6:0]), .texel(rom_texel));
+            wire [2:0]         texel       = in_rom ? rom_texel : 3'd0;
+            assign wing_opaque = texel != 3'd0;
+            assign wing_color  = wing_flat_palette(texel);
         end else begin : wings
-            fp_wing_rom     rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+            wire [8:0]         pose_sum  = {1'b0, flap_phase} + 9'd16;
+            wire [2:0]         pose      = wing_pose(pose_sum[7:5]);
+            wire signed [31:0] texel_x   = (abs_u - 32'sd8)  >>> WING_SHIFT;
+            wire signed [31:0] texel_y   = (v     + 32'sd64) >>> WING_SHIFT;
+            wire               in_rom    = ENABLE_WINGS && hit && texel_x >= 32'sd0 && texel_x < WING_COLUMNS && texel_y >= 32'sd0 && texel_y < WING_ROWS;
+            wire [1:0]         rom_texel;
+            if (PLANE == 1) begin : far
+                fp_wing_rom_far rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+            end else begin : middle
+                fp_wing_rom     rom (.pose(pose), .row(texel_y[5:0]), .column(texel_x[5:0]), .texel(rom_texel));
+            end
+            wire [1:0]         texel     = in_rom ? rom_texel : 2'd0;
+            assign wing_opaque = texel != 2'd0;
+            assign wing_color  = wing_palette(texel);
         end
     endgenerate
-    wire [1:0]         texel       = in_rom ? rom_texel : 2'd0;
-    wire               wing_opaque = texel != 2'd0;
 
     // ------------------------------------------------------------------ pyramid
     wire signed [31:0] left_x, left_y, front_x, front_y, right_x, right_y;
@@ -245,7 +272,7 @@ module fp_bird_plane #(
                           on_left_side ? left_shade : right_shade;
 
     assign opaque = wing_opaque || outline;
-    assign paint  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_palette(texel);
+    assign paint  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_color;
 
     // ------------------------------------------------------------------ glints
     // Two glints, added on top, which may spill outside the pyramid: a sparkle on the tip that

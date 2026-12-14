@@ -9,6 +9,7 @@ raw bytes into the document as base64, so a headless browser can dump them:
   ?mode=rgb&t=1.5         24-bit RGB of the frame before quantization
   ?mode=sky               24-bit RGB of the baked nebula
   ?mode=wing&phase=0.3&scale=0.5&w=48&h=56&ox=-4&oy=36   RGBA of one wing pose
+                         (&rot=0.5 also turns it about its shoulder by that many radians)
   ?mode=info              JSON: the flock and the looped event list
 """
 import pathlib, sys
@@ -37,6 +38,7 @@ if(mode==='wing'){
   for(const ph of (q.get('phase')||'0').split(',')){
     c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
     c.setTransform(s,0,0,s,num('ox',0),num('oy',0));c.lineJoin='round';
+    c.translate(20,3);c.rotate(num('rot',0));c.translate(-20,-3);   // turn it about its shoulder
     api.wing(1,parseFloat(ph),num('wscale',1.05));
     lines.push(b64(c.getImageData(0,0,w,h).data));
   }
