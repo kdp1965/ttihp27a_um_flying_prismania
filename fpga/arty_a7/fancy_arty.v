@@ -1,5 +1,5 @@
 /*
- * Flying Prisms (fancy) on a Digilent Arty A7-35T.  The chip is src/project.v, unchanged.
+ * Flying Prisms (fancy) on a Digilent Arty A7-35T.  The chip is the Verilog in src/, unchanged.
  *
  *   JB            uo_out: a Tiny VGA Pmod here shows the picture
  *   SW0, BTN0     freeze     (ui_in[0]): hold the animation still

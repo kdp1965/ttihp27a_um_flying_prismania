@@ -15,7 +15,7 @@
  *   - the gain is undone with two shifted adds (x * 0.152).
  *
  * The first stage is the six steps that move x; the second is the five that only refine the
- * angle, and the two sums.  Signed values are 32 bits wide (see fp_tables.vh); synthesis keeps
+ * angle, and the two sums.  Signed values are 32 bits wide (see fp_signed.vh); synthesis keeps
  * only the bits each step needs, because each step's y is cut to its width and widened again.
  *
  * Matches cordic() in model/fancy.py bit for bit.
@@ -29,7 +29,8 @@ module fp_polar (
     output reg  [9:0]  radius,              // two clocks after dx, dy
     output reg  [11:0] theta
 );
-`include "fp_tables.vh"
+`include "fp_signed.vh"
+`include "fp_polar_tables.vh"
 
     localparam STEPS   = 11;
     localparam X_STEPS = 6;                  // also where the pipeline is cut

@@ -8,7 +8,7 @@ here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "model"))
 import fancy
 
-src = (here / "fp_frame.v").read_text()
+src = (here.parent / "src" / "fp_frame.v").read_text()
 header = src[src.index("module fp_frame ("):src.index(");", src.index("module fp_frame ("))]
 ports = []
 for line in header.splitlines():
@@ -47,7 +47,7 @@ print("bench top written;", len(setup), "setup values")
 # The sequencer bench prints every output of fp_sequencer, one frame per line.  (None of them
 # is a two's complement number at present; any that is goes in SIGNED to be printed as such.)
 SIGNED = set()
-seq = (here / "fp_sequencer.v").read_text()
+seq = (here.parent / "src" / "fp_sequencer.v").read_text()
 head = seq[seq.index(") (", seq.index("module fp_sequencer")):seq.index(");", seq.index(") (", seq.index("module fp_sequencer")))]
 outs = []
 for line in head.splitlines():

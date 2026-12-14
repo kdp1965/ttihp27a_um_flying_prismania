@@ -9,7 +9,7 @@ import pathlib, re
 here = pathlib.Path(__file__).resolve().parent
 
 def ports(module, direction):
-    src = (here / f"{module}.v").read_text()
+    src = (here.parent / "src" / f"{module}.v").read_text()
     start = src.index("(", src.index(") (", src.index(f"module {module}")) + 1) if f"module {module} #(" in src else src.index("(", src.index(f"module {module}"))
     header = src[start:src.index(");", start)]
     found = []
@@ -64,5 +64,5 @@ module fp_core (
 
 endmodule
 '''
-(here / "fp_core.v").write_text(text)
+(here.parent / "src" / "fp_core.v").write_text(text)
 print("fp_core.v written;", len(setup), "setup values,", len(feedback), "fed back")

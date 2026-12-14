@@ -6,18 +6,19 @@
 set part [expr {$argc > 0 ? [lindex $argv 0] : "xc7a35ticsg324-1L"}]
 set mode [expr {$argc > 1 ? [lindex $argv 1] : "synth"}]
 set here [file dirname [file normalize [info script]]]
-set chip [file normalize $here/../../src/project.v]
+set src  [file normalize $here/../../src]
 set out  $here/build
 file mkdir $out
 
-# The chip's one source file, as the shuttle gets it, and the board's own files.
-read_verilog $chip
+# The chip's source files, as the shuttle gets them (their tables are headers they include),
+# and the board's own files.
+read_verilog [glob $src/*.v]
 read_verilog [list $here/frame_check.v $here/frame_uart.v $here/fancy_board.v $here/fancy_arty_clk.v $here/fancy_arty.v]
 read_xdc $here/fancy_arty.xdc
 
 # Trial knobs (environment): FANCY_SYNTH extra synth_design arguments, FANCY_PLACE / FANCY_ROUTE directives.
 proc envor {name fallback} { expr {[info exists ::env($name)] ? $::env($name) : $fallback} }
-synth_design -top fancy_arty -part $part {*}[envor FANCY_SYNTH "-directive PerformanceOptimized"]
+synth_design -top fancy_arty -part $part -include_dirs $src {*}[envor FANCY_SYNTH "-directive PerformanceOptimized"]
 write_checkpoint -force $out/post_synth.dcp
 report_utilization -file $out/util_synth.rpt
 report_utilization -hierarchical -hierarchical_depth 5 -file $out/util_synth_hier.rpt

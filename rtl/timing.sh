@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 YOSYS=${YOSYS:-../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/yowasp-yosys}
 name=$1; top=$2; before=$3
 "$YOSYS" -q -l build/timing_$name.log -p "
-  read_verilog -I. fp_top.v fp_video.v fp_core.v fp_sequencer.v fp_frame.v fp_sky.v fp_stars.v fp_shooting_star.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v;
+  read_verilog -I../src ../src/fp_top.v ../src/fp_video.v ../src/fp_core.v ../src/fp_sequencer.v ../src/fp_frame.v ../src/fp_sky.v ../src/fp_stars.v ../src/fp_shooting_star.v ../src/fp_streak.v ../src/fp_impact.v ../src/fp_polar.v ../src/fp_bird_plane.v ../src/fp_bird_select.v ../src/fp_wing_rom.v ../src/fp_crystal_rom.v;
   $before
   hierarchy -top $top; synth -flatten -top $top; dfflibmap -liberty build/cells_slow.lib;
   abc -liberty build/cells_slow.lib -constr build/timing.constr -D 39680 -showtmp;

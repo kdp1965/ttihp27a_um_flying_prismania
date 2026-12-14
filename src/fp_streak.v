@@ -6,7 +6,7 @@
  *
  * Both are linear in x and y, so fp_frame keeps them as running sums and hands them in.
  * Output: the light to add, saturated at 63.  Purely combinational.
- * Signed values are 32 bits wide (see fp_tables.vh).
+ * Signed values are 32 bits wide (see fp_signed.vh).
  * Matches streak_pixels() in model/fancy.py bit for bit.
  */
 `default_nettype none
@@ -18,7 +18,10 @@ module fp_streak (
     input  wire [9:0]  length,
     output wire [17:0] light
 );
-`include "fp_tables.vh"
+`include "fp_signed.vh"
+`include "fp_levels.vh"
+`include "fp_colors.vh"
+`include "fp_streak_tables.vh"
 
     wire signed [31:0] ahead     = sx14(along);
     wire signed [31:0] behind    = -ahead;

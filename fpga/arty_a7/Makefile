@@ -22,7 +22,8 @@ PORT       ?= $(lastword $(sort $(wildcard /dev/cu.usbserial-*)))
 FRAMES     ?= 1200
 SECONDS    ?= 12
 
-CHIP  = ../../src/project.v
+SRC   = ../../src
+CHIP  = $(wildcard $(SRC)/*.v)
 BOARD = frame_check.v frame_uart.v fancy_board.v fancy_arty_clk.v fancy_arty.v
 
 synth bit:
@@ -31,11 +32,11 @@ synth bit:
 
 lint:
 	verilator --lint-only -Wall -Wno-fatal -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC \
-	    -Wno-PINCONNECTEMPTY --bbox-unsup --top-module fancy_arty $(CHIP) $(BOARD) lint_cells.v
+	    -Wno-PINCONNECTEMPTY --bbox-unsup -I$(SRC) --top-module fancy_arty $(CHIP) $(BOARD) lint_cells.v
 
-build/obj_board/Vfancy_board: $(CHIP) frame_check.v fancy_board.v tb_board.cpp Makefile
+build/obj_board/Vfancy_board: $(CHIP) $(wildcard $(SRC)/*.vh) frame_check.v fancy_board.v tb_board.cpp Makefile
 	mkdir -p build
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED --top-module fancy_board --Mdir build/obj_board \
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(SRC) --top-module fancy_board --Mdir build/obj_board \
 	    $(CHIP) frame_check.v fancy_board.v tb_board.cpp > build/verilator_board.log 2>&1 || (tail -40 build/verilator_board.log; false)
 
 build/expected_frames.txt: build/obj_board/Vfancy_board
@@ -49,7 +50,7 @@ check_uart:
 	build/obj_uart/Vframe_uart
 
 remote-sync:
-	rsync -a --rsync-path="mkdir -p $(REMOTE_DIR)/src $(REMOTE_DIR)/fpga/arty_a7 && rsync" $(CHIP) $(HOST):$(REMOTE_DIR)/src/
+	rsync -a --delete --include="*.v" --include="*.vh" --exclude="*" --rsync-path="mkdir -p $(REMOTE_DIR)/src $(REMOTE_DIR)/fpga/arty_a7 && rsync" $(SRC)/ $(HOST):$(REMOTE_DIR)/src/
 	rsync -a --exclude build --exclude .Xil --exclude __pycache__ ./ $(HOST):$(REMOTE_DIR)/fpga/arty_a7/
 
 remote-synth: remote-sync

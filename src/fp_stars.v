@@ -12,7 +12,10 @@ module fp_stars (
     input  wire [10:0] frame,
     output wire [17:0] light
 );
-`include "fp_tables.vh"
+`include "fp_signed.vh"
+`include "fp_levels.vh"
+`include "fp_hash.vh"
+`include "fp_stars_tables.vh"
 
     wire [9:0]  world_x = pixel_x + {3'b0, frame[10:4]};
     wire [9:0]  world_y = {1'b0, pixel_y} - {4'b0, frame[10:5]};

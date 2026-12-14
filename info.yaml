@@ -19,6 +19,21 @@ project:
   # src/project.v is generated from the modules in rtl/ by rtl/make_single_file.py.
   source_files:
     - "project.v"
+    - "fp_top.v"
+    - "fp_video.v"
+    - "fp_core.v"
+    - "fp_sequencer.v"
+    - "fp_frame.v"
+    - "fp_sky.v"
+    - "fp_stars.v"
+    - "fp_shooting_star.v"
+    - "fp_streak.v"
+    - "fp_impact.v"
+    - "fp_polar.v"
+    - "fp_bird_plane.v"
+    - "fp_bird_select.v"
+    - "fp_wing_rom.v"
+    - "fp_crystal_rom.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).

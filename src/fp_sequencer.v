@@ -21,7 +21,7 @@
  *
  * The state advances on the next-to-last pixel of the raster, so that the outputs are already
  * those of the coming frame when fp_frame loads its running sums on the last pixel.
- * Signed values are 32 bits wide (see fp_tables.vh); the registers that hold a signed number
+ * Signed values are 32 bits wide (see fp_signed.vh); the registers that hold a signed number
  * keep it as plain two's complement bits.
  * Matches class Sequencer and sequencer_outputs() in model/fancy.py bit for bit.
  */
@@ -77,7 +77,9 @@ module fp_sequencer #(
     output wire [5:0]  star_b_age,
     output wire [8:0]  star_b_path
 );
-`include "fp_tables.vh"
+`include "fp_signed.vh"
+`include "fp_levels.vh"
+`include "fp_sequencer_tables.vh"
 
     localparam [8:0] MINUS_APPROACH  = 9'd486;      // -26: the ray takes 26 frames to arrive
 

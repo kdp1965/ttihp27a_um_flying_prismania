@@ -16,7 +16,7 @@
  * That needs the full 800 x 525 raster on pixel_x / pixel_y, one pixel per clock (800 is
  * exactly 50 cells).  Blending down and then across gives exactly the same number as blending
  * across and then down, so this matches sky() in model/fancy.py bit for bit.
- * Signed values are 32 bits wide (see fp_tables.vh).
+ * Signed values are 32 bits wide (see fp_signed.vh).
  */
 `default_nettype none
 
@@ -26,7 +26,8 @@ module fp_sky (
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
     output wire [17:0] color
 );
-`include "fp_tables.vh"
+`include "fp_signed.vh"
+`include "fp_sky_tables.vh"
 
     localparam LAST_Y = 10'd524;
 

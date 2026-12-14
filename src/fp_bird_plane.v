@@ -19,7 +19,7 @@
  *
  * Two pipeline stages.  The first finds the bird and the pixel's place in bird space; the
  * second paints it.  The three outputs come two clocks after the pixel goes in.
- * Signed values are 32 bits wide (see fp_tables.vh).
+ * Signed values are 32 bits wide (see fp_signed.vh).
  * Matches bird_plane() in model/fancy.py bit for bit.
  */
 `default_nettype none
@@ -45,7 +45,9 @@ module fp_bird_plane #(
     output reg  [17:0] paint,
     output reg  [17:0] light
 );
-`include "fp_tables.vh"
+`include "fp_signed.vh"
+`include "fp_colors.vh"
+`include "fp_bird_plane_tables.vh"
 
     // Per-plane constants (PLANES in the model).
     localparam INVERSE_SHIFT = (PLANE == 1) ? 4 : (PLANE == 2) ? 3 : 2;    // 1/size = inverse << INVERSE_SHIFT

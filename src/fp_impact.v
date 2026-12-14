@@ -20,7 +20,7 @@
  * The per-frame inputs come from the event sequencer (not written yet; see impact_setup() in
  * model/fancy.py for their meaning).  Output: the color to add, saturated at 63 per channel,
  * two clocks after the pixel goes in (the converter is two pipeline stages).
- * Signed values are 32 bits wide (see fp_tables.vh).
+ * Signed values are 32 bits wide (see fp_signed.vh).
  * Matches impact_pixels() in model/fancy.py bit for bit.
  */
 `default_nettype none
@@ -75,7 +75,11 @@ module fp_impact #(
     // ---- result
     output wire [17:0] light
 );
-`include "fp_tables.vh"
+`include "fp_signed.vh"
+`include "fp_levels.vh"
+`include "fp_hash.vh"
+`include "fp_colors.vh"
+`include "fp_impact_tables.vh"
 
     // ------------------------------------------------------------------ polar coordinates
     // The converter takes two clocks.  What follows it works on the pixel as it comes out, so

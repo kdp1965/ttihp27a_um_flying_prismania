@@ -58,7 +58,7 @@ module fp_frame (
     // ---- result
     output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}, two clocks after its pixel
 );
-`include "fp_tables.vh"
+`include "fp_frame_tables.vh"
 
     localparam LAST_X = 10'd799;
     localparam LAST_Y = 10'd524;

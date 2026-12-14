@@ -2,7 +2,7 @@
  * The chip and its frame checker, as both the board and the simulation have them: everything of
  * the FPGA build that runs on the pixel clock and can be simulated as it is.
  *
- * The chip is src/project.v, unchanged.
+ * The chip is the Verilog in src/, unchanged.
  */
 `default_nettype none
 

@@ -1,6 +1,6 @@
 # Flying Prisms (fancy) on an FPGA
 
-`arty_a7/` puts the chip (`src/project.v`, unchanged) on a Digilent Arty A7-35T
+`arty_a7/` puts the chip (the Verilog in `src/`, unchanged) on a Digilent Arty A7-35T
 (XC7A35T) with Vivado, with a Tiny VGA Pmod on JB.
 
 | | |

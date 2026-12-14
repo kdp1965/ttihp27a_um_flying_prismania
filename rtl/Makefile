@@ -4,48 +4,52 @@
 PYTHON  ?= ../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/python
 YOSYS   ?= ../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/yowasp-yosys
 LIBERTY ?= /Users/Ken2/projects/fossi/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
-SOURCES  = fp_tb.v fp_frame.v fp_sky.v fp_stars.v fp_shooting_star.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v
+# The design's Verilog is in ../src (what Tiny Tapeout builds); the benches and generators are here.
+S        = ../src
+HEADERS  = $(wildcard $(S)/*.vh)
+PICTURE  = $(addprefix $(S)/,fp_frame.v fp_sky.v fp_stars.v fp_shooting_star.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v)
+SOURCES  = fp_tb.v $(PICTURE)
 FRAMES  ?= 20 40 68 100 350 380 400 430 p50 p150 p180 p540 p560 p600
-DESIGN   = fp_core.v fp_sequencer.v $(filter-out fp_tb.v,$(SOURCES))
+DESIGN   = $(S)/fp_core.v $(S)/fp_sequencer.v $(PICTURE)
 CORE_FRAMES ?= 0 1 20 31 45 68 100 130 350 376 390 420
 
 tables:
 	$(PYTHON) gen_tables.py
+	$(PYTHON) split_tables.py
 	$(PYTHON) gen_core.py
 	$(PYTHON) gen_tb.py
 
-build/obj_dir/Vfp_tb: $(SOURCES) fp_tables.vh tb.cpp tb_setup.h Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I. --top-module fp_tb --Mdir build/obj_dir $(SOURCES) tb.cpp -CFLAGS "-I.." > build/verilator.log 2>&1 || (tail -40 build/verilator.log; false)
+build/obj_dir/Vfp_tb: $(SOURCES) $(HEADERS) tb.cpp tb_setup.h Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) --top-module fp_tb --Mdir build/obj_dir $(SOURCES) tb.cpp -CFLAGS "-I.." > build/verilator.log 2>&1 || (tail -40 build/verilator.log; false)
 
 check: build/obj_dir/Vfp_tb
 	$(PYTHON) check.py $(FRAMES)
 
 # The sequencer alone, from reset, against the model (fast: thousands of frames).
-build/obj_seq/Vfp_sequencer: fp_sequencer.v fp_tables.vh tb_seq.cpp tb_seq_outputs.h Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I. --top-module fp_sequencer --Mdir build/obj_seq fp_sequencer.v tb_seq.cpp -CFLAGS "-I.." > build/verilator_seq.log 2>&1 || (tail -40 build/verilator_seq.log; false)
+build/obj_seq/Vfp_sequencer: $(S)/fp_sequencer.v $(HEADERS) tb_seq.cpp tb_seq_outputs.h Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) --top-module fp_sequencer --Mdir build/obj_seq $(S)/fp_sequencer.v tb_seq.cpp -CFLAGS "-I.." > build/verilator_seq.log 2>&1 || (tail -40 build/verilator_seq.log; false)
 check_seq: build/obj_seq/Vfp_sequencer
 	$(PYTHON) check_seq.py
 
 # Sequencer and picture together, from reset, against the model (slow: every frame up to the last is simulated).
-build/obj_core/Vfp_core: $(DESIGN) fp_tables.vh tb_core.cpp Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I. --top-module fp_core --Mdir build/obj_core $(DESIGN) tb_core.cpp > build/verilator_core.log 2>&1 || (tail -40 build/verilator_core.log; false)
+build/obj_core/Vfp_core: $(DESIGN) $(HEADERS) tb_core.cpp Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) --top-module fp_core --Mdir build/obj_core $(DESIGN) tb_core.cpp > build/verilator_core.log 2>&1 || (tail -40 build/verilator_core.log; false)
 check_core: build/obj_core/Vfp_core
 	$(PYTHON) check_core.py $(CORE_FRAMES)
 
 # The whole design through its pins, from reset: sync timing, blanking, and whole frames against the model.
-build/obj_top/Vfp_top: fp_top.v fp_video.v $(DESIGN) fp_tables.vh tb_top.cpp Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I. --top-module fp_top --Mdir build/obj_top fp_top.v fp_video.v $(DESIGN) tb_top.cpp > build/verilator_top.log 2>&1 || (tail -40 build/verilator_top.log; false)
+build/obj_top/Vfp_top: $(S)/fp_top.v $(S)/fp_video.v $(DESIGN) $(HEADERS) tb_top.cpp Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) --top-module fp_top --Mdir build/obj_top $(S)/fp_top.v $(S)/fp_video.v $(DESIGN) tb_top.cpp > build/verilator_top.log 2>&1 || (tail -40 build/verilator_top.log; false)
 check_top: build/obj_top/Vfp_top
 	$(PYTHON) check_core.py --top $(CORE_FRAMES)
 
 check_buttons: build/obj_top/Vfp_top
 	$(PYTHON) check_buttons.py
 
-# The single-file source a Tiny Tapeout project reads, and the same checks through the wrapper's pins.
-single ../src/project.v: tt_um_pettit_flying_prisms_fancy.v fp_top.v fp_video.v $(DESIGN) fp_tables.vh make_single_file.py
-	$(PYTHON) make_single_file.py
-build/obj_tt/Vtt_um_pettit_flying_prisms_fancy: ../src/project.v tb_top.cpp Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED --top-module tt_um_pettit_flying_prisms_fancy --Mdir build/obj_tt ../src/project.v tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)
+# The same checks through the Tiny Tapeout wrapper's pins (src/project.v).
+TT = $(S)/project.v $(S)/fp_top.v $(S)/fp_video.v $(DESIGN)
+build/obj_tt/Vtt_um_pettit_flying_prisms_fancy: $(TT) $(HEADERS) tb_top.cpp Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) --top-module tt_um_pettit_flying_prisms_fancy --Mdir build/obj_tt $(TT) tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)
 check_tt: build/obj_tt/Vtt_um_pettit_flying_prisms_fancy
 	$(PYTHON) check_core.py --tt 0 31 68 350 390
 	$(PYTHON) check_buttons.py --tt
@@ -63,7 +67,7 @@ check_gates: build/obj_gates/Vtt_um_pettit_flying_prisms_fancy
 	$(PYTHON) check_core.py --gates 0 31 68 350 390
 	$(PYTHON) check_buttons.py --gates
 
-.PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates single
+.PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates
 
 area:
 	./area.sh polar fp_polar & ./area.sh impact fp_impact & \

@@ -17,8 +17,8 @@ See [docs/info.md](docs/info.md) for how it works and how to test it.
 
 | Path | What |
 |---|---|
-| `src/project.v` | The whole design in one file (generated; this is what Tiny Tapeout builds). |
-| `rtl/` | The modules it is generated from, their generated tables, and the benches. |
+| `src/` | The design: one Verilog file per module, `project.v` on top, and the tables they include (`*.vh`, generated from the model). This is what Tiny Tapeout builds. |
+| `rtl/` | The table generators and the benches that compare the design with the model. |
 | `model/fancy.py` | A Python model that computes every pixel with the same integer steps as the RTL. |
 | `art/` | The wing pictures, baked from the reference page's own drawing code. |
 | `ref/` | The reference page and a headless harness that pulls exact pixels out of it. |
@@ -32,7 +32,7 @@ See [docs/info.md](docs/info.md) for how it works and how to test it.
 | `make check_seq` | Every output of the event sequencer, frame by frame, for 4200 frames from reset. |
 | `make check_top` | Whole frames through the top level's pins from reset, plus the sync timing on every clock. |
 | `make check_buttons` | The freeze and starburst inputs. |
-| `make check_tt` | The same through the Tiny Tapeout wrapper's pins, built from `src/project.v`. |
+| `make check_tt` | The same through the Tiny Tapeout wrapper's pins (`src/project.v`). |
 | `make check_gates NETLIST=...` | The same on a hardened netlist, with plain models of its cells made from the cell library's logic functions. |
 
-`make tables` regenerates the tables from the model, and `make single` regenerates `src/project.v`.
+`make tables` regenerates the tables in `src/` from the model.

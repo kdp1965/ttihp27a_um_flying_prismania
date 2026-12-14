@@ -3,7 +3,7 @@
 
   check_core.py FRAME [FRAME ...]     frames counted from reset; the bench simulates every frame up to the last
   check_core.py --top FRAME ...       the same through fp_top's pins, which also checks the sync timing
-  check_core.py --tt FRAME ...        the same through the Tiny Tapeout wrapper's pins, built from src/project.v
+  check_core.py --tt FRAME ...        the same through the Tiny Tapeout wrapper's pins (src/project.v)
   check_core.py --gates FRAME ...     the same on a hardened netlist (make check_gates)
 """
 import pathlib, subprocess, sys
