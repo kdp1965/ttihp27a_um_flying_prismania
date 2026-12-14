@@ -22,6 +22,7 @@ See [docs/info.md](docs/info.md) for how it works and how to test it.
 | `model/fancy.py` | A Python model that computes every pixel with the same integer steps as the RTL. |
 | `art/` | The wing pictures, baked from the reference page's own drawing code. |
 | `ref/` | The reference page and a headless harness that pulls exact pixels out of it. |
+| `fpga/` | The chip on a Digilent Arty A7-35T, with a frame checker that compares the board with the simulation. |
 
 ## Checks (in `rtl/`)
 
