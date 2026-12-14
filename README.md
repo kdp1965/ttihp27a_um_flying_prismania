@@ -4,6 +4,9 @@ A Tiny Tapeout VGA screen saver: a flock of winged prisms in three depths, rays 
 strike them into sprays of spectrum, shooting stars, and now and then a starburst toward the
 viewer. 640 x 480 at 60 Hz, 64 colors, no frame buffer.
 
+**[Watch it run in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a_um_pettit_fancy_prisms)**
+(`ui[0]` freezes the animation, `ui[1]` makes the next hit a starburst.)
+
 ![A starburst](docs/screenshot.png)
 
 ![A hit](docs/screenshot_hit.png)
