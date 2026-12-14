@@ -12,3 +12,10 @@ src/user_config.json
 src/config_merged.json
 src/trial_*.json
 harden-*.log
+test/sim_build
+test/__pycache__/
+test/results.xml
+test/gate_level_netlist.v
+*.vcd
+*.fst
+*.fst.hier
