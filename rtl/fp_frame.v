@@ -4,9 +4,8 @@
  *   sky + stars  ->  three bird planes, far to near  ->  + light  ->  dither to RGB222
  *
  * Everything is a combinational function of (pixel_x, pixel_y, frame) and the per-frame
- * setup, except two things that step along the raster: the shooting star's two coordinates
- * (running sums) and the sky's grid values (one table lookup shared over each cell).  So pixel_x / pixel_y must scan the
- * full 800 x 525 raster, one pixel per clock.
+ * setup, except the sky, which shares one table lookup over each cell of its grid.  For that
+ * pixel_x / pixel_y must scan the full 800 x 525 raster, one pixel per clock.
  *
  * The per-frame setup comes from fp_sequencer.  Matches render() in model/fancy.py bit for bit.
  */
@@ -47,16 +46,12 @@ module fp_frame (
     input  wire [9:0]  flare2_a, flare2_tall, flare2_b,
     input  wire [10:0] ring_log,            // fine log of the innermost ring's radius
     input  wire        particles_on,
-    // ---- per-frame setup: the shooting star
-    input  wire        streak_on,
-    input  wire [9:0]  streak_cos,          // its direction, 8 fraction bits, two's complement
-    input  wire [9:0]  streak_sin,
-    input  wire [9:0]  streak_length,
-    input  wire [21:0] streak_along,        // the two coordinates at pixel (0, 0), two's complement
-    input  wire [21:0] streak_across,
+    // ---- per-frame setup: the two shooting stars (see fp_shooting_star)
+    input  wire [5:0]  star_a_age,
+    input  wire [8:0]  star_a_path,
+    input  wire [5:0]  star_b_age,
+    input  wire [8:0]  star_b_path,
     // ---- result
-    output wire [21:0] along_now,           // the shooting star's running sums at this pixel
-    output wire [21:0] across_now,          //   (the sequencer reads them to aim a new one)
     output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
 );
 `include "fp_tables.vh"
@@ -94,30 +89,9 @@ module fp_frame (
         .flare2_tall(flare2_tall), .flare2_b(flare2_b), .ring_log(ring_log), .particles_on(particles_on),
         .light(impact_light));
 
-    // The shooting star's coordinates: along = x cos + y sin + start, across = x sin - y cos + start,
-    // kept as running sums.  Each holds the value for the pixel now on pixel_x / pixel_y.
-    // They are 22 bits of two's complement; adding and subtracting need no sign handling.
-    reg  [21:0] along_sum, along_row, across_sum, across_row;
-    wire [21:0] cos_step = {{12{streak_cos[9]}}, streak_cos};
-    wire [21:0] sin_step = {{12{streak_sin[9]}}, streak_sin};
-    always @(posedge clk) begin
-        if (pixel_x == LAST_X && pixel_y == LAST_Y) begin          // next: pixel (0, 0)
-            along_sum  <= streak_along;   along_row  <= streak_along;
-            across_sum <= streak_across;  across_row <= streak_across;
-        end else if (pixel_x == LAST_X) begin                      // next: the start of the next line
-            along_sum  <= along_row  + sin_step;  along_row  <= along_row  + sin_step;
-            across_sum <= across_row - cos_step;  across_row <= across_row - cos_step;
-        end else begin                                             // next: one pixel to the right
-            along_sum  <= along_sum  + cos_step;
-            across_sum <= across_sum + sin_step;
-        end
-    end
-    assign along_now  = along_sum;
-    assign across_now = across_sum;
-    wire [21:0] across_size = across_sum[21] ? 22'd0 - across_sum : across_sum;
-    wire [17:0] streak_light;
-    fp_streak streak (.on(streak_on), .along(along_sum[21:8]), .across(across_size[21:6]), .length(streak_length),
-                      .light(streak_light));
+    wire [17:0] star_a_light, star_b_light;
+    fp_shooting_star star_a (.pixel_x(pixel_x), .pixel_y(pixel_y), .age(star_a_age), .path(star_a_path), .light(star_a_light));
+    fp_shooting_star star_b (.pixel_x(pixel_x), .pixel_y(pixel_y), .age(star_b_age), .path(star_b_path), .light(star_b_light));
 
     // ------------------------------------------------------------------ compose
     function automatic [5:0] add_clamped(input [5:0] a, input [5:0] b);
@@ -141,7 +115,7 @@ module fp_frame (
     wire [17:0] after_far  = add_color(far_opaque    ? veiled       : background, far_light);
     wire [17:0] after_mid  = add_color(middle_opaque ? middle_paint : after_far,  middle_light);
     wire [17:0] after_near = add_color(near_opaque   ? near_paint   : after_mid,  near_light);
-    wire [17:0] lit        = add_color(add_color(after_near, impact_light), streak_light);
+    wire [17:0] lit        = add_color(add_color(add_color(after_near, impact_light), star_a_light), star_b_light);
 
     // ------------------------------------------------------------------ dither to two bits a channel
     // The page's reduced-amplitude 4 x 4 ordered dither: three thresholds per Bayer cell.

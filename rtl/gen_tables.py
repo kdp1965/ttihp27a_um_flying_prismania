@@ -95,8 +95,6 @@ for name, table, bits in [("ray_level", fancy.T_RAY_LEVEL, 4), ("fan_level", fan
 vh.append(rom_function("seq_fan_half", [int(fancy.FAN_HALF[c, s]) if c < 6 else 0 for c in range(8) for s in range(4)], 5, 9))
 vh.append(rom_function("seq_fan_inverse", [int(fancy.FAN_INVERSE[c, s]) if c < 6 else 0 for c in range(8) for s in range(4)], 5, 8))
 vh.append(rom_function("seq_fan_reach", fancy.FAN_REACH, 2, 9))
-vh.append(rom_function("seq_streak_cos", fancy.STREAK_COS, 5, 10, signed=True))
-vh.append(rom_function("seq_streak_sin", fancy.STREAK_SIN, 5, 10, signed=True))
 vh.append(f"localparam [8:0]  SEQ_GLOW0_LOG = 9'd{fancy.GLOW0_LOG};")
 vh.append(f"localparam [8:0]  SEQ_GLOW1_LOG = 9'd{fancy.GLOW1_LOG};")
 vh.append(f"localparam [15:0] SEQ_LFSR_RESET = 16'h{fancy.LFSR_RESET:04x};")

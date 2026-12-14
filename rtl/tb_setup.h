@@ -39,10 +39,8 @@ template <class Top> static void apply_setup(Top* top, std::map<std::string, lon
     top->flare2_b = s["flare2_b"] & 0x3ffL;
     top->ring_log = s["ring_log"] & 0x7ffL;
     top->particles_on = s["particles_on"] & 0x1L;
-    top->streak_on = s["streak_on"] & 0x1L;
-    top->streak_cos = s["streak_cos"] & 0x3ffL;
-    top->streak_sin = s["streak_sin"] & 0x3ffL;
-    top->streak_length = s["streak_length"] & 0x3ffL;
-    top->streak_along = s["streak_along"] & 0x3fffffL;
-    top->streak_across = s["streak_across"] & 0x3fffffL;
+    top->star_a_age = s["star_a_age"] & 0x3fL;
+    top->star_a_path = s["star_a_path"] & 0x1ffL;
+    top->star_b_age = s["star_b_age"] & 0x3fL;
+    top->star_b_path = s["star_b_path"] & 0x1ffL;
 }

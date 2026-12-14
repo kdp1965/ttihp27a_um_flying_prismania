@@ -7,7 +7,7 @@ LIBERTY=${LIBERTY:-/Users/Ken2/projects/fossi/ciel/ihp-sg13/versions/e73adb40457
 name=$1; top=$2; before=$3
 mkdir -p build && [ -f build/cells.lib ] || cp "$LIBERTY" build/cells.lib
 "$YOSYS" -q -l build/area_$name.log -p "
-  read_verilog -I. fp_top.v fp_video.v fp_core.v fp_sequencer.v fp_bird_rom.v fp_frame.v fp_sky.v fp_stars.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v;
+  read_verilog -I. fp_top.v fp_video.v fp_core.v fp_sequencer.v fp_bird_rom.v fp_frame.v fp_sky.v fp_stars.v fp_shooting_star.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v;
   $before
   hierarchy -top $top; synth -flatten -top $top; dfflibmap -liberty build/cells.lib; abc -liberty build/cells.lib; opt_clean;
   tee -a build/area_$name.log stat -liberty build/cells.lib"

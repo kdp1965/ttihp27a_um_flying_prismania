@@ -42,12 +42,10 @@ module fp_tb (
     input  wire [9:0] flare2_b,
     input  wire [10:0] ring_log,
     input  wire particles_on,
-    input  wire streak_on,
-    input  wire [9:0] streak_cos,
-    input  wire [9:0] streak_sin,
-    input  wire [9:0] streak_length,
-    input  wire [21:0] streak_along,
-    input  wire [21:0] streak_across,
+    input  wire [5:0] star_a_age,
+    input  wire [8:0] star_a_path,
+    input  wire [5:0] star_b_age,
+    input  wire [8:0] star_b_path,
     output wire [5:0]  rgb,
     output wire [2:0]  plane_opaque,
     output wire [53:0] plane_paint,
@@ -91,13 +89,11 @@ module fp_tb (
         .flare2_b(flare2_b),
         .ring_log(ring_log),
         .particles_on(particles_on),
-        .streak_on(streak_on),
-        .streak_cos(streak_cos),
-        .streak_sin(streak_sin),
-        .streak_length(streak_length),
-        .streak_along(streak_along),
-        .streak_across(streak_across),
-        .along_now(), .across_now(), .rgb(rgb));
+        .star_a_age(star_a_age),
+        .star_a_path(star_a_path),
+        .star_b_age(star_b_age),
+        .star_b_path(star_b_path),
+        .rgb(rgb));
     assign plane_opaque = {picture.near_opaque, picture.middle_opaque, picture.far_opaque};
     assign plane_paint  = {picture.near_paint, picture.middle_paint, picture.far_paint};
     assign plane_light  = {picture.near_light, picture.middle_light, picture.far_light};

@@ -539,30 +539,45 @@ STREAK_MID  = np.array([8, 6, 4, 2])
 STREAK_GLOW_LEVEL = np.array([to_level((6 - i) / 16) for i in range(6)] + [OFF, OFF], dtype=np.int32)
 STREAK_HEAD_LEVEL = np.array([OFF] + [to_level(i / 16) for i in range(1, 15)] + [OFF], dtype=np.int32)
 
-def streak_pixels(s):
-    """The shooting star's light, saturated at 63.  rtl/fp_streak.v computes this from the running sums."""
-    along  = (X * s["streak_cos"] + Y * s["streak_sin"] + s["streak_along"]) >> 8
-    across = np.abs(X * s["streak_sin"] - Y * s["streak_cos"] + s["streak_across"]) >> 6
-    length = s["streak_length"]
+STAR_IDLE, STAR_LENGTH = 63, 192          # the age of a star that is not flying; the length of its tail
+
+def star_pixels(age, path):
+    """One shooting star's light, saturated at 63.  rtl/fp_shooting_star.v computes exactly this.
+
+    A star flies along one of a small family of lines, which is what makes it cheap: nothing
+    but shifts and adds of x and y.  'path' is nine bits:
+      [8]    fast (32 pixels a frame) or slow (24)
+      [7]    flying leftward, [6] flying upward: the picture is mirrored, the arithmetic is not
+      [5:2]  the height at which it enters, in steps of 8 pixels
+      [1:0]  how steeply it descends: 1/8 .. 4/8
+    'age' counts frames since it entered."""
+    if age == STAR_IDLE:
+        return np.zeros((H, W, 3), dtype=np.int32)
+    forward = np.where((path >> 7) & 1, 639 - X, X)                 # pixels along its direction of flight
+    downward = np.where((path >> 6) & 1, 479 - Y, Y)
+    slope = 1 + (path & 3)
+    line = (36 + 8 * ((path >> 2) & 15)) * 8 + forward * slope      # the path's height here, in eighths of a pixel
+    head = (age + 1) * (32 if (path >> 8) & 1 else 24)
+    along = forward - head                                          # positive ahead of the head
+    across = np.abs(line - downward * 8) >> 1                       # quarter pixels to either side of the path
     behind = -along
-    quarter = (behind >= (length >> 2)).astype(np.int32) + (behind >= (length >> 1)) + (behind >= (length >> 1) + (length >> 2))
-    on = (s["streak_on"] == 1)
-    tail = on & (behind >= 0) & (behind < length)
+    quarter = (behind >= STAR_LENGTH // 4).astype(np.int32) + (behind >= STAR_LENGTH // 2) + (behind >= 3 * STAR_LENGTH // 4)
+    tail = (behind >= 0) & (behind < STAR_LENGTH)
     core = tail & (across <= STREAK_CORE[quarter])
     mid  = tail & (across <= STREAK_MID[quarter])
-    glow = on & (behind > -8) & (behind < 90) & (across < 24)
+    glow = (behind > -8) & (behind < 90) & (across < 24)
     # The head: a small diamond of glow and a four-point glint lying along the path.
     nearness = np.clip(14 - np.abs(along) - (across >> 2), 0, 15)
-    glint = on & (((np.abs(along) <= 4) & (across < 4)) | ((along == 0) & (across < 24)))
+    glint = ((np.abs(along) <= 4) & (across < 4)) | ((along == 0) & (across < 24))
     light  = at_level(WHITE, np.where(core | glint, 0, OFF))
     light += at_level(np.where(mid[..., None], c6('#88bdff'), c6('#367eff')),
                       np.where(mid, 2, np.where(glow, STREAK_GLOW_LEVEL[np.clip(across >> 2, 0, 7)], OFF)))
-    light += at_level(c6('#8ecfff'), np.where(on, STREAK_HEAD_LEVEL[nearness], OFF))
+    light += at_level(c6('#8ecfff'), STREAK_HEAD_LEVEL[nearness])
     return np.minimum(light, 63)
 
 # ---------------------------------------------------------------- the event sequencer
 # Everything the picture needs beyond (x, y, frame) comes from here, once per frame, from a
-# little state: which prism is struck, from where, how long ago, and a shooting star's path.
+# little state: which prism is struck, from where, how long ago, and up to two shooting stars.
 # No multipliers: every curve over time is a table indexed by the frames since the hit.
 
 APPROACH = 26                               # frames the ray takes to arrive
@@ -596,12 +611,6 @@ FAN_HALF    = np.array([[(104 + 16 * c) * (5 + s) // 8 for s in range(4)] for c 
 FAN_INVERSE = (4 << 12) // FAN_HALF
 FAN_REACH   = np.array([int(log32(v)) for v in (384, 512, 640, 768)], dtype=np.int32)     # log of how far the spray gets
 WHITE_GLOW_LOG = np.array([int(log128(max(1, int(20 * 64 / (b["inverse"] << PLANES[b["speed"]]["inverse_shift"]))))) >> 2 for b in BIRDS])
-# A shooting star's direction: 32 of them, within 47 degrees of level, leftward or rightward.  cos and sin, 8 fraction bits.
-STREAK_ANGLE = [(0 if d < 16 else np.pi) + ((d & 15) - 7.5) * 1.65 / 16 for d in range(32)]
-STREAK_COS = np.array([int(round(256 * np.cos(a))) for a in STREAK_ANGLE], dtype=np.int32)
-STREAK_SIN = np.array([int(round(256 * np.sin(a))) for a in STREAK_ANGLE], dtype=np.int32)
-STREAK_FRAMES, STREAK_LEAD = 64, 32          # how long one lasts; how many frames before its aim point it starts
-
 LFSR_RESET = 0xC0DE                          # chosen so the first starburst comes about six seconds after reset
 
 def lfsr_frame(value):
@@ -645,11 +654,7 @@ def sequencer_outputs(s, frame):
              flare2_a=int(T_FLARE2_A[table]) if burst else 0, flare2_tall=int(T_FLARE2_TALL[table]) if burst else 0,
              flare2_b=int(T_FLARE2_B[table]) if burst else 0,
              ring_log=int(T_RING_LOG[table]) if burst else 2047, particles_on=int(burst))
-    running = s["streak_state"] == 3
-    o.update(streak_on=int(running),
-             streak_cos=int(STREAK_COS[s["streak_direction"]]), streak_sin=int(STREAK_SIN[s["streak_direction"]]),
-             streak_length=160 + 32 * s["streak_length"],
-             streak_along=s["streak_along"] if running else 0, streak_across=s["streak_across"] if running else 0)
+    o.update(star_a_age=s["star_a_age"], star_a_path=s["star_a_path"], star_b_age=s["star_b_age"], star_b_path=s["star_b_path"])
     return o
 
 class Sequencer:
@@ -657,14 +662,12 @@ class Sequencer:
     random choices, a search for a prism away from the screen's edge, then the ray's approach
     (age -26..-1), the hit (age 0) and its aftermath until the next event's turn."""
     CHOOSE_A, CHOOSE_B, CHOOSE_C, SEARCH, RUN = range(5)
-    IDLE, AIM, MEASURE, FLY = range(4)
 
     def __init__(self):
         self.s = dict(lfsr=LFSR_RESET, phase=self.CHOOSE_A, first=1, burst_pending=0, age=255, period=0, candidate=0, target=0,
                       seed=0, burst=0, angle=0, bend_sign=0, bend=192, speed=0, ray_length=0, spread=0, reach=0,
-                      head=0, travel=0, streak_enable=0, streak_start=0,
-                      streak_state=self.IDLE, streak_count=0, streak_direction=0, streak_speed=0, streak_length=0,
-                      streak_x=0, streak_y=0, streak_along=0, streak_across=0)
+                      head=0, travel=0,
+                      star_gap=0, star_a_age=STAR_IDLE, star_a_path=0, star_b_age=STAR_IDLE, star_b_path=0)
 
     def tick(self, frame, request=0):
         """Advance from the frame just shown ('frame') to the next.  'request': the starburst
@@ -683,7 +686,6 @@ class Sequencer:
             s["seed"] = r
             s["burst"] = int(((r & 7) == 0 and not s["first"]) or pending)
             s["burst_pending"] = request
-            s["streak_enable"] = int(((r >> 3) & 7) != 0)
             s["phase"] = self.CHOOSE_B
         elif s["phase"] == self.CHOOSE_B:
             s["angle"], s["bend_sign"] = r & 255, (r >> 8) & 1
@@ -698,7 +700,6 @@ class Sequencer:
             s["period"] = 104 + six - (six >> 2) + (32 if s["burst"] else 0)
             candidate = ((r >> 10) ^ r) & 31
             s["candidate"] = candidate - 14 if candidate >= 18 else candidate
-            s["streak_start"] = 40 + (((r >> 8) ^ (r >> 2)) & 31)
             s["phase"] = self.SEARCH
         elif s["phase"] == self.SEARCH:
             cx, cy = bird_center(s["candidate"], frame)
@@ -713,28 +714,20 @@ class Sequencer:
             # still drawn while the next event's choices replace its own.
             s["phase"] = self.CHOOSE_A
             s["age"] = 255
-        # The shooting star.
-        if s["streak_state"] == self.IDLE:
-            if s["phase"] == self.RUN and age_now == s["streak_start"] and s["streak_enable"]:
-                s["streak_state"] = self.AIM
-        elif s["streak_state"] == self.AIM:
-            s["streak_direction"], s["streak_speed"], s["streak_length"] = r & 31, (r >> 5) & 7, (r >> 8) & 3
-            s["streak_x"] = 64 + (((r >> 10) << 3) | (r & 7))
-            s["streak_y"] = 112 + ((r >> 5) & 255)
-            s["streak_state"] = self.MEASURE
-        elif s["streak_state"] == self.MEASURE:
-            # During this frame the chip reads its two running sums at the aim point; the result
-            # is where the sums must start for the star to pass through that point.
-            cos_q, sin_q = int(STREAK_COS[s["streak_direction"]]), int(STREAK_SIN[s["streak_direction"]])
-            s["streak_along"]  = -(s["streak_x"] * cos_q + s["streak_y"] * sin_q) + ((16 + s["streak_speed"]) << 13)
-            s["streak_across"] = -(s["streak_x"] * sin_q - s["streak_y"] * cos_q)
-            s["streak_count"] = 0
-            s["streak_state"] = self.FLY
-        else:
-            s["streak_along"] -= (16 + s["streak_speed"]) << 8
-            s["streak_count"] += 1
-            if s["streak_count"] == STREAK_FRAMES:
-                s["streak_state"] = self.IDLE
+        # Shooting stars: two can fly at once.  On about one frame in 64 a new one is proposed,
+        # and takes a free slot if there is one (eight frames must pass between launches).
+        a_flying, b_flying = s["star_a_age"] != STAR_IDLE, s["star_b_age"] != STAR_IDLE
+        path = r & 511
+        if (a_flying and path == s["star_a_path"]) or (b_flying and path == s["star_b_path"]):
+            path ^= 0x080                                          # never two on the same line: send it the other way
+        launch = s["star_gap"] == 0 and (r >> 10) == 0 and not (a_flying and b_flying)
+        s["star_gap"] = 8 if launch else max(s["star_gap"] - 1, 0)
+        for slot, flying, takes in (("star_a", a_flying, launch and not a_flying), ("star_b", b_flying, launch and a_flying)):
+            if takes:
+                s[slot + "_age"], s[slot + "_path"] = 0, path
+            elif flying:
+                last = 25 if (s[slot + "_path"] >> 8) & 1 else 34   # a fast one has left the screen sooner
+                s[slot + "_age"] = STAR_IDLE if s[slot + "_age"] == last else s[slot + "_age"] + 1
 
 _run = dict(machine=Sequencer(), setups=[])
 def sequence_setup(n):
@@ -776,16 +769,17 @@ def page_setup(frame):
                  spread=int(np.clip(round((e["spread"] * 1.13 / 2 * 4096 / (2 * np.pi) - 104) / 16), 0, 5)),
                  reach=int(np.argmin([abs(v - (e["reach"] * 1.55 + 90)) for v in (384, 512, 640, 768)])),
                  head=max(0, -age) * (16 + speed), travel=min(2047, sum(spark_step(min(a, 127)) for a in range(max(age, 0)))))
-    strays = [e for e in EVENTS if not e["kind"] and abs(loop_age(frame, e)) < STREAK_FRAMES // 2]
-    if strays:
-        e = min(strays, key=lambda e: abs(loop_age(frame, e)))
-        direction = int(np.argmin([abs((a - e["angle"] + np.pi) % (2 * np.pi) - np.pi) for a in STREAK_ANGLE]))
-        speed = int(np.clip(round(e["velocity"] / SECOND) - 16, 0, 7))
-        cos_q, sin_q = int(STREAK_COS[direction]), int(STREAK_SIN[direction])
-        s.update(streak_state=Sequencer.FLY, streak_direction=direction, streak_speed=speed,
-                 streak_length=int(np.clip(round((e["length"] - 160) / 32), 0, 3)),
-                 streak_along=-(int(e["x"]) * cos_q + int(e["y"]) * sin_q) - loop_age(frame, e) * ((16 + speed) << 8),
-                 streak_across=-(int(e["x"]) * sin_q - int(e["y"]) * cos_q))
+    # The page's passing stars, each put on the nearest of the chip's paths.
+    strays = sorted((e for e in EVENTS if not e["kind"]), key=lambda e: abs(loop_age(frame, e)))[:2]
+    for slot, e in zip(("star_a", "star_b"), strays):
+        leftward, upward = bool(np.cos(e["angle"]) < 0), bool(np.sin(e["angle"]) < 0)
+        fast = bool(e["velocity"] / SECOND >= 28)
+        slope = int(np.clip(round(abs(np.tan(e["angle"])) * 8), 1, 4))
+        forward, downward = (639 - e["x"] if leftward else e["x"]), (479 - e["y"] if upward else e["y"])
+        entry = int(np.clip(round((downward - forward * slope / 8 - 36) / 8), 0, 15))
+        age = int(round(forward / (32 if fast else 24))) - 1 + loop_age(frame, e)
+        if 0 <= age <= (25 if fast else 34):
+            s[slot + "_age"], s[slot + "_path"] = age, (fast << 8) | (leftward << 7) | (upward << 6) | (entry << 2) | (slope - 1)
     return sequencer_outputs(s, frame)
 
 # ---------------------------------------------------------------- one frame
@@ -797,7 +791,8 @@ def render(frame, setup=None):
     color = np.minimum(sky() + stars(frame), 63)
     for speed in (1, 2, 3):
         composite(speed, frame, color)
-    color = np.minimum(color + impact_pixels(setup) + streak_pixels(setup), 63)
+    color = np.minimum(color + impact_pixels(setup) + star_pixels(setup["star_a_age"], setup["star_a_path"])
+                       + star_pixels(setup["star_b_age"], setup["star_b_path"]), 63)
     return dither_rgb222(color)
 
 def to_image(levels):

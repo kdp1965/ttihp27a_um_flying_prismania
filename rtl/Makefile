@@ -4,13 +4,14 @@
 PYTHON  ?= ../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/python
 YOSYS   ?= ../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/yowasp-yosys
 LIBERTY ?= /Users/Ken2/projects/fossi/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
-SOURCES  = fp_tb.v fp_frame.v fp_sky.v fp_stars.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v
-FRAMES  ?= 20 40 100 380 400 430 p50 p150 p180 p540 p560 p600
+SOURCES  = fp_tb.v fp_frame.v fp_sky.v fp_stars.v fp_shooting_star.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v
+FRAMES  ?= 20 40 68 100 350 380 400 430 p50 p150 p180 p540 p560 p600
 DESIGN   = fp_core.v fp_sequencer.v fp_bird_rom.v $(filter-out fp_tb.v,$(SOURCES))
-CORE_FRAMES ?= 0 1 20 31 45 100 130 376 390 420
+CORE_FRAMES ?= 0 1 20 31 45 68 100 130 350 376 390 420
 
 tables:
 	$(PYTHON) gen_tables.py
+	$(PYTHON) gen_core.py
 	$(PYTHON) gen_tb.py
 
 build/obj_dir/Vfp_tb: $(SOURCES) fp_tables.vh tb.cpp tb_setup.h Makefile
@@ -46,7 +47,7 @@ single ../src/project.v: tt_um_pettit_flying_prisms_fancy.v fp_top.v fp_video.v 
 build/obj_tt/Vtt_um_pettit_flying_prisms_fancy: ../src/project.v tb_top.cpp Makefile
 	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED --top-module tt_um_pettit_flying_prisms_fancy --Mdir build/obj_tt ../src/project.v tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)
 check_tt: build/obj_tt/Vtt_um_pettit_flying_prisms_fancy
-	$(PYTHON) check_core.py --tt 0 31 130 390
+	$(PYTHON) check_core.py --tt 0 31 68 350 390
 	$(PYTHON) check_buttons.py --tt
 
 .PHONY: tables check check_seq check_core check_top check_buttons check_tt single
@@ -68,6 +69,6 @@ plane_breakdown:
 # What each part of the sequencer costs: with one part removed at a time.
 seq_breakdown:
 	./area.sh sequencer fp_sequencer & \
-	for e in CURVES BURST FOLLOW STREAK; do ./area.sh sequencer_no_$$e fp_sequencer "chparam -set ENABLE_$$e 0 fp_sequencer;" & done; \
-	./area.sh sequencer_bare fp_sequencer "chparam -set ENABLE_CURVES 0 -set ENABLE_BURST 0 -set ENABLE_FOLLOW 0 -set ENABLE_STREAK 0 fp_sequencer;" & wait
+	for e in CURVES BURST FOLLOW STARS; do ./area.sh sequencer_no_$$e fp_sequencer "chparam -set ENABLE_$$e 0 fp_sequencer;" & done; \
+	./area.sh sequencer_bare fp_sequencer "chparam -set ENABLE_CURVES 0 -set ENABLE_BURST 0 -set ENABLE_FOLLOW 0 -set ENABLE_STARS 0 fp_sequencer;" & wait
 .PHONY: seq_breakdown

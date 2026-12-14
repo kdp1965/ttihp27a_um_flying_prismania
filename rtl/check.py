@@ -50,6 +50,6 @@ for i, (f, (_, s)) in enumerate(zip(frames, setups)):
     if wrong.any():
         y, x = np.argwhere(wrong)[0]; print(f"   picture first mismatch x={x} y={y} rtl={got[y, x]:06b} model={want[y, x]:06b}")
     bad += int(wrong.sum())
-    print(f"frame {f} (light age {s['age']}, shooting star {'on' if s['streak_on'] else 'off'}): mismatches  " + ",  ".join(report))
+    print(f"frame {f} (light age {s['age']}, {(s['star_a_age'] != 63) + (s['star_b_age'] != 63)} shooting stars): mismatches  " + ",  ".join(report))
 print("PASS: RTL matches the model on every pixel" if bad == 0 else f"FAIL: {bad} mismatching pixels")
 sys.exit(bad != 0)

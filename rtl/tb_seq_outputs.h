@@ -37,11 +37,9 @@ template <class Top> static void print_outputs(FILE* f, Top* top) {
     fprintf(f, "flare2_b=%ld ", (long)top->flare2_b);
     fprintf(f, "ring_log=%ld ", (long)top->ring_log);
     fprintf(f, "particles_on=%ld ", (long)top->particles_on);
-    fprintf(f, "streak_on=%ld ", (long)top->streak_on);
-    { long v = top->streak_cos; if (v & (1L << 9)) v -= (1L << 10); fprintf(f, "streak_cos=%ld ", v); }
-    { long v = top->streak_sin; if (v & (1L << 9)) v -= (1L << 10); fprintf(f, "streak_sin=%ld ", v); }
-    fprintf(f, "streak_length=%ld ", (long)top->streak_length);
-    { long v = top->streak_along; if (v & (1L << 21)) v -= (1L << 22); fprintf(f, "streak_along=%ld ", v); }
-    { long v = top->streak_across; if (v & (1L << 21)) v -= (1L << 22); fprintf(f, "streak_across=%ld ", v); }
+    fprintf(f, "star_a_age=%ld ", (long)top->star_a_age);
+    fprintf(f, "star_a_path=%ld ", (long)top->star_a_path);
+    fprintf(f, "star_b_age=%ld ", (long)top->star_b_age);
+    fprintf(f, "star_b_path=%ld ", (long)top->star_b_path);
     fputc('\n', f);
 }

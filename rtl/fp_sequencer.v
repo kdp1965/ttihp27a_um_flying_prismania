@@ -9,10 +9,8 @@
  *     arrive (age -26..-1); at age 0 it hits, and the spray, glows, sparks and, one time in
  *     eight or when asked for (burst_request), the starburst play out as tables indexed by the age.  After a random 104..183
  *     frames the next event takes its turn.
- *   - A shooting star crosses the screen, started at a random age of most events.  Its picture
- *     needs "x cos + y sin" at a random aim point; rather than multiply, one frame is spent with
- *     the star dark and its running sums (in fp_frame) started from zero, and the sums are
- *     simply read as the scan passes the aim point.
+ *   - Shooting stars cross the screen, up to two at once, each along one of a small family
+ *     of lines chosen at random when it enters (see fp_shooting_star).
  *
  * There is no multiplier here: every curve over time is a table of the age, and distances that
  * grow steadily are registers stepped once a frame.
@@ -30,7 +28,7 @@ module fp_sequencer #(
     parameter ENABLE_CURVES = 1,           // the tables of the hit's aftermath over time
     parameter ENABLE_BURST  = 1,           // the starburst's own tables
     parameter ENABLE_FOLLOW = 1,           // following the struck prism across the screen
-    parameter ENABLE_STREAK = 1            // the shooting star
+    parameter ENABLE_STARS  = 1            // the shooting stars
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -39,8 +37,6 @@ module fp_sequencer #(
     input  wire [9:0]  pixel_x,             // 0..799
     input  wire [9:0]  pixel_y,             // 0..524
     input  wire [10:0] frame,
-    input  wire [21:0] along_sum,           // fp_frame's running sums at this pixel (two's complement)
-    input  wire [21:0] across_sum,
     // ---- the light engine's setup
     output wire [9:0]  center_x,
     output wire [8:0]  center_y,
@@ -70,21 +66,19 @@ module fp_sequencer #(
     output wire [10:0] ring_log,
     output wire        particles_on,
     // ---- the shooting star's setup
-    output wire        streak_on,
-    output wire [9:0]  streak_cos,          // two's complement, 8 fraction bits
-    output wire [9:0]  streak_sin,
-    output wire [9:0]  streak_length,
-    output wire [21:0] streak_along,        // two's complement
-    output wire [21:0] streak_across
+    // ---- the two shooting stars: frames since each entered (63 = not flying) and its path
+    output wire [5:0]  star_a_age,
+    output wire [8:0]  star_a_path,
+    output wire [5:0]  star_b_age,
+    output wire [8:0]  star_b_path
 );
 `include "fp_tables.vh"
 
     localparam [8:0] MINUS_APPROACH  = 9'd486;      // -26: the ray takes 26 frames to arrive
-    localparam [6:0] STREAK_FRAMES   = 7'd64;       // how long a shooting star lasts
 
     // Phases of an event, and of a shooting star.
     localparam [2:0] CHOOSE_A = 3'd0, CHOOSE_B = 3'd1, CHOOSE_C = 3'd2, SEARCH = 3'd3, RUN = 3'd4;
-    localparam [1:0] IDLE = 2'd0, AIM = 2'd1, MEASURE = 2'd2, FLY = 2'd3;
+    localparam [5:0] STAR_IDLE = 6'd63;             // the age of a star that is not flying
 
     wire tick = pixel_x == 10'd798 && pixel_y == 10'd524 && advance;
 
@@ -106,16 +100,9 @@ module fp_sequencer #(
     reg [2:0]        spread;                // the spray's width, 0..5
     reg [10:0]       head;                  // distance of the ray's head from the prism
     reg [10:0]       travel;                // the sparks' common distance scale
-    reg              streak_enable;
-    reg [6:0]        streak_start;          // age at which this event's shooting star starts
-    reg [1:0]        streak_state;
-    reg [6:0]        streak_count;
-    reg [4:0]        streak_direction;
-    reg [2:0]        streak_speed;
-    reg [1:0]        streak_length_choice;
-    reg [9:0]        streak_x;              // the point it is aimed through
-    reg [8:0]        streak_y;
-    reg [21:0]       along_start, across_start;     // where its running sums start each frame (two's complement)
+    reg [3:0]        star_gap;              // frames that must still pass before another star may enter
+    reg [5:0]        age_a, age_b;          // the two stars: frames since each entered
+    reg [8:0]        path_a, path_b;        //   and the line each flies along (see fp_shooting_star)
 
     // ------------------------------------------------------------------ randomness
     // Sixteen steps of a 16-bit shift register (taps 16, 14, 13, 11): sixteen fresh bits a frame.
@@ -191,23 +178,25 @@ module fp_sequencer #(
                                (phase == CHOOSE_C) ? SEARCH :
                                (phase == SEARCH)   ? (accept ? RUN : SEARCH) :
                                turn_over ? CHOOSE_A : RUN;
-    wire [4:0]  streak_step  = 5'd16 + {2'b0, streak_speed};
+
+    // Shooting stars: two can fly at once.  On about one frame in 64 a new one is proposed, and
+    // takes a free slot if there is one (eight frames must pass between launches).
+    wire        a_flying     = age_a != STAR_IDLE;
+    wire        b_flying     = age_b != STAR_IDLE;
+    wire        same_line    = (a_flying && random[8:0] == path_a) || (b_flying && random[8:0] == path_b);
+    wire [8:0]  new_path     = same_line ? random[8:0] ^ 9'h080 : random[8:0];     // never two on one line: send it the other way
+    wire        star_launch  = star_gap == 4'd0 && random[15:10] == 6'd0 && !(a_flying && b_flying);
+    wire [5:0]  last_a       = path_a[8] ? 6'd25 : 6'd34;                          // a fast one has left the screen sooner
+    wire [5:0]  last_b       = path_b[8] ? 6'd25 : 6'd34;
 
     always @(posedge clk) begin
         if (!rst_n) begin
             lfsr <= SEQ_LFSR_RESET;  phase <= CHOOSE_A;  first <= 1'b1;  burst_pending <= 1'b0;  age_now <= 9'd255;  period <= 8'd0;
             candidate <= 5'd0;  target <= 5'd0;  seed_now <= 16'd0;  burst <= 1'b0;  angle <= 8'd0;
             bend_sign <= 1'b0;  bend <= 9'd192;  speed <= 3'd0;  ray_length_choice <= 2'd0;  reach <= 2'd0;
-            spread <= 3'd0;  head <= 11'd0;  travel <= 11'd0;  streak_enable <= 1'b0;  streak_start <= 7'd0;
-            streak_state <= IDLE;  streak_count <= 7'd0;  streak_direction <= 5'd0;  streak_speed <= 3'd0;
-            streak_length_choice <= 2'd0;  streak_x <= 10'd0;  streak_y <= 9'd0;
-            along_start <= 22'd0;  across_start <= 22'd0;
+            spread <= 3'd0;  head <= 11'd0;  travel <= 11'd0;
+            star_gap <= 4'd0;  age_a <= STAR_IDLE;  age_b <= STAR_IDLE;  path_a <= 9'd0;  path_b <= 9'd0;
         end else begin
-            // While a shooting star is being aimed, read the running sums as the scan passes its aim point.
-            if (streak_state == MEASURE && pixel_x == streak_x && pixel_y == {1'b0, streak_y}) begin
-                along_start  <= 22'd0 - along_sum;
-                across_start <= 22'd0 - across_sum;
-            end
             if (burst_request)
                 burst_pending <= 1'b1;
             if (tick) begin
@@ -227,7 +216,6 @@ module fp_sequencer #(
                         seed_now      <= random;
                         burst         <= (random[2:0] == 3'd0 && !first) || burst_pending || burst_request;
                         burst_pending <= burst_request;
-                        streak_enable <= random[5:3] != 3'd0;
                     end
                     CHOOSE_B: begin
                         angle     <= random[7:0];
@@ -241,7 +229,6 @@ module fp_sequencer #(
                         spread            <= (spread_three >= 3'd6) ? spread_three - 3'd4 : spread_three;
                         period            <= 8'd104 + {2'b0, period_six} - {4'b0, period_six[5:2]} + (burst ? 8'd32 : 8'd0);
                         candidate         <= (candidate_five >= 5'd18) ? candidate_five - 5'd14 : candidate_five;
-                        streak_start      <= 7'd40 + {2'b0, random[12:8] ^ random[6:2]};
                     end
                     SEARCH: begin
                         if (accept) begin
@@ -260,32 +247,18 @@ module fp_sequencer #(
                             age_now <= 9'd255;
                 endcase
 
-                // The shooting star.
-                case (streak_state)
-                    IDLE:
-                        if (phase_next == RUN && age_now == {2'b0, streak_start} && streak_enable)
-                            streak_state <= AIM;
-                    AIM: begin
-                        streak_direction     <= random[4:0];
-                        streak_speed         <= random[7:5];
-                        streak_length_choice <= random[9:8];
-                        streak_x             <= 10'd64 + {1'b0, random[15:10], random[2:0]};
-                        streak_y             <= 9'd112 + {1'b0, random[12:5]};
-                        streak_state         <= MEASURE;
-                    end
-                    MEASURE: begin
-                        // Start 32 frames of travel short of the aim point.
-                        along_start  <= along_start + {4'b0, streak_step, 13'b0};
-                        streak_count <= 7'd0;
-                        streak_state <= FLY;
-                    end
-                    FLY: begin
-                        along_start  <= along_start - {9'b0, streak_step, 8'b0};
-                        streak_count <= streak_count + 7'd1;
-                        if (streak_count == STREAK_FRAMES - 7'd1)
-                            streak_state <= IDLE;
-                    end
-                endcase
+                // The shooting stars.
+                star_gap <= star_launch ? 4'd8 : (star_gap != 4'd0) ? star_gap - 4'd1 : 4'd0;
+                if (star_launch && !a_flying) begin
+                    age_a  <= 6'd0;
+                    path_a <= new_path;
+                end else if (a_flying)
+                    age_a  <= (age_a == last_a) ? STAR_IDLE : age_a + 6'd1;
+                if (star_launch && a_flying) begin
+                    age_b  <= 6'd0;
+                    path_b <= new_path;
+                end else if (b_flying)
+                    age_b  <= (age_b == last_b) ? STAR_IDLE : age_b + 6'd1;
             end
         end
     end
@@ -338,14 +311,9 @@ module fp_sequencer #(
     assign ring_log       = bursting ? seq_ring_log(curve_age) : 11'd2047;
     assign particles_on   = bursting;
 
-    wire flying = ENABLE_STREAK && streak_state == FLY;
-    assign streak_on     = flying;
-    wire signed [31:0] cos_wide = seq_streak_cos(streak_direction);
-    wire signed [31:0] sin_wide = seq_streak_sin(streak_direction);
-    assign streak_cos    = ENABLE_STREAK ? cos_wide[9:0] : 10'd0;
-    assign streak_sin    = ENABLE_STREAK ? sin_wide[9:0] : 10'd0;
-    assign streak_length = ENABLE_STREAK ? 10'd160 + {3'b0, streak_length_choice, 5'b0} : 10'd0;
-    assign streak_along  = flying ? along_start  : 22'd0;
-    assign streak_across = flying ? across_start : 22'd0;
+    assign star_a_age  = ENABLE_STARS ? age_a : STAR_IDLE;
+    assign star_a_path = path_a;
+    assign star_b_age  = ENABLE_STARS ? age_b : STAR_IDLE;
+    assign star_b_path = path_b;
 
 endmodule

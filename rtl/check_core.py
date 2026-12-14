@@ -24,7 +24,7 @@ for i, f in enumerate(frames):
     want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
     wrong = data[i] != want
     bad += int(wrong.sum())
-    what = ("ray approaching" if s["ray_level"] == 0 and s["ray_head"] else f"light age {s['age']}") + (", starburst" if s["particles_on"] else "") + (", shooting star" if s["streak_on"] else "")
+    what = ("ray approaching" if s["ray_level"] == 0 and s["ray_head"] else f"light age {s['age']}") + (", starburst" if s["particles_on"] else "") + (", shooting star" * ((s["star_a_age"] != 63) + (s["star_b_age"] != 63)))
     print(f"frame {f} ({what}): {int(wrong.sum())} mismatching pixels")
     if wrong.any():
         y, x = np.argwhere(wrong)[0]; print(f"   first at x={x} y={y} rtl={data[i][y, x]:06b} model={want[y, x]:06b}")

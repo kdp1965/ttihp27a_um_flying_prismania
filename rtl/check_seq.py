@@ -15,7 +15,7 @@ def run(requests):
     text = subprocess.run([str(here / "build" / "obj_seq" / "Vfp_sequencer"), str(frames)] + [f"{a}:{b}" for a, b in requests],
                           capture_output=True, text=True, check=True).stdout
     machine = fancy.Sequencer()
-    bad, seen = 0, dict(hits=0, starbursts=0, stars=0)
+    bad, seen = 0, dict(hits=0, starbursts=0, stars=0, pairs=0)
     previous = None
     for n, line in enumerate(text.strip().split("\n")):
         got = {k: int(v) for k, v in (item.split("=") for item in line.split())}
@@ -28,10 +28,11 @@ def run(requests):
         if previous:
             seen["hits"] += previous["spark_on"] == 0 and want["spark_on"] == 1
             seen["starbursts"] += previous["spark_on"] == 0 and want["spark_on"] == 1 and want["particles_on"] == 1
-            seen["stars"] += previous["streak_on"] == 0 and want["streak_on"] == 1
+            seen["stars"] += sum(previous[k] == 63 and want[k] == 0 for k in ("star_a_age", "star_b_age"))
+            seen["pairs"] += (want["star_a_age"] != 63 and want["star_b_age"] != 63) and not (previous["star_a_age"] != 63 and previous["star_b_age"] != 63)
         previous = want
     label = "button down in frames " + ", ".join(f"{a}..{b - 1}" for a, b in requests) if requests else "button never pressed"
-    print(f"{label}: {frames} frames, {seen['hits']} hits, {seen['starbursts']} of them starbursts, {seen['stars']} shooting stars, {bad} frames differ")
+    print(f"{label}: {frames} frames, {seen['hits']} hits, {seen['starbursts']} of them starbursts, {seen['stars']} shooting stars ({seen['pairs']} times two at once), {bad} frames differ")
     return bad
 
 bad = run([]) + run([(200, 203), (900, 1500)])

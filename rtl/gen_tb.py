@@ -29,7 +29,7 @@ tb += ["    output wire [5:0]  rgb,", "    output wire [2:0]  plane_opaque,", " 
        "    output wire [53:0] plane_light,", "    output wire [17:0] impact_light", ");",
        "    fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),"]
 tb += [f"        .{n}({n})," for _, _, n in setup]
-tb += ["        .along_now(), .across_now(), .rgb(rgb));",
+tb += ["        .rgb(rgb));",
        "    assign plane_opaque = {picture.near_opaque, picture.middle_opaque, picture.far_opaque};",
        "    assign plane_paint  = {picture.near_paint, picture.middle_paint, picture.far_paint};",
        "    assign plane_light  = {picture.near_light, picture.middle_light, picture.far_light};",
@@ -44,9 +44,9 @@ h += ["}", ""]
 (here / "tb_setup.h").write_text("\n".join(h))
 print("bench top written;", len(setup), "setup values")
 
-# The sequencer bench prints every output of fp_sequencer, one frame per line.  Four of them
-# are two's complement numbers and are printed as such.
-SIGNED = {"streak_cos", "streak_sin", "streak_along", "streak_across"}
+# The sequencer bench prints every output of fp_sequencer, one frame per line.  (None of them
+# is a two's complement number at present; any that is goes in SIGNED to be printed as such.)
+SIGNED = set()
 seq = (here / "fp_sequencer.v").read_text()
 head = seq[seq.index(") (", seq.index("module fp_sequencer")):seq.index(");", seq.index(") (", seq.index("module fp_sequencer")))]
 outs = []
