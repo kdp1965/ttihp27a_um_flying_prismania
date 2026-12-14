@@ -3,9 +3,10 @@
  *
  *   sky + stars  ->  three bird planes, far to near  ->  + light  ->  dither to RGB222
  *
- * Everything is a combinational function of (pixel_x, pixel_y, frame) and the per-frame
- * setup, except the sky, which shares one table lookup over each cell of its grid.  For that
- * pixel_x / pixel_y must scan the full 800 x 525 raster, one pixel per clock.
+ * The picture comes out two clocks after the raster position goes in: the bird planes and
+ * the light engine are two pipeline stages each.  pixel_x / pixel_y must scan the full
+ * 800 x 525 raster, one pixel per clock (the sky also relies on that: it shares one table
+ * lookup over each cell of its grid).
  *
  * The per-frame setup comes from fp_sequencer.  Matches render() in model/fancy.py bit for bit.
  */
@@ -55,33 +56,48 @@ module fp_frame (
     input  wire [5:0]  star_b_age,
     input  wire [8:0]  star_b_path,
     // ---- result
-    output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
+    output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}, two clocks after its pixel
 );
 `include "fp_tables.vh"
 
     localparam LAST_X = 10'd799;
     localparam LAST_Y = 10'd524;
 
+    // ------------------------------------------------------------------ the pipeline
+    // The bird planes and the light engine take two clocks.  Everything quick (sky, stars,
+    // shooting stars, composing, dithering) is done for the pixel as it comes out of them, from
+    // the raster position of two clocks ago.
+    reg [9:0] mid_x, mid_y, late_x, late_y;
+    always @(posedge clk) begin
+        mid_x  <= pixel_x;  mid_y  <= pixel_y;
+        late_x <= mid_x;    late_y <= mid_y;
+    end
+
+    // The planes flag the watched prism's center in their first stage, for the pixel going in.
+    // (Their arithmetic repeats outside the picture, hence the test.)
+    wire entering = pixel_x < 10'd640 && pixel_y < 10'd480;
+    wire far_here, middle_here, near_here;
+    assign watch_here = entering && (far_here || middle_here || near_here);
+
     // ------------------------------------------------------------------ background
     wire [17:0] sky_color, star_light;
-    fp_sky   sky   (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .color(sky_color));
-    fp_stars stars (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .light(star_light));
+    fp_sky   sky   (.clk(clk), .pixel_x(late_x), .pixel_y(late_y), .color(sky_color));
+    fp_stars stars (.pixel_x(late_x), .pixel_y(late_y[8:0]), .frame(frame), .light(star_light));
 
     // ------------------------------------------------------------------ birds
     wire        far_opaque, middle_opaque, near_opaque;
     wire [17:0] far_paint,  middle_paint,  near_paint;
     wire [17:0] far_light,  middle_light,  near_light;
-    wire far_here, middle_here, near_here;
-    fp_bird_plane #(.PLANE(1)) far_plane    (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(far_here),
+    fp_bird_plane #(.PLANE(1)) far_plane    (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(far_here),
         .opaque(far_opaque),    .paint(far_paint),    .light(far_light));
-    fp_bird_plane #(.PLANE(2)) middle_plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(middle_here),
+    fp_bird_plane #(.PLANE(2)) middle_plane (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(middle_here),
         .opaque(middle_opaque), .paint(middle_paint), .light(middle_light));
-    fp_bird_plane #(.PLANE(3)) near_plane   (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(near_here),
+    fp_bird_plane #(.PLANE(3)) near_plane   (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(near_here),
         .opaque(near_opaque),   .paint(near_paint),   .light(near_light));
 
     // ------------------------------------------------------------------ light
     wire [17:0] impact_light;
-    fp_impact impact (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+    fp_impact impact (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .late_x(late_x), .late_y(late_y[8:0]), .frame(frame),
         .center_x(center_x), .center_y(center_y), .seed(seed), .age(age),
         .ray_angle(ray_angle), .ray_head(ray_head), .ray_length(ray_length), .ray_level(ray_level),
         .fan_angle(fan_angle), .fan_mirror(fan_mirror), .fan_half(fan_half), .fan_inverse(fan_inverse),
@@ -94,8 +110,8 @@ module fp_frame (
         .light(impact_light));
 
     wire [17:0] star_a_light, star_b_light;
-    fp_shooting_star star_a (.pixel_x(pixel_x), .pixel_y(pixel_y), .age(star_a_age), .path(star_a_path), .light(star_a_light));
-    fp_shooting_star star_b (.pixel_x(pixel_x), .pixel_y(pixel_y), .age(star_b_age), .path(star_b_path), .light(star_b_light));
+    fp_shooting_star star_a (.pixel_x(late_x), .pixel_y(late_y), .age(star_a_age), .path(star_a_path), .light(star_a_light));
+    fp_shooting_star star_b (.pixel_x(late_x), .pixel_y(late_y), .age(star_b_age), .path(star_b_path), .light(star_b_light));
 
     // ------------------------------------------------------------------ compose
     function automatic [5:0] add_clamped(input [5:0] a, input [5:0] b);
@@ -123,13 +139,12 @@ module fp_frame (
 
     // ------------------------------------------------------------------ dither to two bits a channel
     // The page's reduced-amplitude 4 x 4 ordered dither: three thresholds per Bayer cell.
-    wire [3:0] bayer_cell = {pixel_y[1:0], pixel_x[1:0]};
+    wire [3:0] bayer_cell = {late_y[1:0], late_x[1:0]};
     function automatic [1:0] quantize(input [5:0] channel, input [3:0] where);
         quantize = {1'b0, channel >= dither_threshold_1(where)} + {1'b0, channel >= dither_threshold_2(where)}
                  + {1'b0, channel >= dither_threshold_3(where)};
     endfunction
-    wire visible = pixel_x < 10'd640 && pixel_y < 10'd480;
-    assign watch_here = visible && (far_here || middle_here || near_here);     // (the planes' arithmetic repeats outside the picture)
+    wire visible = late_x < 10'd640 && late_y < 10'd480;
     assign rgb = visible ? {quantize(lit[17:12], bayer_cell), quantize(lit[11:6], bayer_cell), quantize(lit[5:0], bayer_cell)} : 6'd0;
 
 endmodule

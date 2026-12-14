@@ -18,7 +18,8 @@
  * brightest white source at a pixel wins.
  *
  * The per-frame inputs come from the event sequencer (not written yet; see impact_setup() in
- * model/fancy.py for their meaning).  Output: the color to add, saturated at 63 per channel.
+ * model/fancy.py for their meaning).  Output: the color to add, saturated at 63 per channel,
+ * two clocks after the pixel goes in (the converter is two pipeline stages).
  * Signed values are 32 bits wide (see fp_tables.vh).
  * Matches impact_pixels() in model/fancy.py bit for bit.
  */
@@ -37,8 +38,11 @@ module fp_impact #(
     parameter SPOKE_SETS       = 1,        // 64 spokes each (1 or 2)
     parameter PARTICLE_SETS    = 1         // 256 particles each (1 or 2)
 ) (
-    input  wire [9:0]  pixel_x,
+    input  wire        clk,
+    input  wire [9:0]  pixel_x,             // the pixel entering the pipeline
     input  wire [8:0]  pixel_y,
+    input  wire [9:0]  late_x,              // the same pixel two clocks later, when its light comes out
+    input  wire [8:0]  late_y,
     // ---- per-frame setup
     input  wire [9:0]  center_x,            // the struck prism
     input  wire [8:0]  center_y,
@@ -74,11 +78,15 @@ module fp_impact #(
 `include "fp_tables.vh"
 
     // ------------------------------------------------------------------ polar coordinates
-    wire signed [31:0] dx = s32({pixel_x}) - s32({center_x});
-    wire signed [31:0] dy = s32({pixel_y}) - s32({center_y});
+    // The converter takes two clocks.  What follows it works on the pixel as it comes out, so
+    // the offsets it needs besides radius and angle are formed again from the late position.
+    wire signed [31:0] early_dx = s32({pixel_x}) - s32({center_x});
+    wire signed [31:0] early_dy = s32({pixel_y}) - s32({center_y});
+    wire signed [31:0] dx = s32({late_x}) - s32({center_x});
+    wire signed [31:0] dy = s32({late_y}) - s32({center_y});
     wire [9:0]  radius;
     wire [11:0] theta;
-    fp_polar polar (.dx(dx[10:0]), .dy(dy[10:0]), .radius(radius), .theta(theta));
+    fp_polar polar (.clk(clk), .dx(early_dx[10:0]), .dy(early_dy[10:0]), .radius(radius), .theta(theta));
 
     wire [10:0]        log_fine          = log128(radius);                // 1/128 octave
     wire [8:0]         log_radius        = log_fine[10:2];                // 1/32 octave

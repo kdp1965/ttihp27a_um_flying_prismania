@@ -61,8 +61,9 @@ endmodule
  *   hsync, vsync   active low
  *   rgb            {red[1:0], green[1:0], blue[1:0]}, black outside the picture
  *
- * The three outputs are registered together, so they leave one pixel clock after the raster
- * position they belong to, glitch free and in step with each other.
+ * The three outputs are registered together, so they are glitch free and in step with each
+ * other.  They leave three pixel clocks after the raster position they belong to: two for
+ * the picture's pipeline and one for the output register.
  */
 
 module fp_top (
@@ -86,14 +87,20 @@ module fp_top (
     fp_core core (.clk(clk), .rst_n(rst_n && started), .advance(advance), .burst_request(burst_request), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
                   .rgb(rgb_now));
 
+    // The picture takes two clocks to come out of the core; the sync signals wait for it.
+    reg [1:0] hsync_wait, vsync_wait;
     always @(posedge clk) begin
         if (!rst_n) begin
+            hsync_wait <= 2'b11;
+            vsync_wait <= 2'b11;
             hsync <= 1'b1;
             vsync <= 1'b1;
             rgb   <= 6'd0;
         end else begin
-            hsync <= hsync_now;
-            vsync <= vsync_now;
+            hsync_wait <= {hsync_wait[0], hsync_now};
+            vsync_wait <= {vsync_wait[0], vsync_now};
+            hsync <= hsync_wait[1];
+            vsync <= vsync_wait[1];
             rgb   <= rgb_now;
         end
     end
@@ -2831,9 +2838,10 @@ endmodule
  *
  *   sky + stars  ->  three bird planes, far to near  ->  + light  ->  dither to RGB222
  *
- * Everything is a combinational function of (pixel_x, pixel_y, frame) and the per-frame
- * setup, except the sky, which shares one table lookup over each cell of its grid.  For that
- * pixel_x / pixel_y must scan the full 800 x 525 raster, one pixel per clock.
+ * The picture comes out two clocks after the raster position goes in: the bird planes and
+ * the light engine are two pipeline stages each.  pixel_x / pixel_y must scan the full
+ * 800 x 525 raster, one pixel per clock (the sky also relies on that: it shares one table
+ * lookup over each cell of its grid).
  *
  * The per-frame setup comes from fp_sequencer.  Matches render() in model/fancy.py bit for bit.
  */
@@ -2882,7 +2890,7 @@ module fp_frame (
     input  wire [5:0]  star_b_age,
     input  wire [8:0]  star_b_path,
     // ---- result
-    output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
+    output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}, two clocks after its pixel
 );
 // ---- tables and helpers (from fp_tables.vh)
     function automatic [5:0] dither_threshold_1(input [3:0] index);
@@ -2955,26 +2963,41 @@ module fp_frame (
     localparam LAST_X = 10'd799;
     localparam LAST_Y = 10'd524;
 
+    // ------------------------------------------------------------------ the pipeline
+    // The bird planes and the light engine take two clocks.  Everything quick (sky, stars,
+    // shooting stars, composing, dithering) is done for the pixel as it comes out of them, from
+    // the raster position of two clocks ago.
+    reg [9:0] mid_x, mid_y, late_x, late_y;
+    always @(posedge clk) begin
+        mid_x  <= pixel_x;  mid_y  <= pixel_y;
+        late_x <= mid_x;    late_y <= mid_y;
+    end
+
+    // The planes flag the watched prism's center in their first stage, for the pixel going in.
+    // (Their arithmetic repeats outside the picture, hence the test.)
+    wire entering = pixel_x < 10'd640 && pixel_y < 10'd480;
+    wire far_here, middle_here, near_here;
+    assign watch_here = entering && (far_here || middle_here || near_here);
+
     // ------------------------------------------------------------------ background
     wire [17:0] sky_color, star_light;
-    fp_sky   sky   (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .color(sky_color));
-    fp_stars stars (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .light(star_light));
+    fp_sky   sky   (.clk(clk), .pixel_x(late_x), .pixel_y(late_y), .color(sky_color));
+    fp_stars stars (.pixel_x(late_x), .pixel_y(late_y[8:0]), .frame(frame), .light(star_light));
 
     // ------------------------------------------------------------------ birds
     wire        far_opaque, middle_opaque, near_opaque;
     wire [17:0] far_paint,  middle_paint,  near_paint;
     wire [17:0] far_light,  middle_light,  near_light;
-    wire far_here, middle_here, near_here;
-    fp_bird_plane #(.PLANE(1)) far_plane    (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(far_here),
+    fp_bird_plane #(.PLANE(1)) far_plane    (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(far_here),
         .opaque(far_opaque),    .paint(far_paint),    .light(far_light));
-    fp_bird_plane #(.PLANE(2)) middle_plane (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(middle_here),
+    fp_bird_plane #(.PLANE(2)) middle_plane (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(middle_here),
         .opaque(middle_opaque), .paint(middle_paint), .light(middle_light));
-    fp_bird_plane #(.PLANE(3)) near_plane   (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(near_here),
+    fp_bird_plane #(.PLANE(3)) near_plane   (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame), .watch(watch), .watch_here(near_here),
         .opaque(near_opaque),   .paint(near_paint),   .light(near_light));
 
     // ------------------------------------------------------------------ light
     wire [17:0] impact_light;
-    fp_impact impact (.pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .frame(frame),
+    fp_impact impact (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y[8:0]), .late_x(late_x), .late_y(late_y[8:0]), .frame(frame),
         .center_x(center_x), .center_y(center_y), .seed(seed), .age(age),
         .ray_angle(ray_angle), .ray_head(ray_head), .ray_length(ray_length), .ray_level(ray_level),
         .fan_angle(fan_angle), .fan_mirror(fan_mirror), .fan_half(fan_half), .fan_inverse(fan_inverse),
@@ -2987,8 +3010,8 @@ module fp_frame (
         .light(impact_light));
 
     wire [17:0] star_a_light, star_b_light;
-    fp_shooting_star star_a (.pixel_x(pixel_x), .pixel_y(pixel_y), .age(star_a_age), .path(star_a_path), .light(star_a_light));
-    fp_shooting_star star_b (.pixel_x(pixel_x), .pixel_y(pixel_y), .age(star_b_age), .path(star_b_path), .light(star_b_light));
+    fp_shooting_star star_a (.pixel_x(late_x), .pixel_y(late_y), .age(star_a_age), .path(star_a_path), .light(star_a_light));
+    fp_shooting_star star_b (.pixel_x(late_x), .pixel_y(late_y), .age(star_b_age), .path(star_b_path), .light(star_b_light));
 
     // ------------------------------------------------------------------ compose
     function automatic [5:0] add_clamped(input [5:0] a, input [5:0] b);
@@ -3016,13 +3039,12 @@ module fp_frame (
 
     // ------------------------------------------------------------------ dither to two bits a channel
     // The page's reduced-amplitude 4 x 4 ordered dither: three thresholds per Bayer cell.
-    wire [3:0] bayer_cell = {pixel_y[1:0], pixel_x[1:0]};
+    wire [3:0] bayer_cell = {late_y[1:0], late_x[1:0]};
     function automatic [1:0] quantize(input [5:0] channel, input [3:0] where);
         quantize = {1'b0, channel >= dither_threshold_1(where)} + {1'b0, channel >= dither_threshold_2(where)}
                  + {1'b0, channel >= dither_threshold_3(where)};
     endfunction
-    wire visible = pixel_x < 10'd640 && pixel_y < 10'd480;
-    assign watch_here = visible && (far_here || middle_here || near_here);     // (the planes' arithmetic repeats outside the picture)
+    wire visible = late_x < 10'd640 && late_y < 10'd480;
     assign rgb = visible ? {quantize(lit[17:12], bayer_cell), quantize(lit[11:6], bayer_cell), quantize(lit[5:0], bayer_cell)} : 6'd0;
 
 endmodule
@@ -5318,7 +5340,8 @@ endmodule
  * sways and sparkles are triangle waves, edge slopes have six fraction bits and meet 7-bit
  * distances, and the far plane uses a quarter-size wing ROM.
  *
- * Purely combinational function of (pixel_x, pixel_y, frame).
+ * Two pipeline stages.  The first finds the bird and the pixel's place in bird space; the
+ * second paints it.  The three outputs come two clocks after the pixel goes in.
  * Signed values are 32 bits wide (see fp_tables.vh).
  * Matches bird_plane() in model/fancy.py bit for bit.
  */
@@ -5334,14 +5357,15 @@ module fp_bird_plane #(
     parameter ENABLE_SWAY    = 1,
     parameter ENABLE_SCALE   = 1           // per-bird size (off: every bird of the plane the same size)
 ) (
+    input  wire        clk,
     input  wire [9:0]  pixel_x,
     input  wire [8:0]  pixel_y,
     input  wire [10:0] frame,
     input  wire [4:0]  watch,               // a bird's number: flag the pixel at its center
-    output wire        watch_here,
-    output wire        opaque,
-    output wire [17:0] paint,
-    output wire [17:0] light
+    output wire        watch_here,          // (this one is not delayed: it is about the pixel going in)
+    output reg         opaque,              // two clocks after the pixel goes in
+    output reg  [17:0] paint,
+    output reg  [17:0] light
 );
 // ---- tables and helpers (from fp_tables.vh)
     // An unsigned value as a signed number.
@@ -5565,7 +5589,7 @@ module fp_bird_plane #(
     wire [8:0]         world_y      = (world_y_long >= 11'd480) ? world_y_long - 11'd480 : world_y_long[8:0];
 
     // ------------------------------------------------------------------ which bird
-    wire       hit;
+    wire       hit_now;
     wire [4:0] bird_number;
     wire [9:0] bird_x0;
     wire [8:0] bird_y0;
@@ -5575,13 +5599,13 @@ module fp_bird_plane #(
 
     generate
         if (PLANE == 1) begin : plane
-            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit_now), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end else if (PLANE == 2) begin : plane
-            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit_now), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end else begin : plane
-            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit_now), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end
     endgenerate
@@ -5602,13 +5626,13 @@ module fp_bird_plane #(
     wire signed [31:0] half_back   = minus_frame >>> 1;
     wire [7:0]  beat_extra  = (bird_beat == 2'd0) ? half_back[7:0] : (bird_beat == 2'd1) ? 8'd0 :
                               (bird_beat == 2'd2) ? frame[8:1]     : frame[7:0];
-    wire [7:0]  flap_phase  = {frame[5:0], 2'b0} + beat_extra + bird_phase;      // 256 per wing beat
+    wire [7:0]  flap_now    = {frame[5:0], 2'b0} + beat_extra + bird_phase;      // 256 per wing beat
     wire [12:0] turn_product = bird_turn * frame;
-    wire [7:0]  spin_phase  = frame[8:1] + turn_product[10:3] + bird_spin;       // 256 per rock of the pyramid
+    wire [7:0]  spin_now    = frame[8:1] + turn_product[10:3] + bird_spin;       // 256 per rock of the pyramid
 
     wire [10:0] slow_frame  = frame - {3'b0, frame[10:3]};
     wire signed [31:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
-    wire signed [31:0] sway_flap_wave = triangle(flap_phase - 8'd37);
+    wire signed [31:0] sway_flap_wave = triangle(flap_now - 8'd37);
     wire signed [31:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
     wire signed [31:0] sway_x = ENABLE_SWAY ? (sway_x_wave >>> SWAY_X_SHIFT) : 32'sd0;
     wire signed [31:0] sway_y = ENABLE_SWAY ? (sway_flap_wave >>> SWAY_FLAP_SHIFT) + (sway_y_wave >>> SWAY_Y_SHIFT) : 32'sd0;
@@ -5621,7 +5645,7 @@ module fp_bird_plane #(
     wire signed [31:0] wrap_y = (raw_y >= 32'sd240)  ? raw_y - 32'sd480 : (raw_y < -32'sd240) ? raw_y + 32'sd480 : raw_y;
     wire signed [31:0] offset_x_long = wrap_x - sway_x;
     wire signed [31:0] offset_y_long = wrap_y - sway_y;
-    assign watch_here = hit && bird_number == watch && offset_x_long == 32'sd0 && offset_y_long == 32'sd0;
+    assign watch_here = hit_now && bird_number == watch && offset_x_long == 32'sd0 && offset_y_long == 32'sd0;
     wire signed [31:0] offset_x = sx9(offset_x_long[8:0]);     // inside a bird's box these fit nine bits
     wire signed [31:0] offset_y = sx9(offset_y_long[8:0]);
 
@@ -5633,14 +5657,34 @@ module fp_bird_plane #(
     wire signed [31:0] fine_v   = (scaled_y <<< INVERSE_SHIFT) >>> 3;
 
     // The body rocks a few degrees with the spin: a small-angle rotation as two shears.
-    wire [7:0]         tilt_phase = spin_phase + 8'd16;
+    wire [7:0]         tilt_phase = spin_now + 8'd16;
     wire signed [31:0] tilt       = ENABLE_TILT ? tilt_rom(tilt_phase[7:4]) : 32'sd0;            // sixteenths of a radian, -3..0
     wire signed [31:0] tilt_v     = tilt * fine_v;
     wire signed [31:0] tilt_u     = tilt * fine_u;
     wire signed [31:0] turned_u   = fine_u + (tilt_v >>> 4) + 32'sd4;
     wire signed [31:0] turned_v   = fine_v - (tilt_u >>> 4) + 32'sd4;
-    wire signed [31:0] u          = sx9(turned_u[11:3]);                   // bird space: x right, y down, about +-120
-    wire signed [31:0] v          = sx9(turned_v[11:3]);
+
+    // The tip's sparkle: a glint whose arms flare now and then.
+    wire [7:0]  frame_times_3 = frame[7:0] + {frame[6:0], 1'b0};
+    wire [4:0]  tip_pulse     = pulse(frame_times_3 + bird_phase, 8'd64, 8'd24);
+
+    // ------------------------------------------------------------------ between the stages
+    // What the painting needs about this pixel: whether a bird is here, where in bird space,
+    // and that bird's wing, spin and sparkle.
+    reg        hit;
+    reg [8:0]  u_held, v_held;
+    reg [7:0]  flap_phase, spin_phase;
+    reg [4:0]  tip_arm;
+    always @(posedge clk) begin
+        hit        <= hit_now;
+        u_held     <= turned_u[11:3];
+        v_held     <= turned_v[11:3];
+        flap_phase <= flap_now;
+        spin_phase <= spin_now;
+        tip_arm    <= 5'd2 + {2'b0, tip_pulse[4:2]};
+    end
+    wire signed [31:0] u = sx9(u_held);                                    // bird space: x right, y down, about +-120
+    wire signed [31:0] v = sx9(v_held);
 
     // ------------------------------------------------------------------ wings
     // The left wing mirrors the right.  The near plane has one picture of the wing lying flat,
@@ -5762,8 +5806,8 @@ module fp_bird_plane #(
     wire [17:0] crystal = (in_pyramid && near_edge) ? (on_left_side ? C_CEFFFF : C_FFE1FF) :
                           on_left_side ? left_shade : right_shade;
 
-    assign opaque = wing_opaque || outline;
-    assign paint  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_color;
+    wire        opaque_now = wing_opaque || outline;
+    wire [17:0] paint_now  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_color;
 
     // ------------------------------------------------------------------ glints
     // Two glints, added on top, which may spill outside the pyramid: a sparkle on the tip that
@@ -5777,15 +5821,15 @@ module fp_bird_plane #(
             || (du == 32'sd0 && magnitude(dv) <= s32({27'd0, arm}) + s32({29'd0, arm[4:2]}) + 32'sd1);
     endfunction
 
-    wire [7:0]  frame_times_3 = frame[7:0] + {frame[6:0], 1'b0};
-    wire [4:0]  tip_pulse     = pulse(frame_times_3 + bird_phase, 8'd64, 8'd24);
-    wire [4:0]  tip_arm       = 5'd2 + {2'b0, tip_pulse[4:2]};
-
     wire signed [31:0] from_tip_y   = v - TIP_Y;
     wire signed [31:0] from_heart_y = v + 32'sd2;
     wire glint = ENABLE_GLINTS && hit && (plus(u, from_tip_y, tip_arm) || plus(u, from_heart_y, 5'd2));
 
-    assign light = glint ? C_FFFFFF : 18'd0;
+    always @(posedge clk) begin
+        opaque <= opaque_now;
+        paint  <= paint_now;
+        light  <= glint ? C_FFFFFF : 18'd0;
+    end
 
 endmodule
 
@@ -5809,7 +5853,8 @@ endmodule
  * brightest white source at a pixel wins.
  *
  * The per-frame inputs come from the event sequencer (not written yet; see impact_setup() in
- * model/fancy.py for their meaning).  Output: the color to add, saturated at 63 per channel.
+ * model/fancy.py for their meaning).  Output: the color to add, saturated at 63 per channel,
+ * two clocks after the pixel goes in (the converter is two pipeline stages).
  * Signed values are 32 bits wide (see fp_tables.vh).
  * Matches impact_pixels() in model/fancy.py bit for bit.
  */
@@ -5827,8 +5872,11 @@ module fp_impact #(
     parameter SPOKE_SETS       = 1,        // 64 spokes each (1 or 2)
     parameter PARTICLE_SETS    = 1         // 256 particles each (1 or 2)
 ) (
-    input  wire [9:0]  pixel_x,
+    input  wire        clk,
+    input  wire [9:0]  pixel_x,             // the pixel entering the pipeline
     input  wire [8:0]  pixel_y,
+    input  wire [9:0]  late_x,              // the same pixel two clocks later, when its light comes out
+    input  wire [8:0]  late_y,
     // ---- per-frame setup
     input  wire [9:0]  center_x,            // the struck prism
     input  wire [8:0]  center_y,
@@ -6474,11 +6522,15 @@ module fp_impact #(
     // ---- end of tables
 
     // ------------------------------------------------------------------ polar coordinates
-    wire signed [31:0] dx = s32({pixel_x}) - s32({center_x});
-    wire signed [31:0] dy = s32({pixel_y}) - s32({center_y});
+    // The converter takes two clocks.  What follows it works on the pixel as it comes out, so
+    // the offsets it needs besides radius and angle are formed again from the late position.
+    wire signed [31:0] early_dx = s32({pixel_x}) - s32({center_x});
+    wire signed [31:0] early_dy = s32({pixel_y}) - s32({center_y});
+    wire signed [31:0] dx = s32({late_x}) - s32({center_x});
+    wire signed [31:0] dy = s32({late_y}) - s32({center_y});
     wire [9:0]  radius;
     wire [11:0] theta;
-    fp_polar polar (.dx(dx[10:0]), .dy(dy[10:0]), .radius(radius), .theta(theta));
+    fp_polar polar (.clk(clk), .dx(early_dx[10:0]), .dy(early_dy[10:0]), .radius(radius), .theta(theta));
 
     wire [10:0]        log_fine          = log128(radius);                // 1/128 octave
     wire [8:0]         log_radius        = log_fine[10:2];                // 1/32 octave
@@ -6697,9 +6749,10 @@ module fp_impact #(
 endmodule
 
 /*
- * Rectangular to polar: an 11-step CORDIC in vectoring mode.
+ * Rectangular to polar: an 11-step CORDIC in vectoring mode, in two pipeline stages.
  *
- *   (dx, dy)  ->  radius in pixels, angle in 4096ths of a turn (clockwise on screen, 0 = +x).
+ *   (dx, dy)  ->  radius in pixels, angle in 4096ths of a turn (clockwise on screen, 0 = +x),
+ *                 two clocks later.
  *
  * dx and dy are 11 bits of two's complement.
  *
@@ -6711,20 +6764,26 @@ endmodule
  *   - the angle is one sum of constants selected by the steps' directions, not a chain;
  *   - the gain is undone with two shifted adds (x * 0.152).
  *
- * Signed values are 32 bits wide (see fp_tables.vh); synthesis keeps only the bits each step
- * needs, because each step's y is cut to its width and widened again before use.
+ * The first stage is the six steps that move x; the second is the five that only refine the
+ * angle, and the two sums.  Signed values are 32 bits wide (see fp_tables.vh); synthesis keeps
+ * only the bits each step needs, because each step's y is cut to its width and widened again.
  *
- * Purely combinational here; the chip will cut it into pipeline stages.
  * Matches cordic() in model/fancy.py bit for bit.
  */
 
 module fp_polar (
+    input  wire        clk,
     input  wire [10:0] dx,                  // two's complement
     input  wire [10:0] dy,
-    output wire [9:0]  radius,
-    output wire [11:0] theta
+    output reg  [9:0]  radius,              // two clocks after dx, dy
+    output reg  [11:0] theta
 );
 // ---- tables and helpers (from fp_tables.vh)
+    // An unsigned value as a signed number.
+    function automatic signed [31:0] s32(input [31:0] value);
+        s32 = value;
+    endfunction
+
     // 11 bits of two's complement as a signed number.
     function automatic signed [31:0] sx11(input [10:0] value);
         sx11 = {{21{value[10]}}, value};
@@ -6751,7 +6810,7 @@ module fp_polar (
     // ---- end of tables
 
     localparam STEPS   = 11;
-    localparam X_STEPS = 6;
+    localparam X_STEPS = 6;                  // also where the pipeline is cut
 
     // Fold the left half plane onto the right one; that is half a turn.
     wire               flip    = dx[10];
@@ -6759,6 +6818,14 @@ module fp_polar (
     wire signed [31:0] dy_wide = sx11(dy);
     wire signed [31:0] x_start = (flip ? -dx_wide : dx_wide) <<< 2;     // two guard bits below the pixel
     wire signed [31:0] y_start = (flip ? -dy_wide : dy_wide) <<< 2;
+
+    // Between the stages: the length (final from here on), y, the directions so far, the fold.
+    localparam MID_WIDTH = 16 - X_STEPS;     // bits of y the step after the cut needs
+    reg [13:0]          x_held;
+    reg [MID_WIDTH-1:0] y_held;
+    reg [X_STEPS-1:0]   up_held;
+    reg                 flip_held;
+
     wire [STEPS-1:0]   up;                   // each step's direction
 
     // Each step has its own wires (x_out, y_out) and takes the step before's.
@@ -6771,6 +6838,9 @@ module fp_polar (
             if (i == 0) begin : first
                 assign x_in = x_start;
                 assign y_in = y_start;
+            end else if (i == X_STEPS) begin : after_cut
+                assign x_in = s32({18'd0, x_held});
+                assign y_in = $signed({{(32-MID_WIDTH){y_held[MID_WIDTH-1]}}, y_held});
             end else begin : later
                 assign x_in = step[i-1].x_out;
                 assign y_in = step[i-1].y_out;
@@ -6792,22 +6862,31 @@ module fp_polar (
         end
     endgenerate
 
+    // The directions as the second stage sees them: the first six from the registers.
+    wire [STEPS-1:0] up_all = {up[STEPS-1:X_STEPS], up_held};
+
     // Angle: every step adds or subtracts its constant, so start from minus all of them and
     // add twice the constant of each step that went up.  16384 per turn, wraps.
     reg [13:0] z;
     integer    n;
     always @* begin
-        z = (flip ? 14'd8192 : 14'd0) - CORDIC_ATAN_SUM;
+        z = (flip_held ? 14'd8192 : 14'd0) - CORDIC_ATAN_SUM;
         for (n = 0; n < STEPS; n = n + 1)
-            if (up[n])
+            if (up_all[n])
                 z = z + {1'b0, cordic_atan(n[3:0]), 1'b0};
     end
 
     // Undo the CORDIC gain (1.6468) and the two guard bits: x / 8 + x / 32 - x / 256.
-    wire [13:0] length = step[STEPS-1].x_out[13:0];
-    wire [13:0] scaled = {3'b0, length[13:3]} + {5'b0, length[13:5]} - {8'b0, length[13:8]};
-    assign radius = scaled[9:0];
-    assign theta  = z[13:2];
+    wire [13:0] scaled = {3'b0, x_held[13:3]} + {5'b0, x_held[13:5]} - {8'b0, x_held[13:8]};
+
+    always @(posedge clk) begin
+        x_held    <= step[X_STEPS-1].x_out[13:0];
+        y_held    <= step[X_STEPS-1].y_out[MID_WIDTH-1:0];
+        up_held   <= up[X_STEPS-1:0];
+        flip_held <= flip;
+        radius    <= scaled[9:0];
+        theta     <= z[13:2];
+    end
 
 endmodule
 

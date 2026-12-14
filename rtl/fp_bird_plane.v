@@ -17,7 +17,8 @@
  * sways and sparkles are triangle waves, edge slopes have six fraction bits and meet 7-bit
  * distances, and the far plane uses a quarter-size wing ROM.
  *
- * Purely combinational function of (pixel_x, pixel_y, frame).
+ * Two pipeline stages.  The first finds the bird and the pixel's place in bird space; the
+ * second paints it.  The three outputs come two clocks after the pixel goes in.
  * Signed values are 32 bits wide (see fp_tables.vh).
  * Matches bird_plane() in model/fancy.py bit for bit.
  */
@@ -34,14 +35,15 @@ module fp_bird_plane #(
     parameter ENABLE_SWAY    = 1,
     parameter ENABLE_SCALE   = 1           // per-bird size (off: every bird of the plane the same size)
 ) (
+    input  wire        clk,
     input  wire [9:0]  pixel_x,
     input  wire [8:0]  pixel_y,
     input  wire [10:0] frame,
     input  wire [4:0]  watch,               // a bird's number: flag the pixel at its center
-    output wire        watch_here,
-    output wire        opaque,
-    output wire [17:0] paint,
-    output wire [17:0] light
+    output wire        watch_here,          // (this one is not delayed: it is about the pixel going in)
+    output reg         opaque,              // two clocks after the pixel goes in
+    output reg  [17:0] paint,
+    output reg  [17:0] light
 );
 `include "fp_tables.vh"
 
@@ -74,7 +76,7 @@ module fp_bird_plane #(
     wire [8:0]         world_y      = (world_y_long >= 11'd480) ? world_y_long - 11'd480 : world_y_long[8:0];
 
     // ------------------------------------------------------------------ which bird
-    wire       hit;
+    wire       hit_now;
     wire [4:0] bird_number;
     wire [9:0] bird_x0;
     wire [8:0] bird_y0;
@@ -84,13 +86,13 @@ module fp_bird_plane #(
 
     generate
         if (PLANE == 1) begin : plane
-            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_1 select (.world_x(world_x), .world_y(world_y), .hit(hit_now), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end else if (PLANE == 2) begin : plane
-            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_2 select (.world_x(world_x), .world_y(world_y), .hit(hit_now), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end else begin : plane
-            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
+            fp_bird_select_3 select (.world_x(world_x), .world_y(world_y), .hit(hit_now), .number(bird_number), .x0(bird_x0), .y0(bird_y0),
                 .inverse(bird_inverse), .phase(bird_phase), .spin(bird_spin), .beat(bird_beat), .turn(bird_turn));
         end
     endgenerate
@@ -111,13 +113,13 @@ module fp_bird_plane #(
     wire signed [31:0] half_back   = minus_frame >>> 1;
     wire [7:0]  beat_extra  = (bird_beat == 2'd0) ? half_back[7:0] : (bird_beat == 2'd1) ? 8'd0 :
                               (bird_beat == 2'd2) ? frame[8:1]     : frame[7:0];
-    wire [7:0]  flap_phase  = {frame[5:0], 2'b0} + beat_extra + bird_phase;      // 256 per wing beat
+    wire [7:0]  flap_now    = {frame[5:0], 2'b0} + beat_extra + bird_phase;      // 256 per wing beat
     wire [12:0] turn_product = bird_turn * frame;
-    wire [7:0]  spin_phase  = frame[8:1] + turn_product[10:3] + bird_spin;       // 256 per rock of the pyramid
+    wire [7:0]  spin_now    = frame[8:1] + turn_product[10:3] + bird_spin;       // 256 per rock of the pyramid
 
     wire [10:0] slow_frame  = frame - {3'b0, frame[10:3]};
     wire signed [31:0] sway_x_wave    = triangle(frame[8:1] + bird_phase);
-    wire signed [31:0] sway_flap_wave = triangle(flap_phase - 8'd37);
+    wire signed [31:0] sway_flap_wave = triangle(flap_now - 8'd37);
     wire signed [31:0] sway_y_wave    = triangle(slow_frame[7:0] + bird_spin);
     wire signed [31:0] sway_x = ENABLE_SWAY ? (sway_x_wave >>> SWAY_X_SHIFT) : 32'sd0;
     wire signed [31:0] sway_y = ENABLE_SWAY ? (sway_flap_wave >>> SWAY_FLAP_SHIFT) + (sway_y_wave >>> SWAY_Y_SHIFT) : 32'sd0;
@@ -130,7 +132,7 @@ module fp_bird_plane #(
     wire signed [31:0] wrap_y = (raw_y >= 32'sd240)  ? raw_y - 32'sd480 : (raw_y < -32'sd240) ? raw_y + 32'sd480 : raw_y;
     wire signed [31:0] offset_x_long = wrap_x - sway_x;
     wire signed [31:0] offset_y_long = wrap_y - sway_y;
-    assign watch_here = hit && bird_number == watch && offset_x_long == 32'sd0 && offset_y_long == 32'sd0;
+    assign watch_here = hit_now && bird_number == watch && offset_x_long == 32'sd0 && offset_y_long == 32'sd0;
     wire signed [31:0] offset_x = sx9(offset_x_long[8:0]);     // inside a bird's box these fit nine bits
     wire signed [31:0] offset_y = sx9(offset_y_long[8:0]);
 
@@ -142,14 +144,34 @@ module fp_bird_plane #(
     wire signed [31:0] fine_v   = (scaled_y <<< INVERSE_SHIFT) >>> 3;
 
     // The body rocks a few degrees with the spin: a small-angle rotation as two shears.
-    wire [7:0]         tilt_phase = spin_phase + 8'd16;
+    wire [7:0]         tilt_phase = spin_now + 8'd16;
     wire signed [31:0] tilt       = ENABLE_TILT ? tilt_rom(tilt_phase[7:4]) : 32'sd0;            // sixteenths of a radian, -3..0
     wire signed [31:0] tilt_v     = tilt * fine_v;
     wire signed [31:0] tilt_u     = tilt * fine_u;
     wire signed [31:0] turned_u   = fine_u + (tilt_v >>> 4) + 32'sd4;
     wire signed [31:0] turned_v   = fine_v - (tilt_u >>> 4) + 32'sd4;
-    wire signed [31:0] u          = sx9(turned_u[11:3]);                   // bird space: x right, y down, about +-120
-    wire signed [31:0] v          = sx9(turned_v[11:3]);
+
+    // The tip's sparkle: a glint whose arms flare now and then.
+    wire [7:0]  frame_times_3 = frame[7:0] + {frame[6:0], 1'b0};
+    wire [4:0]  tip_pulse     = pulse(frame_times_3 + bird_phase, 8'd64, 8'd24);
+
+    // ------------------------------------------------------------------ between the stages
+    // What the painting needs about this pixel: whether a bird is here, where in bird space,
+    // and that bird's wing, spin and sparkle.
+    reg        hit;
+    reg [8:0]  u_held, v_held;
+    reg [7:0]  flap_phase, spin_phase;
+    reg [4:0]  tip_arm;
+    always @(posedge clk) begin
+        hit        <= hit_now;
+        u_held     <= turned_u[11:3];
+        v_held     <= turned_v[11:3];
+        flap_phase <= flap_now;
+        spin_phase <= spin_now;
+        tip_arm    <= 5'd2 + {2'b0, tip_pulse[4:2]};
+    end
+    wire signed [31:0] u = sx9(u_held);                                    // bird space: x right, y down, about +-120
+    wire signed [31:0] v = sx9(v_held);
 
     // ------------------------------------------------------------------ wings
     // The left wing mirrors the right.  The near plane has one picture of the wing lying flat,
@@ -271,8 +293,8 @@ module fp_bird_plane #(
     wire [17:0] crystal = (in_pyramid && near_edge) ? (on_left_side ? C_CEFFFF : C_FFE1FF) :
                           on_left_side ? left_shade : right_shade;
 
-    assign opaque = wing_opaque || outline;
-    assign paint  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_color;
+    wire        opaque_now = wing_opaque || outline;
+    wire [17:0] paint_now  = outline ? (in_pyramid ? crystal : C_0A0925) : wing_color;
 
     // ------------------------------------------------------------------ glints
     // Two glints, added on top, which may spill outside the pyramid: a sparkle on the tip that
@@ -286,14 +308,14 @@ module fp_bird_plane #(
             || (du == 32'sd0 && magnitude(dv) <= s32({27'd0, arm}) + s32({29'd0, arm[4:2]}) + 32'sd1);
     endfunction
 
-    wire [7:0]  frame_times_3 = frame[7:0] + {frame[6:0], 1'b0};
-    wire [4:0]  tip_pulse     = pulse(frame_times_3 + bird_phase, 8'd64, 8'd24);
-    wire [4:0]  tip_arm       = 5'd2 + {2'b0, tip_pulse[4:2]};
-
     wire signed [31:0] from_tip_y   = v - TIP_Y;
     wire signed [31:0] from_heart_y = v + 32'sd2;
     wire glint = ENABLE_GLINTS && hit && (plus(u, from_tip_y, tip_arm) || plus(u, from_heart_y, 5'd2));
 
-    assign light = glint ? C_FFFFFF : 18'd0;
+    always @(posedge clk) begin
+        opaque <= opaque_now;
+        paint  <= paint_now;
+        light  <= glint ? C_FFFFFF : 18'd0;
+    end
 
 endmodule

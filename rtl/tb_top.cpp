@@ -5,7 +5,7 @@
 //   tb_top OUT.raw [freeze=A:B] [burst=A:B] FRAME [FRAME ...]
 //     freeze=A:B / burst=A:B hold that button down during raster frames A..B-1.
 // After reset the raster starts at the blanking before the first picture (pixel 640 of line
-// 524), and the pins are one clock behind the raster.
+// 524), and the pins are three clocks behind the raster.
 #include <cstdio>
 #include <cstdlib>
 // Built with -DTT_TOP it drives the Tiny Tapeout wrapper instead, through ui_in and uo_out.
@@ -41,6 +41,7 @@ int main(int argc, char** argv) {
     top->rst_n = 0;
     for (int i = 0; i < 4; i++) { top->clk = 0; top->eval(); top->clk = 1; top->eval(); }
     top->rst_n = 1;
+    for (int i = 0; i < 2; i++) { top->clk = 0; top->eval(); top->clk = 1; top->eval(); }     // the pipeline's two clocks
     int want = first, last = atoi(argv[argc - 1]);
     long sync_errors = 0, blank_errors = 0, clocks = 0;
     int x = 640, y = 524, n = -1;                       // the raster position now leaving the pins
