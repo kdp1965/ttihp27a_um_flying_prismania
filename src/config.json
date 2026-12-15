@@ -63,6 +63,9 @@
   "//": "it was the limit's 2,221 buffers that p7 could not route.  p8 failed on setup all the same: -2.00 ns from the pin",
   "//": "ui_in[3], the choice of program, straight through the tunnel's logic to the six output flops, a path that has only",
   "//": "half a pixel.  p9: the program is held in a register from reset (project.v); nothing else changed.",
+  "//": "p9: clean.  Router at 0 by iteration 26; KLayout DRC 0, LVS and antenna clean; 394.4k um2 of cells, 79.5%.  Slow",
+  "//": "corner: setup +1.34 ns in the picture (it was +2.70 before the tunnel and the bolts) and +6.65 ns on the fast clock;",
+  "//": "hold +0.069 ns.  418 pins over the 1.2 ns target for edges, 4 of them over the library's 2.5 ns (worst 2.68 ns).",
   "MAX_TRANSITION_CONSTRAINT": 1.2,
   "PNR_CORNERS": ["nom_typ_1p20V_25C", "nom_slow_1p08V_125C"],
 
