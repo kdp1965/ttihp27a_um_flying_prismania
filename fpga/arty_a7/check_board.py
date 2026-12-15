@@ -42,7 +42,13 @@ frames, bad_format, bad_timing, bad_buttons, beyond, wrong = [], 0, [], [], 0, [
 lines = text.decode('ascii', 'replace').splitlines()[1:-1]                 # the first and last may be cut short
 # Only what follows the last reset counts: there the frame numbers start again.
 numbers = [int(l.split()[0], 16) if len(l) == 24 and l[:4].strip('0123456789abcdef') == '' else None for l in lines]
-restarts = [i for i in range(1, len(lines)) if numbers[i] is not None and numbers[i - 1] is not None and numbers[i] < numbers[i - 1]]
+# (A reset can cut the line before it short, so each number is compared with the last one that was read whole.)
+restarts, last = [], None
+for i, number in enumerate(numbers):
+    if number is not None:
+        if last is not None and number <= last:
+            restarts.append(i)
+        last = number
 if restarts:
     lines = lines[restarts[-1]:]
 for line in lines:

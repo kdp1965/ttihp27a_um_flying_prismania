@@ -220,6 +220,38 @@ def scene_at(k):
     return 1, 8 + (at - (SCENE_FRAMES - FADE_FRAMES)) // 3  # Paris, going down
 
 
+def over_at(machine, k, number):
+    """The frame at which the sequencer is ready for its next event, if 'number' is the event's
+    last choice, made at frame k.  (Nothing later in the event depends on a number.)"""
+    trial = fancy.Sequencer()
+    trial.s = dict(machine.s)
+    trial.tick(k % fancy.PERIOD, script=(number, None, False))
+    while trial.s["phase"] != trial.CHOOSE_A:
+        k += 1
+        trial.tick(k % fancy.PERIOD, script=(0xFC00, None, False))
+    return k + 1
+
+
+def can_fill(frames, shortest, longest):
+    """Can whole events, each between 'shortest' and 'longest' frames, fill 'frames' exactly?"""
+    return frames == 0 or any(n * shortest <= frames <= n * longest for n in range(1, frames // shortest + 1))
+
+
+def lengths_to(machine, k, rest, change):
+    """An event's last choice, made at frame k, sets two things that decide when the event is
+    over: its length (bits 15..10: 48 lengths, a frame apart) and the prism the search for a
+    target starts at (bits 4..0 XOR bits 14..10), which decides how long the search takes.
+    'rest' is the number's other bits.  Returns, for every pair (length bits, starting prism)
+    that ends the event by frame 'change', the frame it ends at, and the range of all the pairs'
+    lengths in frames."""
+    def lasts(six):
+        return six - (six >> 2)
+    searched = {start: over_at(machine, k, (1 << 10) | rest | (start ^ 1)) - lasts(1) for start in range(32)}
+    over = {(six, start): searched[start] + lasts(six) for six in range(1, 64) for start in range(32)}
+    return ({pair: at for pair, at in over.items() if at <= change},
+            min(over.values()) - k + 2, max(over.values()) - k + 2)
+
+
 def fireworks():
     """Program 2's script: fireworks over the city, then a shower of shooting stars over Paris.
 
@@ -257,21 +289,6 @@ def fireworks():
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF
         return (state >> 12) % n
 
-    def over_at(k, number):
-        """The frame at which the sequencer is ready for its next event, if 'number' is the
-        event's last choice, made at frame k.  (Nothing later in the event depends on a number.)"""
-        trial = fancy.Sequencer()
-        trial.s = dict(machine.s)
-        trial.tick(k % fancy.PERIOD, script=(number, None, False))
-        while trial.s["phase"] != trial.CHOOSE_A:
-            k += 1
-            trial.tick(k % fancy.PERIOD, script=(0xFC00, None, False))
-        return k + 1
-
-    def can_fill(frames, shortest, longest):
-        """Can whole events, each between 'shortest' and 'longest' frames, fill 'frames' exactly?"""
-        return frames == 0 or any(n * shortest <= frames <= n * longest for n in range(1, frames // shortest + 1))
-
     blocks, setups, event, hidden, star_due = [], [], -1, True, False
     for k in range(SCRIPT_FRAMES):
         s = machine.s
@@ -298,18 +315,14 @@ def fireworks():
             rest = (rand(4) << 8) | (rand(8) << 5)                      # the spray's reach and spread
             longer = 0 if s["burst"] else 32
             change = min(c for c in (CITY_FRAMES, SCENE_FRAMES, SCENE_FRAMES + CITY_FRAMES, 2 * SCENE_FRAMES) if c > k)
-            def lasts(six):
-                return six - (six >> 2)
-            searched = {start: over_at(k, (1 << 10) | rest | (start ^ 1)) - lasts(1) for start in range(32)}
-            over = {(six, start): searched[start] + lasts(six) for six in range(1, 64) for start in range(32)}
-            shortest, longest = min(over.values()) - k + 2 + 8 + longer, max(over.values()) - k + 2 - 8 + longer
-            good = [pair for pair, at in over.items() if at <= change and can_fill(change - at, shortest, longest)]
+            over, shortest, longest = lengths_to(machine, k, rest, change)
+            good = [pair for pair, at in over.items() if can_fill(change - at, shortest + 8 + longer, longest - 8 + longer)]
             assert good, f"no length for the event chosen at frame {k} lands on the change at {change}"
             if k < CITY_FRAMES and hidden:                              # the script's first event, unseen: the shortest there is
                 good = [min(good, key=lambda pair: over[pair])]
             six, start = good[rand(len(good))]
             number = (six << 10) | rest | (start ^ (six & 31))
-            assert over_at(k, number) == over[(six, start)]
+            assert over_at(machine, k, number) == over[(six, start)]
         elif s["phase"] == machine.RUN and s["age"] == 12 and not hidden:
             number = 0x100 | 0x040 | (rand(16) << 2) | rand(4)          # a fast shooting star on an upward path
         # The shower, over Paris.  Bits 15..10 zero send a star in on the path in bits 8..0: the
@@ -406,6 +419,12 @@ def tunnel_show():
     events play at its far end; one in three is a starburst.  No prisms.  Every two and a
     half seconds a pair of bolts is fired down the tunnel.
 
+    The script repeats, and the sequencer does not start again when it does (see fireworks()).
+    So the last event ends exactly with the script: each event's length is picked to leave room
+    for whole events before the end, and near the end an event is a starburst or a spray as
+    the room left requires (a starburst lasts 32 frames longer).  The last pair of bolts is one
+    that has time to reach the far end before the script does.
+
     Returns the script, and the setup for every frame of a run that follows it."""
     machine = fancy.Sequencer()
     state = 0x70AA31
@@ -419,12 +438,25 @@ def tunnel_show():
         setups.append(fancy.sequencer_outputs(s, k % fancy.STAR_PERIOD))
         number = 0xFC00 | rand(1024)
         if s["phase"] == machine.CHOOSE_A:
+            # One in three is a starburst (never the first after reset, which cannot be), unless
+            # only the other kind can end with the script: a spray takes 144 to 175 frames and
+            # a starburst 176 to 207, with eight frames in hand either way.
             event += 1
-            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (0 if event % 3 == 2 else 1 + rand(7))
+            left = SCRIPT_FRAMES - k
+            burst = event % 3 == 2
+            fits = {kind: any(can_fill(left - own, 144, 207) for own in range(176 if kind else 144, (207 if kind else 175) + 1)) for kind in (False, True)}
+            if not fits[burst] and fits[not burst] and k > 0:
+                burst = not burst
+            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (0 if burst else 1 + rand(7))
         elif s["phase"] == machine.CHOOSE_B:
             number = 0x8000 | rand(0x8000)
         elif s["phase"] == machine.CHOOSE_C:
-            number = ((1 + rand(63)) << 10) | rand(1024)
+            rest = rand(32) << 5                                        # the spray's reach and spread
+            over, shortest, longest = lengths_to(machine, k, rest, SCRIPT_FRAMES)
+            good = [pair for pair, at in over.items() if can_fill(SCRIPT_FRAMES - at, 144, 207)]
+            assert good, f"no length for the event chosen at frame {k} ends with the script"
+            six, start = good[rand(len(good))]
+            number = (six << 10) | rest | (start ^ (six & 31))
         # A slow figure of eight: both parts repeat within the script's 4,096 frames.
         x = 320 + int(round(70 * np.sin(2 * np.pi * k / 1024)))
         y = 240 + int(round(45 * np.sin(2 * np.pi * k / 512)))
@@ -435,9 +467,11 @@ def tunnel_show():
         # of the screen's lower corners), and flies inward a sixteenth of an octave a frame for
         # two seconds, by which time it has shrunk to nothing at the far end.
         since = k % 150
-        bolt = (1 << 11) | ((78 - since // 2) << 4) | 9 if since < 124 else 0
+        in_time = k - since + 124 <= SCRIPT_FRAMES                      # this pair is gone before the script ends
+        bolt = (1 << 11) | ((78 - since // 2) << 4) | 9 if since < 124 and in_time else 0
         blocks.append((number, 3, x, y, turn, bolt))
         machine.tick(k % fancy.PERIOD, script=(number, (x, y)))
+    assert machine.s["phase"] == machine.CHOOSE_A and machine.s["age"] == 255, "the script's last event does not end with the script"
     return blocks, setups
 
 
