@@ -40,7 +40,9 @@ module fp_top (
     input  wire        script_center_on,
     input  wire [9:0]  script_center_x,
     input  wire [8:0]  script_center_y,
-    output wire [14:0] frame_number        // which picture: the player's script is read by it
+    output wire [14:0] frame_number,       // which picture: the player's script is read by it
+    output wire [11:0] polar_theta,        // the light engine's angle and log-distance, for the player's tunnel
+    output wire [10:0] polar_log
 );
     // ==============================================================================================
     // The raster
@@ -97,7 +99,9 @@ module fp_top (
         .script_center_on (script_center_on),
         .script_center_x  (script_center_x),
         .script_center_y  (script_center_y),
-        .rgb           (rgb_now)
+        .rgb           (rgb_now),
+        .polar_theta   (polar_theta),
+        .polar_log     (polar_log)
     );
 
     // ==============================================================================================

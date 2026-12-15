@@ -13,6 +13,9 @@ Layout (src/fp_flash.v, src/fp_player.v):
 Program 1 is a picture: the memory's first 16 words are its colors, and the stream is 480 rows
 of 640 nibbles, one per pixel, the first pixel of each pair in the high half of the byte.
 
+Program 3 is a flight down a tunnel: the memory holds 16 colors and the tunnel's wall, and a
+script like program 2's moves the tunnel's axis and directs the light at its far end.
+
 Program 2 is a directed show: program 1's picture, and at p40000h a script of eight bytes for
 each of 4,096 frames, which the sequencer follows in place of its dice (fireworks(), below).
 """
@@ -122,19 +125,104 @@ def fireworks():
         elif s["phase"] == machine.RUN and s["age"] == 12:
             number = 0x100 | 0x040 | (rand(16) << 2) | rand(4)          # a fast shooting star on an upward path
         x, y = spots[max(event, 0) % len(spots)]
-        blocks.append((number, 3, x, y))                                # flags: center from the script, prisms out
+        blocks.append((number, 3, x, y, 0))                             # flags: center from the script, prisms out; no turn
         machine.tick(k % fancy.PERIOD, script=(number, (x, y)))
     return blocks, setups
+
+
+def script_bytes(blocks):
+    """A script as the flash holds it: eight bytes a frame.
+
+        nibbles 0..3     the number the sequencer uses in place of its random one
+        nibble  4        flags: bit 0 the light's center is the script's, bit 1 the prisms are left out
+        nibbles 5..9     the center: x in ten bits, y in nine, a spare bit
+        nibbles 10..12   the tunnel's turn, in 4096ths of a turn
+        nibbles 13..15   spare"""
+    data = bytearray()
+    for number, flags, x, y, turn in blocks:
+        center = (x << 10) | (y << 1)
+        data += number.to_bytes(2, "big")
+        data += bytes([(flags << 4) | (center >> 16), (center >> 8) & 255, center & 255, (turn >> 4) & 255, (turn & 15) << 4, 0])
+    return bytes(data)
 
 
 def program_directed(indices, palette, blocks):
     """Program 2's megabyte: program 1's, and the script at +40000h."""
     data = bytearray(program_picture(indices, palette))
     data += bytes(0x40000 - len(data))
-    for number, flags, x, y in blocks:
-        center = (x << 10) | (y << 1)
-        data += number.to_bytes(2, "big") + bytes([(flags << 4) | (center >> 16), (center >> 8) & 255, center & 255, 0, 0, 0])
-    return bytes(data)
+    return bytes(data) + script_bytes(blocks)
+
+
+def tunnel_memory():
+    """Program 3's memory: 16 colors, and the tunnel's wall, 32 rows along by 64 texels around.
+
+    The wall is panels eight texels square between bright seams, with a light let into some of
+    them and one strip of warning color running the length of the tunnel."""
+    palette = [(2, 2, 6), (6, 8, 20), (10, 14, 30), (14, 20, 40), (8, 26, 44), (20, 12, 40), (34, 18, 50), (12, 34, 38),
+               (40, 52, 63), (63, 63, 63), (63, 44, 12), (58, 22, 30), (22, 50, 58), (30, 30, 52), (50, 58, 63), (4, 4, 12)]
+    state = 0x7A11E1
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+    wall = np.zeros((32, 64), dtype=np.int64)
+    for row in range(0, 32, 8):
+        for column in range(0, 64, 8):
+            wall[row:row + 8, column:column + 8] = 1 + rand(7)          # the panel
+            if rand(3) == 0:
+                wall[row + 3:row + 5, column + 2:column + 6] = 12 if rand(2) else 14        # a light in it
+    wall[::8, :] = 8                                                    # seams around the tunnel ...
+    wall[:, ::8] = 8                                                    # ... and along it
+    wall[:, 28:31] = np.where(np.arange(32)[:, None] % 4 < 2, 10, 15)   # the striped strip
+    words = [0] * 512
+    for i, (r, g, b) in enumerate(palette):
+        words[i] = (r << 12) | (g << 6) | b
+    for row in range(32):
+        for k in range(8):
+            words[256 + row * 8 + k] = int(sum(int(wall[row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
+    return words
+
+
+def tunnel_show():
+    """Program 3's script: the tunnel's axis wanders slowly about the middle of the screen, the
+    tunnel turns one way and then back (up to a third of a turn a second), and the sequencer's
+    events play at its far end; one in three is a starburst.  No prisms.
+
+    Returns the script, and the setup for every frame of a run that follows it."""
+    machine = fancy.Sequencer()
+    state = 0x70AA31
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+    blocks, setups, event, turn = [], [], -1, 0
+    for k in range(SCRIPT_FRAMES):
+        s = machine.s
+        setups.append(fancy.sequencer_outputs(s, k % fancy.STAR_PERIOD))
+        number = 0xFC00 | rand(1024)
+        if s["phase"] == machine.CHOOSE_A:
+            event += 1
+            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (0 if event % 3 == 2 else 1 + rand(7))
+        elif s["phase"] == machine.CHOOSE_B:
+            number = 0x8000 | rand(0x8000)
+        elif s["phase"] == machine.CHOOSE_C:
+            number = ((1 + rand(63)) << 10) | rand(1024)
+        # A slow figure of eight: both parts repeat within the script's 4,096 frames.
+        x = 320 + int(round(70 * np.sin(2 * np.pi * k / 1024)))
+        y = 240 + int(round(45 * np.sin(2 * np.pi * k / 512)))
+        # The turn: its speed swings between 22 angle units a frame one way and 22 the other, over
+        # 1,024 frames, so the angle comes back to where it began and the script can repeat.
+        turn = (turn + int(round(22 * np.sin(2 * np.pi * k / 1024)))) & 4095
+        blocks.append((number, 3, x, y, turn))
+        machine.tick(k % fancy.PERIOD, script=(number, (x, y)))
+    return blocks, setups
+
+
+def program_tunnel(words, blocks):
+    """Program 3's megabyte: the memory (colors and wall), no stream, and the script at +40000h."""
+    data = bytearray(b"".join(int(w).to_bytes(4, "big") for w in words))
+    data += bytes(0x40000 - len(data))
+    return bytes(data) + script_bytes(blocks)
 
 
 def image():
@@ -145,6 +233,8 @@ def image():
     data += program_picture(indices, palette)
     data += bytes(0x200000 - len(data))
     data += program_directed(indices, palette, fireworks()[0])
+    data += bytes(0x300000 - len(data))
+    data += program_tunnel(tunnel_memory(), tunnel_show()[0])
     return bytes(data), palette[indices]
 
 

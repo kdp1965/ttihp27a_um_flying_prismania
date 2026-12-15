@@ -78,7 +78,9 @@ module fp_frame (
     input  wire [8:0]  star_b_path,
 
     // ---- result
-    output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}, two clocks after its pixel
+    output wire [5:0]  rgb,                 // {red[1:0], green[1:0], blue[1:0]}, two clocks after its pixel
+    output wire [11:0] polar_theta,         // the light engine's angle and log-distance for the pixel coming out,
+    output wire [10:0] polar_log            // which the player's tunnel is drawn from
 );
 `include "fp_frame_tables.vh"
 
@@ -259,7 +261,9 @@ module fp_frame (
         .flare2_b          (flare2_b),
         .ring_log          (ring_log),
         .particles_on      (particles_on),
-        .light             (impact_light)
+        .light             (impact_light),
+        .polar_theta       (polar_theta),
+        .polar_log         (polar_log)
     );
 
     wire [17:0] star_a_light;

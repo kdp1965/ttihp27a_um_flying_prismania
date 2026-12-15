@@ -829,6 +829,44 @@ def page_setup(frame):
             s[slot + "_age"], s[slot + "_path"] = age, (fast << 8) | (leftward << 7) | (upward << 6) | (entry << 2) | (slope - 1)
     return sequencer_outputs(s, frame)
 
+# ---------------------------------------------------------------- the player's tunnel
+def tunnel_backdrop(frame, setup, before, memory, turn=0):
+    """Program 3's backdrop: a flight down a tunnel, textured from the player's memory.
+
+    The light engine already knows, for every pixel, its angle around the light's center and the
+    logarithm of its distance from it.  Around a tunnel's axis those are the two coordinates of
+    its wall: the angle is the way around, and the log of the distance is the way along (each
+    octave nearer the middle of the screen is the same stretch of wall further off).
+
+      memory words 0..15      the 16 colors
+      memory words 256..511   the wall: 32 rows along by 64 texels around, 4 bits each, eight to
+                              a word, the first in the top nibble
+
+    The wall slides outward with the frame number (the flight) and is turned by 'turn', an angle
+    in 4096ths of a turn that the script gives for each frame.  Further off is dimmer: one brightness level for every half octave inside a radius of 256.
+
+    The chip takes the angle and distance as they come out of the light engine and needs two
+    clocks more to look up the texel and its color, so the tunnel at a pixel is the one worked
+    out for the raster position two clocks before: two pixels to the left, or for a line's first
+    two pixels the last two positions of the line above.  ('before' is the previous frame's
+    setup: the very first pixel is worked out before the sequencer has stepped.)"""
+    raster_x = np.where(X >= 2, X - 2, X + 798)
+    raster_y = np.where(X >= 2, Y, np.where(Y >= 1, Y - 1, 524 & 511))      # the light engine sees 9 bits of the line
+    old = (Y == 0) & (X == 0)
+    center_x = np.where(old, before["center_x"], setup["center_x"])
+    center_y = np.where(old, before["center_y"], setup["center_y"])
+    r, theta = cordic(raster_x - center_x, raster_y - center_y)
+    log = log128(r)
+    around = (((theta + turn) & 4095) >> 5) & 63
+    along = (((log - ((frame << 1) & 2047)) & 2047) >> 3) & 31
+    words = np.asarray(memory, dtype=np.int64)
+    texel = (words[256 + along * 8 + (around >> 3)] >> (28 - 4 * (around & 7))) & 15
+    packed = words[texel] & 0x3FFFF
+    color = np.stack([(packed >> 12) & 63, (packed >> 6) & 63, packed & 63], axis=-1)
+    level = np.where(log >= 1024, 0, np.minimum((1024 - log) >> 6, 15))
+    return at_level(color, level)
+
+
 # ---------------------------------------------------------------- one frame
 def render(frame, setup=None, backdrop=None, planes_off=False):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts

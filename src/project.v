@@ -111,6 +111,8 @@ module tt_um_pettit_flying_prisms_fancy (
     wire [9:0]  script_center_x;
     wire [8:0]  script_center_y;
     wire [14:0] frame_number;
+    wire [11:0] polar_theta;                // the light engine's angle and log-distance, for the tunnel
+    wire [10:0] polar_log;
 
     fp_top top (
         .clk           (pixel_clk),
@@ -130,7 +132,9 @@ module tt_um_pettit_flying_prisms_fancy (
         .script_center_on (script_center_on),
         .script_center_x  (script_center_x),
         .script_center_y  (script_center_y),
-        .frame_number     (frame_number)
+        .frame_number     (frame_number),
+        .polar_theta      (polar_theta),
+        .polar_log        (polar_log)
     );
 
     // ==============================================================================================
@@ -179,6 +183,8 @@ module tt_um_pettit_flying_prisms_fancy (
         .raster_x       (raster_x),
         .raster_y       (raster_y),
         .frame_number   (frame_number),
+        .polar_theta    (polar_theta),
+        .polar_log      (polar_log),
         .flash_present  (flash_present),
         .flash_valid    (flash_valid),
         .flash_nibble   (flash_nibble),

@@ -60,5 +60,26 @@ for i, f in enumerate(frames):
         y, x = np.argwhere(got[i] != want)[0]
         print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
     bad += wrong
+
+# Program 3: the tunnel.
+blocks, setups = flash_image.tunnel_show()
+memory = flash_image.tunnel_memory()
+frames = [2, 20, 60, 100, 180]
+raw = build / "player_tunnel.raw"
+env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([str(build / "obj_player" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 3, the tunnel: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+for i, f in enumerate(frames):
+    s = setups[f]
+    levels = fancy.render(f, setup=s, backdrop=fancy.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4]), planes_off=True)
+    want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
+    wrong = int((got[i] != want).sum())
+    print(f"   frame {f} (light age {s['age']}, axis at {s['center_x']},{s['center_y']}, turned {blocks[f - 1][4]}): {wrong} mismatching pixels")
+    if wrong:
+        y, x = np.argwhere(got[i] != want)[0]
+        print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
+    bad += wrong
 print("PASS: the programs from the flash match the model on every pixel" if bad == 0 else "FAIL")
 sys.exit(bad != 0)

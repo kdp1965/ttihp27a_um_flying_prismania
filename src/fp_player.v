@@ -29,7 +29,21 @@
  *              nibble  4      flags: bit 0 the light is centered where the block says, bit 1 the
  *                             prisms are left out of the picture
  *              nibbles 5..9   the center: x in ten bits, y in nine, and a spare bit
- *            The flags and the center of block f hold through frame f + 1.
+ *              nibbles 10..12 the tunnel's turn, an angle in 4096ths of a turn (program 3)
+ *            The flags, the center and the turn of block f hold through frame f + 1.
+ *
+ * Program 3, a flight down a tunnel: a script as in program 2, and no stream.
+ *   memory   words 0..15: 16 colors.  Words 256..511: the tunnel's wall, 32 rows along by 64
+ *            texels around, a nibble each, eight to a word, the first in the top nibble.
+ *   The light engine works out, for every pixel, its angle around the light's center and the
+ *   logarithm of its distance from it.  Around a tunnel's axis those are the wall's two
+ *   coordinates: the angle is the way around, and each octave nearer the middle of the screen is
+ *   the same stretch of wall further off.  So the angle, turned by what the script says, and the
+ *   log-distance, with the frame number added to make the flight, address the wall; the texel addresses its
+ *   color; and the color is dimmed one brightness level for every half octave of distance
+ *   inside a radius of 256.  Two uses of the memory in one pixel: its two slots.
+ *   The two lookups take two clocks more than the light engine did, so the tunnel at a pixel is
+ *   the one worked out for the raster position two clocks before (two pixels to the left).
  *
  * Clocks.  The player's own registers run on the picture's clock.  The memory runs on the fast
  * clock, so it can be used twice in every pixel: once on the clock edge the picture does not
@@ -52,6 +66,8 @@ module fp_player (
     input  wire [9:0]  raster_x,            // 0..799, the picture is 0..639
     input  wire [9:0]  raster_y,            // 0..524, the picture is 0..479
     input  wire [14:0] frame_number,        // which picture this is
+    input  wire [11:0] polar_theta,         // the light engine's angle for the raster position two clocks back, 4096 per turn
+    input  wire [10:0] polar_log,           // 128 * log2 of its distance from the light's center
 
     // ---- the flash reader
     input  wire        flash_present,
@@ -71,6 +87,8 @@ module fp_player (
     output wire [9:0]  script_center_x,
     output wire [8:0]  script_center_y
 );
+`include "fp_levels.vh"
+
     localparam [1:0] WAITING = 2'd0;        // no flash yet, or program 0
     localparam [1:0] ASKING  = 2'd1;        // the read of the memory's contents has been asked for
     localparam [1:0] LOADING = 2'd2;        // copying the 2 KB into the memory
@@ -111,26 +129,49 @@ module fp_player (
     // ==============================================================================================
     //
     // Between the last line of a frame and the read of the next frame's picture, the same flash
-    // reader fetches the frame's script block: ten nibbles, shifted into one register.
+    // reader fetches the frame's script block: thirteen nibbles, shifted into one register.
 
-    wire        scripted      = program_select == 3'd2;
+    wire        tunnel        = program_select == 3'd3;
+    wire        pictured      = program_select == 3'd1 || program_select == 3'd2;
+    wire        scripted      = program_select == 3'd2 || tunnel;
     wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
-    reg  [39:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare}
+    reg  [51:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare, turn[11:0]}
     reg  [3:0]  script_left;                // nibbles of the block still to come
 
     assign script_on        = state == SHOWING && scripted;
-    assign script_random    = script_block[39:24];
-    assign script_center_on = script_on && script_block[20];
-    assign planes_off       = script_on && streaming && script_block[21];
-    assign script_center_x  = script_block[19:10];
-    assign script_center_y  = script_block[9:1];
+    assign script_random    = script_block[51:36];
+    assign script_center_on = script_on && script_block[32];
+    assign planes_off       = script_on && streaming && script_block[33];
+    assign script_center_x  = script_block[31:22];
+    assign script_center_y  = script_block[21:13];
+    wire [11:0] script_turn = script_block[11:0];
 
     // The player wants a nibble on this clock edge, and there is one.
-    wire        wanted  = (state == LOADING) || (state == SHOWING && (in_picture || script_left != 4'd0));
+    wire        wanted  = (state == LOADING) || (state == SHOWING && ((pictured && in_picture) || script_left != 4'd0));
     wire        use_now = wanted && flash_valid;
 
-    // The picture replaces the sky from the first frame whose stream was asked for at its start.
+    // The player's backdrop replaces the sky from the first whole frame after the program began.
     assign backdrop_on = state == SHOWING && streaming;
+
+    // ==============================================================================================
+    // Program 3: the tunnel's wall
+    // ==============================================================================================
+
+    // The wall is turned by the script's angle, and slides two log units a frame (an octave,
+    // which is sixteen texels, in 64 frames).  Both wrap.
+    wire [11:0] turned       = polar_theta + script_turn;
+    wire [10:0] flown        = polar_log - {frame_number[9:0], 1'b0};
+    wire [5:0]  around       = turned[10:5];            // 64 texels in half a turn: the wall goes around twice
+    wire [4:0]  along        = flown[7:3];              // 8 log units a texel: 32 rows in two octaves
+    wire [8:0]  wall_address = {1'b1, along, around[5:3]};
+
+    // How far off, as a brightness level: a radius of 256 (log 1024) and beyond is full
+    // brightness; each 64 log units (half an octave) nearer the middle is a level dimmer.
+    wire [10:0] inward       = 11'd1024 - polar_log;
+    wire [3:0]  level_now    = polar_log[10]      ? 4'd0
+                             : (inward[10] ? 4'd15 : inward[9:6]);
+    reg  [3:0]  wall_level;                             // the level of the texel whose color is being looked up
+
 
     // ==============================================================================================
     // The memory
@@ -138,17 +179,23 @@ module fp_player (
 
     wire [31:0] memory_out;
 
-    // Slot A (phase low): the word waiting to be written.  Slot B (phase high): the color of the
-    // nibble being used.
+    // Slot A (phase low): the word waiting to be written, or, for the tunnel, the word of the
+    // wall this pixel falls in.  Slot B (phase high): a color, of the nibble from the flash or
+    // of the tunnel's texel, which is picked out of slot A's word by its place in it.
     wire        slot_a_write = !phase && write_now;
-    wire        slot_b_read  =  phase && state == SHOWING && use_now;
+    wire        slot_a_wall  = !phase && state == SHOWING && tunnel;
+    wire        slot_b_read  =  phase && state == SHOWING && (tunnel || use_now);
+    wire [31:0] wall_shifted = memory_out << {around[2:0], 2'b00};
+    wire [3:0]  wall_texel   = wall_shifted[31:28];
+    wire [8:0]  slot_a_address = write_now ? write_address : wall_address;
+    wire [8:0]  slot_b_address = {5'd0, tunnel ? wall_texel : flash_nibble};
 
     RM_IHPSG13_1P_512x32_c2_bm_bist sram (
         .A_CLK       (fast_clk),
-        .A_MEN       (slot_a_write || slot_b_read),
+        .A_MEN       (slot_a_write || slot_a_wall || slot_b_read),
         .A_WEN       (slot_a_write),
-        .A_REN       (slot_b_read),
-        .A_ADDR      (phase ? {5'd0, flash_nibble} : write_address),
+        .A_REN       (slot_a_wall || slot_b_read),
+        .A_ADDR      (phase ? slot_b_address : slot_a_address),
         .A_DIN       (write_word),
         .A_DLY       (1'b1),
         .A_DOUT      (memory_out),
@@ -163,6 +210,16 @@ module fp_player (
         .A_BIST_BM   (32'd0)
     );
 
+    // Slot B's answer, a color, is on the memory's output only until slot A is used again half a
+    // pixel later (the tunnel uses slot A in every pixel).  So it is caught on that edge, by a
+    // register on the fast clock, and the picture's side takes it from there.
+    reg  [17:0] color_held;
+
+    always @(posedge fast_clk) begin
+        if (!phase)
+            color_held <= memory_out[17:0];
+    end
+
     always @(posedge clk) begin
         if (!reset_n) begin
             state          <= WAITING;
@@ -176,13 +233,15 @@ module fp_player (
             write_address  <= 9'd0;
             write_word     <= 32'd0;
             backdrop       <= 18'd0;
-            script_block   <= 40'd0;
+            wall_level     <= 4'd0;
+            script_block   <= 52'd0;
             script_left    <= 4'd0;
         end else begin
             flash_start <= 1'b0;
             flash_take  <= use_now;
             write_now   <= 1'b0;
-            backdrop    <= memory_out[17:0];
+            wall_level  <= level_now;
+            backdrop    <= tunnel ? at_level(color_held, wall_level) : color_held;
 
             case (state)
                 // A flash has answered and a program is chosen: ask for its memory contents.
@@ -220,16 +279,18 @@ module fp_player (
                     if (scripted && script_begins) begin
                         flash_start   <= 1'b1;
                         flash_address <= program_base + 24'h040000 + {9'd0, frame_number[11:0], 3'b000};
-                        script_left   <= 4'd10;
+                        script_left   <= 4'd13;
                     end
                     if (script_left != 4'd0 && use_now) begin
-                        script_block <= {script_block[35:0], flash_nibble};
+                        script_block <= {script_block[47:0], flash_nibble};
                         script_left  <= script_left - 4'd1;
                     end
                     if (frame_begins) begin
-                        streaming     <= 1'b1;
-                        flash_start   <= 1'b1;
-                        flash_address <= program_base + 24'h000800;
+                        streaming <= 1'b1;
+                        if (pictured) begin
+                            flash_start   <= 1'b1;
+                            flash_address <= program_base + 24'h000800;
+                        end
                     end
                 end
             endcase

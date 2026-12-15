@@ -70,7 +70,9 @@ module fp_core (
     input  wire        script_center_on,    // ... and the light is centered where the script says
     input  wire [9:0]  script_center_x,
     input  wire [8:0]  script_center_y,
-    output wire [5:0]  rgb                  // {{red[1:0], green[1:0], blue[1:0]}}
+    output wire [5:0]  rgb,                 // {{red[1:0], green[1:0], blue[1:0]}}
+    output wire [11:0] polar_theta,         // the light engine's angle and log-distance, for the player's tunnel
+    output wire [10:0] polar_log
 );
     // The per-frame setup, from the sequencer to the picture.
 {chr(10).join(wire(w, n) for w, n in setup)}
@@ -86,7 +88,7 @@ module fp_core (
     fp_frame picture (
 {connections(["clk", "pixel_x", "pixel_y", "frame", "backdrop_on", "backdrop", "planes_off"])}
 {connections(names)}
-{connections(["rgb"]).rstrip(",")}
+{connections(["rgb", "polar_theta", "polar_log"]).rstrip(",")}
     );
 
 endmodule

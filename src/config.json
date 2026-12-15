@@ -44,6 +44,14 @@
   "//": "p5 (a second repair after global routing): no better either, 12 pins over (worst 2.77 ns); taken out again.  The slow nets",
   "//": "are ordinary drive-1 gates whose wires come out longer once routed; even at the typical corner they reach 1.85 ns.",
   "//": "p6: let the repair steps look at the slow corner too, as the PRISM project does.",
+  "//": "p6 (the whole player so far: flash reader, programs 1 and 2, the scripted sequencer; repair at both corners): synthesis",
+  "//": "351.5k um2, cells 378.2k (76.8%), 1.25 m of wire, routed in 8 iterations; KLayout DRC 0, LVS clean, antenna 0; worst setup",
+  "//": "slack +2.70 ns in the picture and +10.5 ns on the fast clock; hold +0.085 ns.  The slow nets are NOT cleared: 23 pins over",
+  "//": "the library's limit at the slow corner (worst 3.03 ns).  Four settings tried now; still open.",
+  "//": "Why none of that worked: the repair does clear them (5,664 after placement, 0 after the repair), on its estimate of the",
+  "//": "wires.  They come back with the real routes (78 after global routing, 677 pins after detailed routing).  p7: a limit on",
+  "//": "wire length, so long wires are buffered whatever their estimated edge.  (The limit was off: 0.)",
+  "DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
   "MAX_TRANSITION_CONSTRAINT": 1.2,
   "PNR_CORNERS": ["nom_typ_1p20V_25C", "nom_slow_1p08V_125C"],
 
@@ -90,7 +98,7 @@
         ]
       },
       "instances": {
-        "player_ram.sram": {
+        "player.sram": {
           "location": [
             3.36,
             3.78
@@ -101,8 +109,8 @@
     }
   },
   "PDN_MACRO_CONNECTIONS": [
-    "player_ram\\.sram VPWR VGND VDD! VSS!",
-    "player_ram\\.sram VPWR VGND VDDARRAY! VSS!"
+    "player\\.sram VPWR VGND VDD! VSS!",
+    "player\\.sram VPWR VGND VDDARRAY! VSS!"
   ],
   "PDN_CFG": "dir::pdn_cfg.tcl",
   "PDN_VSPACING": 3.52,
