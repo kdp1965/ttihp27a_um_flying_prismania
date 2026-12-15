@@ -49,7 +49,7 @@ check_buttons: build/obj_top/Vfp_top
 
 # The same checks through the Tiny Tapeout wrapper's pins (src/project.v).
 # (FP_SRAM_MODEL: the player's SRAM as a plain model; without it the file only declares the macro)
-TT = $(S)/project.v $(S)/fp_top.v $(S)/fp_video.v $(S)/fp_player_ram.v $(S)/fp_sram_512x32.v $(DESIGN)
+TT = $(S)/project.v $(S)/fp_clock_gate.v $(S)/fp_top.v $(S)/fp_video.v $(S)/fp_player_ram.v $(S)/fp_sram_512x32.v $(DESIGN)
 build/obj_tt/Vtt_um_pettit_flying_prisms_fancy: $(TT) $(HEADERS) tb_top.cpp Makefile
 	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL --top-module tt_um_pettit_flying_prisms_fancy --Mdir build/obj_tt $(TT) tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)
 check_tt: build/obj_tt/Vtt_um_pettit_flying_prisms_fancy

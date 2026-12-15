@@ -4,15 +4,19 @@
 //   - dumps the RGB222 pixels of the requested frames (ascending), one byte per pixel (00rrggbb).
 //   tb_top OUT.raw [freeze=A:B] [burst=A:B] FRAME [FRAME ...]
 //     freeze=A:B / burst=A:B hold that button down during raster frames A..B-1.
-// After reset the raster starts at the blanking before the first picture (pixel 640 of line
-// 524), and the pins are three clocks behind the raster.
+// After reset the raster starts in the blanking before the first picture, on line 524.  The
+// bench does not count clocks from reset to find it: it waits for that line's sync pulse, which
+// begins at pixel 656.
+// With FP_DOUBLE=1 in the environment (the wrapper only) it sets ui_in[7] and gives the chip two
+// clocks for every pixel: the picture must be the same.
 #include <cstdio>
 #include <cstdlib>
 // Built with -DTT_TOP it drives the Tiny Tapeout wrapper instead, through ui_in and uo_out.
 #ifdef TT_TOP
 #include "Vtt_um_pettit_flying_prisms_fancy.h"
 typedef Vtt_um_pettit_flying_prisms_fancy Top;
-static void buttons(Top* t, bool freeze, bool burst) { t->ui_in = (freeze ? 1 : 0) | (burst ? 2 : 0); t->ena = 1; t->uio_in = 0; }
+static int double_rate = 0;
+static void buttons(Top* t, bool freeze, bool burst) { t->ui_in = (freeze ? 1 : 0) | (burst ? 2 : 0) | (double_rate ? 0x80 : 0); t->ena = 1; t->uio_in = 0; }
 static int hsync_pin(Top* t) { return (t->uo_out >> 7) & 1; }
 static int vsync_pin(Top* t) { return (t->uo_out >> 3) & 1; }
 static int rgb_pins(Top* t) {       // Tiny VGA Pmod order back to 00rrggbb
@@ -22,14 +26,23 @@ static int rgb_pins(Top* t) {       // Tiny VGA Pmod order back to 00rrggbb
 #else
 #include "Vfp_top.h"
 typedef Vfp_top Top;
+static int double_rate = 0;
 static void buttons(Top* t, bool freeze, bool burst) { t->freeze = freeze; t->burst_request = burst; }
 static int hsync_pin(Top* t) { return t->hsync; }
 static int vsync_pin(Top* t) { return t->vsync; }
 static int rgb_pins(Top* t) { return t->rgb; }
 #endif
 
+// One pixel's worth of clocks.
+static void step(Top* top) {
+    for (int i = 0; i <= double_rate; i++) { top->clk = 0; top->eval(); top->clk = 1; top->eval(); }
+}
+
 int main(int argc, char** argv) {
     Top* top = new Top;
+#ifdef TT_TOP
+    double_rate = getenv("FP_DOUBLE") && atoi(getenv("FP_DOUBLE"));
+#endif
     FILE* out = fopen(argv[1], "wb");
     int freeze_from = -1, freeze_to = -1, burst_from = -1, burst_to = -1, first = 2;
     while (first < argc && (argv[first][0] == 'f' || argv[first][0] == 'b')) {
@@ -39,15 +52,18 @@ int main(int argc, char** argv) {
     }
     buttons(top, false, false);
     top->rst_n = 0;
-    for (int i = 0; i < 4; i++) { top->clk = 0; top->eval(); top->clk = 1; top->eval(); }
+    for (int i = 0; i < 8; i++) step(top);
     top->rst_n = 1;
-    for (int i = 0; i < 2; i++) { top->clk = 0; top->eval(); top->clk = 1; top->eval(); }     // the pipeline's two clocks
+    // Find the raster: line 524's sync pulse starts at pixel 656.
+    int waited = 0;
+    while (hsync_pin(top) && waited++ < 2000) step(top);
+    if (hsync_pin(top)) { printf("no sync pulse after reset\n"); return 1; }
     int want = first, last = atoi(argv[argc - 1]);
     long sync_errors = 0, blank_errors = 0, clocks = 0;
-    int x = 640, y = 524, n = -1;                       // the raster position now leaving the pins
+    int x = 657, y = 524, n = -1;                       // the raster position the pins will show after the next step
     while (n <= last) {
         buttons(top, n >= freeze_from && n < freeze_to, n >= burst_from && n < burst_to);
-        top->clk = 0; top->eval(); top->clk = 1; top->eval();     // the pins now show (x, y)
+        step(top);                                                // the pins now show (x, y)
         clocks++;
         bool hsync = !(x >= 656 && x < 752), vsync = !(y >= 490 && y < 492);
         if (hsync_pin(top) != hsync || vsync_pin(top) != vsync) sync_errors++;

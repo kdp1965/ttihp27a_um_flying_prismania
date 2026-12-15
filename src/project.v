@@ -27,6 +27,48 @@ module tt_um_pettit_flying_prisms_fancy (
     input  wire       rst_n     // active low
 );
     // ==============================================================================================
+    // The two clocks
+    // ==============================================================================================
+    //
+    // The picture needs one clock per pixel: 25.175 MHz.  The flash delivers a nibble for every
+    // two clocks of whatever clocks its controller (the SPI clock is a flop that toggles), so to
+    // get a nibble per pixel the chip can be run twice as fast, at 50.35 MHz, with ui_in[7] high.
+    // A clock gate then passes every other pulse to the picture's logic, which never knows the
+    // difference:
+    //
+    //   ui_in[7] low    clk is 25.175 MHz; the gate is always open; pixel_clk is clk
+    //   ui_in[7] high   clk is 50.35 MHz;  the gate opens on alternate clocks; pixel_clk is half of it
+    //
+    // 'phase' says which of the two fast clocks this is.  The gate looks at its enable while
+    // the clock is low, so the pulse after a clock that left 'phase' high is the one that passes.
+    //
+    // Reset.  The reset pin has no fixed timing against the clock, so it goes through two flops
+    // first, and everything uses 'reset_n'.  The picture's flops reset on a clock edge (their
+    // reset is synchronous), so while the chip is in reset the gate is held open for them.  When
+    // 'reset_n' rises, 'phase' is 0: the next fast clock is not passed, the one after it is, and
+    // by then 'reset_n' has been steady for two clocks.
+
+    wire      double_rate = ui_in[7];       // a strap: set before reset, then left alone
+    reg [1:0] reset_sync;
+    wire      reset_n     = reset_sync[1];
+    reg       phase;
+    wire      pixel_clk;
+
+    always @(posedge clk) begin
+        reset_sync <= {reset_sync[0], rst_n};
+        if (!reset_n)
+            phase <= 1'b0;
+        else
+            phase <= !phase;
+    end
+
+    fp_clock_gate pixel_gate (
+        .clk       (clk),
+        .enable    (!double_rate || phase || !reset_n),
+        .gated_clk (pixel_clk)
+    );
+
+    // ==============================================================================================
     // The buttons
     // ==============================================================================================
     //
@@ -38,8 +80,8 @@ module tt_um_pettit_flying_prisms_fancy (
     reg [1:0] freeze_sync;
     reg [1:0] starburst_sync;
 
-    always @(posedge clk) begin
-        if (!rst_n) begin
+    always @(posedge pixel_clk) begin
+        if (!reset_n) begin
             freeze_sync    <= 2'b00;
             starburst_sync <= 2'b00;
         end else begin
@@ -57,8 +99,8 @@ module tt_um_pettit_flying_prisms_fancy (
     wire [5:0] rgb;                         // {red[1:0], green[1:0], blue[1:0]}
 
     fp_top top (
-        .clk           (clk),
-        .rst_n         (rst_n),
+        .clk           (pixel_clk),
+        .rst_n         (reset_n),
         .freeze        (freeze_sync[1]),
         .burst_request (starburst_sync[1]),
         .hsync         (hsync),
@@ -72,8 +114,8 @@ module tt_um_pettit_flying_prisms_fancy (
     // The player's memory (a fit trial: see fp_player_ram.v)
     // ==============================================================================================
     //
-    //   ui_in[7]   load: take nibbles from the flash data pins into the memory
-    //   ui_in[6]   show: draw the memory in place of the picture
+    //   ui_in[6]   load: take nibbles from the flash data pins into the memory
+    //   ui_in[5]   show: draw the memory in place of the picture
     //
     // The flash's four data lines on the Tiny Tapeout QSPI Pmod are uio[1], [2], [4] and [5].
 
@@ -83,11 +125,11 @@ module tt_um_pettit_flying_prisms_fancy (
     wire [3:0] texel;
 
     fp_player_ram player_ram (
-        .clk         (clk),
-        .rst_n       (rst_n),
-        .load        (ui_in[7]),
+        .clk         (pixel_clk),
+        .rst_n       (reset_n),
+        .load        (ui_in[6]),
         .nibble_in   ({uio_in[5], uio_in[4], uio_in[2], uio_in[1]}),
-        .show        (ui_in[6]),
+        .show        (ui_in[5]),
         .raster_x    (raster_x),
         .raster_y    (raster_y),
         .texel_valid (texel_valid),
@@ -116,6 +158,6 @@ module tt_um_pettit_flying_prisms_fancy (
     assign uio_oe  = 8'd0;
 
     // Inputs this design does not use, gathered so the tools do not warn about them.
-    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], ui_in[5:2], 1'b0};
+    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], ui_in[4:2], 1'b0};
 
 endmodule
