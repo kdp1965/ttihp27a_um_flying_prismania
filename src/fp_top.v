@@ -42,6 +42,16 @@ module fp_top (
     input  wire [9:0]  script_center_x,
     input  wire [8:0]  script_center_y,
     input  wire        star_half,          // the player's script: shooting stars at half speed
+    input  wire        sprites_on,         // the player flies sprites in place of the prisms (see fp_frame.v)
+    input  wire [26:0] sprite_colors,
+    input  wire [1:0]  near_sprite_texel,
+    input  wire [1:0]  middle_sprite_texel,
+    output wire        near_sprite_there,
+    output wire [8:0]  near_sprite_word,
+    output wire [3:0]  near_sprite_place,
+    output wire        middle_sprite_there,
+    output wire [8:0]  middle_sprite_word,
+    output wire [3:0]  middle_sprite_place,
     output wire [14:0] frame_number,       // which picture: the player's script is read by it
     output wire [11:0] polar_theta,        // the light engine's angle and log-distance, for the player's tunnel
     output wire [10:0] polar_log
@@ -103,6 +113,16 @@ module fp_top (
         .script_center_x  (script_center_x),
         .script_center_y  (script_center_y),
         .star_half        (star_half),
+        .sprites_on          (sprites_on),
+        .sprite_colors       (sprite_colors),
+        .near_sprite_texel   (near_sprite_texel),
+        .middle_sprite_texel (middle_sprite_texel),
+        .near_sprite_there   (near_sprite_there),
+        .near_sprite_word    (near_sprite_word),
+        .near_sprite_place   (near_sprite_place),
+        .middle_sprite_there (middle_sprite_there),
+        .middle_sprite_word  (middle_sprite_word),
+        .middle_sprite_place (middle_sprite_place),
         .rgb           (rgb_now),
         .polar_theta   (polar_theta),
         .polar_log     (polar_log)

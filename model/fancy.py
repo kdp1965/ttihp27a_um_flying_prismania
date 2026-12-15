@@ -297,9 +297,10 @@ def plus(du, dv, arm):
     """A small four-point glint: horizontal arm 'arm', vertical arm a little longer."""
     return ((dv == 0) & (np.abs(du) <= arm)) | ((du == 0) & (np.abs(dv) <= arm + (arm >> 2) + 1))
 
-def bird_plane(speed, frame):
-    """One depth plane (all birds of one speed): (opaque, paint, additive light saturated at 63).
-    This is what rtl/fp_bird_plane.v computes, operation for operation."""
+def bird_space(speed, frame):
+    """The first stage of a depth plane: for every pixel, whether one of the plane's birds has it
+    in its box (hit), where the pixel is in that bird's space (u, v), where the bird is in its
+    wing beat and in its pyramid's rocking (flap, spin), and the bird's constants (sel)."""
     plane = PLANES[speed]
     sx, sy = scroll(speed, frame)
     wx, wy = (X + sx) % W, (Y - sy) % H
@@ -323,6 +324,15 @@ def bird_plane(speed, frame):
     tilt = TILT[((spin + 16) >> 4) & 15]
     u = (fine_u + ((tilt * fine_v) >> 4) + 4) >> 3                      # bird space, about +-120
     v = (fine_v - ((tilt * fine_u) >> 4) + 4) >> 3
+
+    return hit, u, v, flap, spin, sel
+
+
+def bird_plane(speed, frame):
+    """One depth plane (all birds of one speed): (opaque, paint, additive light saturated at 63).
+    This is what rtl/fp_bird_plane.v computes, operation for operation."""
+    plane = PLANES[speed]
+    hit, u, v, flap, spin, sel = bird_space(speed, frame)
 
     # Wings, mirrored about the bird's center line.
     if plane.get("wing_turns"):
@@ -398,6 +408,52 @@ def composite(speed, frame, color):
     opaque, paint, light = bird_plane(speed, frame)
     blended = (color >> 2) + paint - (paint >> 2) if speed == 1 else paint
     color[...] = np.minimum(np.where(opaque[..., None], blended, color) + light, 63)
+
+def sprite_texels(speed, frame, memory):
+    """A player's sprite on one plane (program 5): the texel, 0..3, at every pixel.
+
+    The memory is one sheet of four poses of a picture, each 64 texels across by 32 down, two
+    bits a texel (0: nothing here), sixteen to a word, the first in the top two bits: word
+    {pose, row, the column's top two bits}.  The sheet covers bird space from -128 to 127 across
+    and -64 to 63 down, four bird-space pixels to a texel.  The pose goes 0 1 2 3 3 2 1 0 through
+    a wing beat.  The sheet's last word is not picture: it holds the colors (sprite_colors).
+
+    The chip keeps nine bits of u and v, sign included, which is all a bird's box can hold."""
+    hit, u, v, flap, _, _ = bird_space(speed, frame)
+    u, v = ((u + 256) & 511) - 256, ((v + 256) & 511) - 256
+    there = hit & (u >= -128) & (u < 128) & (v >= -64) & (v < 64)
+    pose = ((flap & 255) >> 5) & 3
+    pose = np.where(flap & 128, 3 - pose, pose)
+    column, row = ((u + 128) >> 2) & 63, ((v + 64) >> 2) & 31
+    word = pose * 128 + row * 4 + (column >> 4)
+    words = np.asarray(memory, dtype=np.int64)
+    texel = (words[word] >> (30 - 2 * (column & 15))) & 3
+    return np.where(there & (word != 511), texel, 0)
+
+
+def sprite_colors(memory):
+    """A sprite's three colors, from the low 27 bits of the memory's last word: nine bits each
+    ({red, green, blue}, three bits a channel, texel 1's in the low nine), each channel's three
+    bits written twice to make six.  Returns the palette, entry 0 unused."""
+    packed = int(memory[511]) & 0x7FFFFFF
+    palette = [(0, 0, 0)]
+    for n in range(3):
+        nine = (packed >> (9 * n)) & 511
+        palette.append(tuple(((nine >> shift) & 7) * 9 for shift in (6, 3, 0)))
+    return np.array(palette, dtype=np.int32)
+
+
+def composite_sprites(frame, color, memory):
+    """Lay a player's sprites over the picture so far: the middle plane's, then the near one's.
+    No far plane: the memory has two reads a pixel, one for each of these.  The middle plane's
+    texel reaches the picture a pixel late (it is read in the second of the two), so its sprites
+    stand one pixel to the right of where the plane has them, and the first column has none."""
+    palette = sprite_colors(memory)
+    middle = np.zeros((H, W), dtype=np.int64)
+    middle[:, 1:] = sprite_texels(2, frame, memory)[:, :-1]
+    for texel in (middle, sprite_texels(3, frame, memory)):
+        color[...] = np.where((texel > 0)[..., None], palette[texel], color)
+
 
 # ---------------------------------------------------------------- light: beams, spray, starburst
 def smooth(v):
@@ -907,17 +963,21 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False):
 
 
 # ---------------------------------------------------------------- one frame
-def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False):
+def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False, sprites=None):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts
     out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds.
     Pass a backdrop (H x W x 3, six bits a channel) for a player program whose own picture takes
-    the place of the sky and the stars."""
+    the place of the sky and the stars.  Pass sprites (the memory's 512 words) for a program that
+    flies its own picture in place of the prisms."""
     setup = setup or sequence_setup(frame)
     star_frame = frame % STAR_PERIOD
     frame %= PERIOD
     color = np.minimum(sky() + stars(star_frame), 63) if backdrop is None else np.array(backdrop, dtype=np.int32)
-    for speed in (() if planes_off else (1, 2, 3)):
-        composite(speed, frame, color)
+    if sprites is not None:
+        composite_sprites(frame, color, sprites)
+    else:
+        for speed in (() if planes_off else (1, 2, 3)):
+            composite(speed, frame, color)
     color = np.minimum(color + (0 if light_off else impact_pixels(setup)) + star_pixels(setup["star_a_age"], setup["star_a_path"], setup["star_half_step"])
                        + star_pixels(setup["star_b_age"], setup["star_b_path"], setup["star_half_step"]), 63)
     return dither_rgb222(color)

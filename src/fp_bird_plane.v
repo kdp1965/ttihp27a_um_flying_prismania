@@ -55,7 +55,13 @@ module fp_bird_plane #(
     output wire        watch_here,          // (this one is not delayed: it is about the pixel going in)
     output reg         opaque,              // two clocks after the pixel goes in
     output reg  [17:0] paint,
-    output reg  [17:0] light
+    output reg  [17:0] light,
+    // For a player's sprite drawn in place of the prism (fp_frame.v): what the first stage found
+    // out about the pixel, one clock after it goes in.
+    output wire        sprite_hit,          // a bird's box covers the pixel
+    output wire [8:0]  sprite_u,            // where the pixel is in that bird's space (signed)
+    output wire [8:0]  sprite_v,
+    output wire [7:0]  sprite_flap          // where the bird is in its wing beat
 );
 `include "fp_signed.vh"
 `include "fp_colors.vh"
@@ -341,6 +347,11 @@ module fp_bird_plane #(
 
     wire signed [31:0] u              = sx9(u_held);
     wire signed [31:0] v              = sx9(v_held);
+
+    assign sprite_hit  = hit;
+    assign sprite_u    = u_held;
+    assign sprite_v    = v_held;
+    assign sprite_flap = flap_phase;
 
     // ==============================================================================================
     // Wings

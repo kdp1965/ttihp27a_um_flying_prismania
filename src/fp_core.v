@@ -24,6 +24,16 @@ module fp_core (
     input  wire [9:0]  script_center_x,
     input  wire [8:0]  script_center_y,
     input  wire        star_half,           // ... and the shooting stars fly at half speed
+    input  wire        sprites_on,          // the player flies sprites in place of the prisms (see fp_frame.v)
+    input  wire [26:0] sprite_colors,
+    input  wire [1:0]  near_sprite_texel,
+    input  wire [1:0]  middle_sprite_texel,
+    output wire        near_sprite_there,
+    output wire [8:0]  near_sprite_word,
+    output wire [3:0]  near_sprite_place,
+    output wire        middle_sprite_there,
+    output wire [8:0]  middle_sprite_word,
+    output wire [3:0]  middle_sprite_place,
     output wire [5:0]  rgb,                 // {red[1:0], green[1:0], blue[1:0]}
     output wire [11:0] polar_theta,         // the light engine's angle and log-distance, for the player's tunnel
     output wire [10:0] polar_log
@@ -144,6 +154,16 @@ module fp_core (
         .backdrop          (backdrop),
         .planes_off        (planes_off),
         .light_off         (light_off),
+        .sprites_on        (sprites_on),
+        .sprite_colors     (sprite_colors),
+        .near_sprite_texel (near_sprite_texel),
+        .middle_sprite_texel (middle_sprite_texel),
+        .near_sprite_there (near_sprite_there),
+        .near_sprite_word  (near_sprite_word),
+        .near_sprite_place (near_sprite_place),
+        .middle_sprite_there (middle_sprite_there),
+        .middle_sprite_word (middle_sprite_word),
+        .middle_sprite_place (middle_sprite_place),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),

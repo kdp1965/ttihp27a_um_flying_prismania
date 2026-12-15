@@ -18,6 +18,9 @@ script like program 2's moves the tunnel's axis and directs the light at its far
 
 Program 4 is the same flight with a wall of twice the detail in four colors: the Tiny Tapeout logo.
 
+Program 5 flies a picture of its own in place of the prisms: the memory is a sheet of four poses
+of it (sprites/pig.txt: flying pigs), and there is no stream and no script.
+
 Program 2 is a directed show: a script of eight bytes for each of 4,096 frames at p30000h, which
 the sequencer follows in place of its dice (fireworks(), below), and up to four pictures, at
 p00800h, p40800h, p80800h and pC0800h.  Its memory holds up to 32 sets of 16 colors; the script
@@ -524,6 +527,40 @@ def fine_tunnel_memory():
     return words
 
 
+SPRITE_KINDS = ".pdw"               # a sprite sheet's characters: nothing, and its three colors in order
+
+
+def sprite_sheet(name):
+    """A sprite sheet from model/sprites/NAME.txt: four poses, each 32 rows of 64 characters, with
+    a blank line between poses.  Returns the texels, 4 x 32 x 64, each 0..3."""
+    text = (pathlib.Path(__file__).resolve().parent / "sprites" / f"{name}.txt").read_text()
+    poses = [block.split("\n") for block in text.strip().split("\n\n")]
+    assert len(poses) == 4 and all(len(pose) == 32 and all(len(row) == 64 for row in pose) for pose in poses), "a sheet is four poses of 32 rows of 64"
+    return np.array([[[SPRITE_KINDS.index(texel) for texel in row] for row in pose] for pose in poses], dtype=np.int64)
+
+
+def sprite_memory(sheet, colors):
+    """Program 5's memory: the sheet, two bits a texel, sixteen to a word, the first in the top
+    two bits, word {pose, row, the column's top two bits}; and in the low 27 bits of the last
+    word the three colors, each (red, green, blue) with three bits a channel, texel 1's lowest.
+
+    The last word's sixteen texels (the last pose's last row, columns 48 to 63) are never drawn."""
+    assert not sheet[3, 31, 48:].any(), "the sheet's last sixteen texels are where the colors go"
+    words = [0] * 512
+    for pose in range(4):
+        for row in range(32):
+            for k in range(4):
+                words[pose * 128 + row * 4 + k] = int(sum(int(sheet[pose, row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
+    words[511] = sum(((r << 6) | (g << 3) | b) << (9 * n) for n, (r, g, b) in enumerate(colors))
+    return words
+
+
+def pig_memory():
+    """Program 5's memory: flying pigs.  Pink (texel 1), a darker pink for the outline, snout,
+    ear, legs and tail (2), and white wings (3); the eye is a hole the sky shows through."""
+    return sprite_memory(sprite_sheet("pig"), [(7, 4, 5), (4, 1, 2), (7, 7, 7)])
+
+
 def tunnel_show():
     """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
     tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
@@ -606,6 +643,8 @@ def image():
     data += program_tunnel(tunnel_memory(), tunnel_show()[0])
     data += bytes(0x400000 - len(data))
     data += program_tunnel(fine_tunnel_memory(), tunnel_show()[0])      # program 4: the same flight, the finer wall
+    data += bytes(0x500000 - len(data))
+    data += b"".join(int(w).to_bytes(4, "big") for w in pig_memory())   # program 5: sprites, which are all memory
     return bytes(data), palette[indices]
 
 

@@ -111,5 +111,25 @@ for i, f in enumerate(frames):
         y, x = np.argwhere(got[i] != want)[0]
         print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
     bad += wrong
+
+# Program 5: sprites in place of the prisms (flying pigs), over the chip's own sky, with the
+# chip's own events: the sequencer is not scripted, so the setup is the one of program 0.
+memory = flash_image.pig_memory()
+frames = [2, 40, 100] if gates else [2, 3, 40, 100, 200, 390]
+raw = build / "player_sprites.raw"
+env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="5", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 5, sprites in place of the prisms: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+for i, f in enumerate(frames):
+    levels = fancy.render(f, sprites=memory)
+    want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
+    wrong = int((got[i] != want).sum())
+    print(f"   frame {f}: {wrong} mismatching pixels")
+    if wrong:
+        y, x = np.argwhere(got[i] != want)[0]
+        print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
+    bad += wrong
 print("PASS: the programs from the flash match the model on every pixel" if bad == 0 else "FAIL")
 sys.exit(bad != 0)
