@@ -27,6 +27,21 @@ module tt_um_pettit_flying_prisms_fancy (
     input  wire       rst_n     // active low
 );
     // ==============================================================================================
+    // Reset
+    // ==============================================================================================
+    //
+    // The reset pin has no fixed timing against the clock.  Every flop of the design resets on a
+    // clock edge, and if they all looked at the pin itself, some could see it released one clock
+    // before others.  So the pin goes through two flops first and everything uses 'reset_n',
+    // which changes just after a clock edge like any other signal.
+
+    reg [1:0] reset_sync;
+    wire      reset_n = reset_sync[1];
+
+    always @(posedge clk)
+        reset_sync <= {reset_sync[0], rst_n};
+
+    // ==============================================================================================
     // The buttons
     // ==============================================================================================
     //
@@ -39,7 +54,7 @@ module tt_um_pettit_flying_prisms_fancy (
     reg [1:0] starburst_sync;
 
     always @(posedge clk) begin
-        if (!rst_n) begin
+        if (!reset_n) begin
             freeze_sync    <= 2'b00;
             starburst_sync <= 2'b00;
         end else begin
@@ -58,7 +73,7 @@ module tt_um_pettit_flying_prisms_fancy (
 
     fp_top top (
         .clk           (clk),
-        .rst_n         (rst_n),
+        .rst_n         (reset_n),
         .freeze        (freeze_sync[1]),
         .burst_request (starburst_sync[1]),
         .hsync         (hsync),
