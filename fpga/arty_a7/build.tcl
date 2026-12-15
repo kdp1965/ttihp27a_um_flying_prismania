@@ -31,7 +31,9 @@ if {$mode eq "synth"} { exit }
 set_property IOB TRUE [get_ports { jb[*] }]
 
 opt_design -directive ExploreWithRemap
-place_design -directive [envor FANCY_PLACE ExtraNetDelay_high]
+# (ExtraTimingOpt met timing by 0.001 ns on the build with the 15-bit frame counter; ExtraNetDelay_high,
+# which had met it by 0.015 ns before that change, missed by 1.04 ns.)
+place_design -directive [envor FANCY_PLACE ExtraTimingOpt]
 phys_opt_design -directive AggressiveExplore
 route_design -directive [envor FANCY_ROUTE Explore]
 phys_opt_design -directive AggressiveExplore
