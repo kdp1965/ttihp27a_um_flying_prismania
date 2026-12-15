@@ -22,9 +22,10 @@ The pixel clock is the board's 100 MHz through an MMCM: 100 x 9 / 35.75 =
 25.1748 MHz.
 
 Build of 2026-12-14 (Vivado 2024.1, XC7A35T-1L): 10,409 LUTs (50%), 892
-flops, 40 DSP blocks, no block RAM.  Timing is met with 0.015 ns to spare at
+flops, 40 DSP blocks, no block RAM.  Timing is met with 0.004 ns to spare at
 the slow corner, and only with the timing-driven settings in `build.tcl`: the
-default settings missed by 2.7 ns.  The longest path is the light engine after
+default settings missed by 2.7 ns, and placement directives differ by a
+nanosecond from build to build.  The longest path is the light engine after
 its polar converter, on through the compositor and the dither to the output
 register (about 53 logic levels).
 
@@ -63,5 +64,7 @@ port's transmit line low while it listens.  The board takes that as "hands
 off" and gives the chip no buttons, whatever the switches and JA say: a frozen
 or steered animation is not the one the simulation ran.
 
-2026-12-14: 719 consecutive frames (12 seconds from reset), every one 525
-lines of 800 clocks and every signature the simulation's.
+2026-12-14: 2,400 consecutive frames (40 seconds from reset, `make check SECONDS=40`
+after `make expected FRAMES=2400`), every one 525 lines of 800 clocks and every
+signature the simulation's.  That run goes through frame 2,048, where the prisms'
+loop wraps and the star field has to drift straight on.

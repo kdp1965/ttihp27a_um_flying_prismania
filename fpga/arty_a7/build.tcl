@@ -36,7 +36,11 @@ opt_design -directive ExploreWithRemap
 place_design -directive [envor FANCY_PLACE ExtraTimingOpt]
 phys_opt_design -directive AggressiveExplore
 route_design -directive [envor FANCY_ROUTE Explore]
-phys_opt_design -directive AggressiveExplore
+# A last optimization of the routed design.  (FANCY_POST_ROUTE: its directive, or "none" to leave it
+# out.  With AggressiveExplore Vivado 2024.1 died of a segmentation fault here on the build that
+# added the reset synchronizer; Explore is the default since.)
+set post_route [envor FANCY_POST_ROUTE Explore]
+if {$post_route ne "none"} { phys_opt_design -directive $post_route }
 write_checkpoint -force $out/post_route.dcp
 report_timing_summary -file $out/timing.rpt
 report_timing -max_paths 10 -nworst 1 -file $out/timing_paths.rpt
