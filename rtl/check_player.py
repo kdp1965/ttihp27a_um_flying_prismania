@@ -42,7 +42,7 @@ for delay in (0, 1, 2):
 # Program 2: the directed show.  The model's sequencer follows the same script, and the scene of
 # frame f is the one script frame f - 1 names: the city, a fade to black from frame 300, Paris.
 blocks2, setups = flash_image.fireworks()
-frames = [2, 40, 215, 312, 324, 331, 420, 437, 438]
+frames = [2, 12, 186, 196, 215, 1010, 1040, 1160, 1161]
 raw = build / "player_directed.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([str(build / "obj_player" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)

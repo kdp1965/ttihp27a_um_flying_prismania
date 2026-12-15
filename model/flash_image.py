@@ -188,40 +188,64 @@ def program_picture(indices, palette):
 SCRIPT_FRAMES = 4096
 
 
+SCENE_FRAMES = 2048                 # the show's round: the city, then Paris.  The script holds two.
+CITY_FRAMES = 1000                  # of each round, the city's part; its fade to black begins here
+FADE_FRAMES = 24                    # a fade: a scene's eight sets of colors, three frames each
+
+
+def in_city(frame):
+    """Is this frame in the city's part of the show (fireworks) or in Paris's (the shower)?"""
+    return frame % SCENE_FRAMES < CITY_FRAMES
+
+
 def scene_at(k):
     """The fireworks show's scene in the frame after script frame k: (picture, set of colors).
 
-    Each fade steps through a scene's eight sets, three frames a step: down to black, the other
-    picture, and up again."""
-    def fade(start):                                        # 0..15 across a fade that begins at 'start': 7 and 8 are black
-        return min(max((k - start) // 3, 0), 15)
-    to_paris, to_city = fade(300), fade(3700)
-    if to_city >= 8:
-        return 0, 15 - to_city                              # the city, coming up
-    if to_city > 0:
-        return 1, 8 + to_city                               # Paris, going down
-    if to_paris >= 8:
-        return 1, 8 + 15 - to_paris                         # Paris, coming up
-    return 0, to_paris                                      # the city, going down from frame 300
+    A round is 2,048 frames (34 seconds): the city comes up from black, stays until frame 1000 and
+    goes down to black; Paris comes up, stays, and is black again as the round ends.  Each fade
+    steps through a scene's eight sets of colors (0 full .. 7 black; Paris's are 8 .. 15), three
+    frames a step."""
+    at = (k + 1) % SCENE_FRAMES
+    paris = CITY_FRAMES + FADE_FRAMES                       # the picture changes at the black frame
+    if at < FADE_FRAMES:
+        return 0, 7 - at // 3                               # the city, coming up
+    if at < CITY_FRAMES:
+        return 0, 0
+    if at < paris:
+        return 0, (at - CITY_FRAMES) // 3                   # the city, going down
+    if at < paris + FADE_FRAMES:
+        return 1, 8 + 7 - (at - paris) // 3                 # Paris, coming up
+    if at < SCENE_FRAMES - FADE_FRAMES:
+        return 1, 8
+    return 1, 8 + (at - (SCENE_FRAMES - FADE_FRAMES)) // 3  # Paris, going down
 
 
 def fireworks():
-    """Program 2's script: fireworks over the city.
+    """Program 2's script: fireworks over the city, then a shower of shooting stars over Paris.
 
     The sequencer makes every choice from one 16-bit number a frame, and in a directed show the
     script supplies that number.  This runs the model's sequencer and, frame by frame, looks at
     what it is about to decide and hands it the number that decides it our way:
 
-      - every event is a starburst (the very first cannot be: the sequencer never opens with one);
+      - every event is a starburst;
       - its ray comes up from below, like a rocket's trail, a little to one side or the other;
       - the light is centered on a spot in the sky that the script names, not on a prism;
       - a shooting star crosses on an upward path a little after each burst;
       - the prisms are left out of the picture;
-      - the scene changes: the city for five seconds, a fade to black, Paris, and near the end of
-        the script a fade back to the city, which is where the script starts again;
-      - over Paris there are no fireworks but a shower of shooting stars: the events' light is
-        left out (the sequencer still runs them, unseen), and the script sends a star in once
-        a second, now and then two close together, falling to the left or to the right.
+      - over Paris there are no fireworks: the events' light is left out (the sequencer still
+        runs them, unseen), and the script sends a shooting star in once a second, now and then
+        two close together, falling to the left or to the right at half speed.
+
+    The script repeats, and the sequencer does not start again when it does.  So the script has
+    to leave the sequencer, at its last frame, as it found it at its first: about to choose an
+    event, with no shooting star in flight.  The length of an event is one of the things its
+    numbers decide (48 lengths, a frame apart), and the director picks the lengths so that an
+    event ends exactly at each change of scene and at the end of the script: none is cut off by
+    a fade, and every pass of the script is the same.
+
+    One event cannot be a starburst: the first after reset (the sequencer never opens with one).
+    It is asked to be a spray, so that it takes the same time on every pass, and its light is
+    left out: the show opens with two seconds of the city coming up before the first rocket.
 
     Returns the script as (number, flags, x, y, scene) per frame, and the sequencer's setup for every
     frame of a run that follows it, which is what the chip must draw."""
@@ -232,35 +256,83 @@ def fireworks():
         nonlocal state
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF
         return (state >> 12) % n
-    blocks, setups, event = [], [], -1
+
+    def over_at(k, number):
+        """The frame at which the sequencer is ready for its next event, if 'number' is the
+        event's last choice, made at frame k.  (Nothing later in the event depends on a number.)"""
+        trial = fancy.Sequencer()
+        trial.s = dict(machine.s)
+        trial.tick(k % fancy.PERIOD, script=(number, None, False))
+        while trial.s["phase"] != trial.CHOOSE_A:
+            k += 1
+            trial.tick(k % fancy.PERIOD, script=(0xFC00, None, False))
+        return k + 1
+
+    def can_fill(frames, shortest, longest):
+        """Can whole events, each between 'shortest' and 'longest' frames, fill 'frames' exactly?"""
+        return frames == 0 or any(n * shortest <= frames <= n * longest for n in range(1, frames // shortest + 1))
+
+    blocks, setups, event, hidden, star_due = [], [], -1, True, False
     for k in range(SCRIPT_FRAMES):
         s = machine.s
         setups.append(fancy.sequencer_outputs(s, k % fancy.STAR_PERIOD))
+        choosing = s["phase"] in (machine.CHOOSE_A, machine.CHOOSE_B, machine.CHOOSE_C)
         number = 0xFC00 | rand(1024)                    # bits 15..10 not all zero: no shooting star
         if s["phase"] == machine.CHOOSE_A:
-            event += 1
-            number = ((1 + rand(63)) << 10) | (rand(128) << 3)          # the seed; its low three bits zero ask for a starburst
+            # The event that starts here shows its light only over the city, and not at all if
+            # it is the script's first (which after reset cannot be a starburst).
+            hidden = k == 0 or not in_city(k)
+            event += 0 if hidden else 1
+            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (1 if k == 0 else 0)   # the seed; low three bits zero ask for a starburst
         elif s["phase"] == machine.CHOOSE_B:
             angle = 192 + rand(29) - 14                                 # 192 is straight up from below
             number = 0x8000 | (rand(64) << 9) | (rand(2) << 8) | angle  # the spray's bend, its side, the ray's angle
         elif s["phase"] == machine.CHOOSE_C:
-            number = ((1 + rand(63)) << 10) | (rand(4) << 8) | (rand(8) << 5) | (rand(4) << 3) | rand(8)
-        elif s["phase"] == machine.RUN and s["age"] == 12:
+            # This number sets two things that decide when the event is over: its length (bits
+            # 15..10: 48 lengths, a frame apart) and the prism the search for a target starts at
+            # (bits 4..0 XOR bits 14..10), which decides how long the search takes.  Take a pair
+            # that leaves, before the next change of scene (or the script's end), room for a
+            # whole number of events: with a margin of eight frames either way, because the
+            # events to come may not find their prisms as fast.  (Those are starbursts, which
+            # last 32 frames longer than a spray.)
+            rest = (rand(4) << 8) | (rand(8) << 5)                      # the spray's reach and spread
+            longer = 0 if s["burst"] else 32
+            change = min(c for c in (CITY_FRAMES, SCENE_FRAMES, SCENE_FRAMES + CITY_FRAMES, 2 * SCENE_FRAMES) if c > k)
+            def lasts(six):
+                return six - (six >> 2)
+            searched = {start: over_at(k, (1 << 10) | rest | (start ^ 1)) - lasts(1) for start in range(32)}
+            over = {(six, start): searched[start] + lasts(six) for six in range(1, 64) for start in range(32)}
+            shortest, longest = min(over.values()) - k + 2 + 8 + longer, max(over.values()) - k + 2 - 8 + longer
+            good = [pair for pair, at in over.items() if at <= change and can_fill(change - at, shortest, longest)]
+            assert good, f"no length for the event chosen at frame {k} lands on the change at {change}"
+            if k < CITY_FRAMES and hidden:                              # the script's first event, unseen: the shortest there is
+                good = [min(good, key=lambda pair: over[pair])]
+            six, start = good[rand(len(good))]
+            number = (six << 10) | rest | (start ^ (six & 31))
+            assert over_at(k, number) == over[(six, start)]
+        elif s["phase"] == machine.RUN and s["age"] == 12 and not hidden:
             number = 0x100 | 0x040 | (rand(16) << 2) | rand(4)          # a fast shooting star on an upward path
+        # The shower, over Paris.  Bits 15..10 zero send a star in on the path in bits 8..0: the
+        # slower kind (at half speed: 12 pixels a frame), leftward or rightward, always falling,
+        # from the upper half of the screen.  One a second, and every fourth second a second one
+        # close behind; none on a frame in which the sequencer is choosing (the number is taken
+        # then: the star waits a frame or two), and none in the last 80 frames of Paris, so that
+        # every star has gone when the scene changes.
+        since = k % SCENE_FRAMES - (CITY_FRAMES + FADE_FRAMES)          # frames since Paris began to come up
+        if 0 <= since < SCENE_FRAMES - CITY_FRAMES - FADE_FRAMES - 80 and (since % 60 == 0 or since % 240 == 10):
+            star_due = True
+        if star_due and not choosing:
+            number, star_due = (rand(2) << 7) | (rand(8) << 2) | rand(4), False
         x, y = spots[max(event, 0) % len(spots)]
         picture, colors = scene_at(k)
         flags = 3                                                       # center from the script, prisms out
-        if picture == 1:
-            # Paris: no light from the events, so what they choose does not matter and the number
-            # is free for the shower.  Bits 15..10 zero send a star in on the path in bits 8..0:
-            # the slower kind at half speed (12 pixels a frame), leftward or rightward, always falling, from the
-            # upper half of the screen.  One a second, and every fourth second a second one close behind.
-            flags |= 4 | 8                                              # no light from the events; stars at half speed
-            number = 0xFC00 | rand(1024)
-            if k % 60 == 0 or k % 240 == 10:
-                number = (rand(2) << 7) | (rand(8) << 2) | rand(4)
+        flags |= 4 if hidden else 0                                     # this event's light is left out
+        flags |= 0 if in_city(k + 1) else 8                             # Paris: the stars at half speed
         blocks.append((number, flags, x, y, (colors << 7) | (picture << 5)))
         machine.tick(k % fancy.PERIOD, script=(number, (x, y), bool(flags & 8)))
+    end = machine.s
+    assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
+    assert end["star_a_age"] == fancy.STAR_IDLE and end["star_b_age"] == fancy.STAR_IDLE, "a shooting star is in flight at the script's end"
     return blocks, setups
 
 

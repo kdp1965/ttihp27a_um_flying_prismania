@@ -7,7 +7,7 @@
  *
  *   ui_in[0]     freeze: hold the animation still (the picture stays on screen)
  *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit)
- *   ui_in[4:2]   program: 0 is the show above; 1..7 are read from the flash of a QSPI Pmod
+ *   ui_in[4:2]   program, read at reset: 0 is the show above; 1..7 are read from the flash of a QSPI Pmod
  *   ui_in[7]     clock: low for a 25.175 MHz clock, high for 50.35 MHz (needed for the flash)
  *
  *   uo_out       the Tiny VGA Pmod:  [0] R1  [1] G1  [2] B1  [3] vsync  [4] R0  [5] G0  [6] B0  [7] hsync
@@ -19,7 +19,11 @@
  */
 `default_nettype none
 
-module tt_um_pettit_flying_prisms_fancy (
+module tt_um_pettit_flying_prisms_fancy #(
+    // Where in the flash the player's image begins: 0 on the chip.  (An FPGA build can share a
+    // flash with something else by putting the image in its upper half, at 800000h.)
+    parameter [23:0] FLASH_BASE = 24'h000000
+) (
     input  wire [7:0] ui_in,    // dedicated inputs
     output wire [7:0] uo_out,   // dedicated outputs
     input  wire [7:0] uio_in,   // bidirectional pins: input path
@@ -161,7 +165,7 @@ module tt_um_pettit_flying_prisms_fancy (
     wire [3:0]  flash_out;                  // SD3..SD0
     wire [3:0]  flash_oe;
 
-    fp_flash flash (
+    fp_flash #(.FLASH_BASE(FLASH_BASE)) flash (
         .clk     (clk),
         .reset_n (reset_n && double_rate),
         .phase   (phase),
@@ -178,12 +182,24 @@ module tt_um_pettit_flying_prisms_fancy (
         .sd_in   ({uio_in[5], uio_in[4], uio_in[2], uio_in[1]})
     );
 
-    fp_player player (
+    // The program is taken from its pins while the chip is in reset and held from there.  A
+    // program is something the chip starts at reset (its memory is loaded from the flash then),
+    // so a pin that moved later could only spoil the one that is running; and the held copy
+    // keeps the pins' own delay out of the picture's logic, which the choice of program reaches
+    // all the way to the output register.
+    reg  [2:0]  program_held;
+
+    always @(posedge pixel_clk) begin
+        if (!reset_n)
+            program_held <= ui_in[4:2];
+    end
+
+    fp_player #(.FLASH_BASE(FLASH_BASE)) player (
         .clk            (pixel_clk),
         .fast_clk       (clk),
         .phase          (phase),
         .reset_n        (reset_n),
-        .program_select (ui_in[4:2]),
+        .program_select (program_held),
         .raster_x       (raster_x),
         .raster_y       (raster_y),
         .frame_number   (frame_number),

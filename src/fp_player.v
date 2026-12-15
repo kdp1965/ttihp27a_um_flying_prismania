@@ -69,7 +69,9 @@
  */
 `default_nettype none
 
-module fp_player (
+module fp_player #(
+    parameter [23:0] FLASH_BASE = 24'h000000        // where in the flash the image begins (a multiple of 8 MB)
+) (
     input  wire        clk,                 // the picture's clock
     input  wire        fast_clk,            // the chip's clock
     input  wire        phase,               // 1: the next fast clock edge is one the picture gets too
@@ -110,7 +112,7 @@ module fp_player (
 
     reg  [1:0]  state;
     reg         streaming;                  // a frame's stream has been asked for since the program began
-    wire [23:0] program_base = {1'b0, program_select, 20'd0};
+    wire [23:0] program_base = FLASH_BASE | {1'b0, program_select, 20'd0};
 
     // ==============================================================================================
     // Loading
@@ -340,7 +342,7 @@ module fp_player (
                         streaming <= 1'b1;
                         if (pictured) begin
                             flash_start   <= 1'b1;
-                            flash_address <= {1'b0, program_select, scene_picture, 18'h00800};
+                            flash_address <= FLASH_BASE | {1'b0, program_select, scene_picture, 18'h00800};
                         end
                     end
                 end

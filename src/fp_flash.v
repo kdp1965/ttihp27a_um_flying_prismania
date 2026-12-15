@@ -43,7 +43,8 @@
 `default_nettype none
 
 module fp_flash #(
-    parameter [15:0] POWERUP_CYCLES = 16'd65535     // SPI clocks to wait after reset (2.6 ms)
+    parameter [15:0] POWERUP_CYCLES = 16'd65535,    // SPI clocks to wait after reset (2.6 ms)
+    parameter [23:0] FLASH_BASE     = 24'h000000    // where the image begins: MAGIC is looked for here
 ) (
     input  wire        clk,                 // the fast clock
     input  wire        reset_n,
@@ -179,7 +180,7 @@ module fp_flash #(
             shifter      <= 32'd0;
             left         <= POWERUP_CYCLES;
             pulse        <= 1'b0;
-            read_address <= 24'd0;
+            read_address <= FLASH_BASE;
             calibrating  <= 1'b0;
             latency      <= 2'd1;
             matched      <= 5'd0;
