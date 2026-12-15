@@ -708,18 +708,20 @@ class Sequencer:
                       head=0, travel=0, center_x=0, center_y=0,
                       star_gap=0, star_a_age=STAR_IDLE, star_a_path=0, star_b_age=STAR_IDLE, star_b_path=0)
 
-    def tick(self, frame, request=0):
+    def tick(self, frame, request=0, script=None):
         """Advance from the frame just shown ('frame') to the next.  'request': the starburst
-        button was down during that frame, which makes the next hit a starburst."""
+        button was down during that frame, which makes the next hit a starburst.  'script': a
+        player program directs the show; (number, center or None) takes the place of the random
+        number for this step and, if a center is given, of the watched prism's position."""
         s = self.s
         # Where the watched prism was in the frame just shown.  The chip does not work this out:
         # the prism's own plane flags the pixel at its center as the scan passes, and the scan
         # position is noted.  So the light is centered where the prism was one frame ago.
         seen_x, seen_y = bird_center(watched(s), frame)
-        s["center_x"], s["center_y"] = seen_x, seen_y
+        s["center_x"], s["center_y"] = script[1] if script and script[1] else (seen_x, seen_y)
         pending = s["burst_pending"] | request
         s["burst_pending"] = pending
-        r = s["lfsr"] = lfsr_frame(s["lfsr"])
+        r = s["lfsr"] = script[0] if script else lfsr_frame(s["lfsr"])
         age_now = s["age"]
         s["age"] = min(age_now + 1, 255)
         if age_now < 0:
@@ -828,7 +830,7 @@ def page_setup(frame):
     return sequencer_outputs(s, frame)
 
 # ---------------------------------------------------------------- one frame
-def render(frame, setup=None, backdrop=None):
+def render(frame, setup=None, backdrop=None, planes_off=False):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts
     out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds.
     Pass a backdrop (H x W x 3, six bits a channel) for a player program whose own picture takes
@@ -837,7 +839,7 @@ def render(frame, setup=None, backdrop=None):
     star_frame = frame % STAR_PERIOD
     frame %= PERIOD
     color = np.minimum(sky() + stars(star_frame), 63) if backdrop is None else np.array(backdrop, dtype=np.int32)
-    for speed in (1, 2, 3):
+    for speed in (() if planes_off else (1, 2, 3)):
         composite(speed, frame, color)
     color = np.minimum(color + impact_pixels(setup) + star_pixels(setup["star_a_age"], setup["star_a_path"])
                        + star_pixels(setup["star_b_age"], setup["star_b_path"]), 63)

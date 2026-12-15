@@ -26,6 +26,7 @@ module fp_frame (
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
     input  wire        backdrop_on,         // the player supplies what is behind everything, in place of sky and stars
     input  wire [17:0] backdrop,            // ... its color, for the pixel now coming out (two clocks after its position)
+    input  wire        planes_off,          // the player's script leaves the prisms out of the picture
     input  wire [14:0] frame,               // which picture, 0..32767: the stars use all of it, the rest the low 11 bits
 
     // ---- per-frame setup: the light engine (see fp_impact for how each is used)
@@ -332,9 +333,13 @@ module fp_frame (
                               veil(background[11:6],  far_paint[11:6]),
                               veil(background[5:0],   far_paint[5:0])};
 
-    wire [17:0] after_far  = add_color(far_opaque    ? veiled       : background, far_light);
-    wire [17:0] after_mid  = add_color(middle_opaque ? middle_paint : after_far,  middle_light);
-    wire [17:0] after_near = add_color(near_opaque   ? near_paint   : after_mid,  near_light);
+    // (A player's script can leave the prisms out: then each plane is passed over, glints and all.)
+    wire [17:0] over_far   = add_color(far_opaque    ? veiled       : background, far_light);
+    wire [17:0] after_far  = planes_off ? background : over_far;
+    wire [17:0] over_mid   = add_color(middle_opaque ? middle_paint : after_far,  middle_light);
+    wire [17:0] after_mid  = planes_off ? after_far  : over_mid;
+    wire [17:0] over_near  = add_color(near_opaque   ? near_paint   : after_mid,  near_light);
+    wire [17:0] after_near = planes_off ? after_mid  : over_near;
 
     wire [17:0] lit        = add_color(add_color(add_color(after_near, impact_light), star_a_light),
                                        star_b_light);

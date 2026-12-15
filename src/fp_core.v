@@ -16,6 +16,12 @@ module fp_core (
     input  wire [14:0] frame,               // counts frames, wraps at 32768
     input  wire        backdrop_on,         // the player's picture replaces sky and stars
     input  wire [17:0] backdrop,            // ... its color, two clocks after its position
+    input  wire        planes_off,          // the player's script leaves the prisms out
+    input  wire        script_on,           // the player directs the show: the sequencer's random number is the script's
+    input  wire [15:0] script_random,
+    input  wire        script_center_on,    // ... and the light is centered where the script says
+    input  wire [9:0]  script_center_x,
+    input  wire [8:0]  script_center_y,
     output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
 );
     // The per-frame setup, from the sequencer to the picture.
@@ -72,6 +78,11 @@ module fp_core (
         .burst_request     (burst_request),
         .pixel_x           (pixel_x),
         .pixel_y           (pixel_y),
+        .script_on         (script_on),
+        .script_random     (script_random),
+        .script_center_on  (script_center_on),
+        .script_center_x   (script_center_x),
+        .script_center_y   (script_center_y),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),
@@ -124,6 +135,7 @@ module fp_core (
         .frame             (frame),
         .backdrop_on       (backdrop_on),
         .backdrop          (backdrop),
+        .planes_off        (planes_off),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),

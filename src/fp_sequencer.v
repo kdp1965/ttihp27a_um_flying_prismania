@@ -55,6 +55,11 @@ module fp_sequencer #(
     input  wire [9:0]  pixel_x,             // the raster position, 0..799
     input  wire [9:0]  pixel_y,             // 0..524
     input  wire        watch_here,          // the pixel now being drawn is the center of the watched prism
+    input  wire        script_on,           // the player directs the show: the random number comes from its script
+    input  wire [15:0] script_random,       // ... this frame's number
+    input  wire        script_center_on,    // ... and the light is centered where the script says, not on a prism
+    input  wire [9:0]  script_center_x,
+    input  wire [8:0]  script_center_y,
 
     // ---- the prism to follow, and where the light is centered
     output wire [4:0]  watch,               // the one struck or, during a search, the candidate
@@ -220,7 +225,11 @@ module fp_sequencer #(
         end
     endfunction
 
-    wire [15:0] random = lfsr_frame(lfsr);
+    // A player program can direct the show.  Every choice the sequencer makes reads this one
+    // number, so a script that supplies it, frame by frame, decides everything the dice would
+    // have: when an event starts, the ray's angle, whether it is a starburst, when a shooting
+    // star enters and on which path.
+    wire [15:0] random = script_on ? script_random : lfsr_frame(lfsr);
 
     // ==============================================================================================
     // Where a prism is
@@ -349,8 +358,8 @@ module fp_sequencer #(
             // ---- once a frame
             if (tick) begin
                 lfsr         <= random;
-                center_x_now <= seen_x;
-                center_y_now <= seen_y;
+                center_x_now <= script_center_on ? script_center_x : seen_x;
+                center_y_now <= script_center_on ? script_center_y : seen_y;
                 phase        <= phase_next;
 
                 // The clock of the event.  Before the hit the ray's head closes in on the prism;

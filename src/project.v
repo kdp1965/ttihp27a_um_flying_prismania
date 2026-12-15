@@ -104,6 +104,13 @@ module tt_um_pettit_flying_prisms_fancy (
     wire [9:0]  raster_y;
     wire        backdrop_on;                // the player's picture replaces sky and stars
     wire [17:0] backdrop;
+    wire        planes_off;                 // the player's script leaves the prisms out
+    wire        script_on;                  // the player's script directs the sequencer
+    wire [15:0] script_random;
+    wire        script_center_on;
+    wire [9:0]  script_center_x;
+    wire [8:0]  script_center_y;
+    wire [14:0] frame_number;
 
     fp_top top (
         .clk           (pixel_clk),
@@ -115,8 +122,15 @@ module tt_um_pettit_flying_prisms_fancy (
         .rgb           (rgb),
         .raster_x      (raster_x),
         .raster_y      (raster_y),
-        .backdrop_on   (backdrop_on),
-        .backdrop      (backdrop)
+        .backdrop_on      (backdrop_on),
+        .backdrop         (backdrop),
+        .planes_off       (planes_off),
+        .script_on        (script_on),
+        .script_random    (script_random),
+        .script_center_on (script_center_on),
+        .script_center_x  (script_center_x),
+        .script_center_y  (script_center_y),
+        .frame_number     (frame_number)
     );
 
     // ==============================================================================================
@@ -164,14 +178,21 @@ module tt_um_pettit_flying_prisms_fancy (
         .program_select (ui_in[4:2]),
         .raster_x       (raster_x),
         .raster_y       (raster_y),
+        .frame_number   (frame_number),
         .flash_present  (flash_present),
         .flash_valid    (flash_valid),
         .flash_nibble   (flash_nibble),
         .flash_start    (flash_start),
         .flash_address  (flash_address),
         .flash_take     (flash_take),
-        .backdrop_on    (backdrop_on),
-        .backdrop       (backdrop)
+        .backdrop_on      (backdrop_on),
+        .backdrop         (backdrop),
+        .planes_off       (planes_off),
+        .script_on        (script_on),
+        .script_random    (script_random),
+        .script_center_on (script_center_on),
+        .script_center_x  (script_center_x),
+        .script_center_y  (script_center_y)
     );
 
     // ==============================================================================================

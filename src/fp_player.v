@@ -19,6 +19,18 @@
  *   The picture takes the place of the sky and the stars; the prisms and the light are drawn
  *   over it as ever, and the dither turns its 18-bit colors into the pins' six bits.
  *
+ * Program 2, a directed show: program 1's picture, and a script.
+ *   memory   as program 1
+ *   stream   as program 1
+ *   +040000h the script: eight bytes for every frame, 4,096 frames (68 seconds), which then repeat.
+ *            The block of frame f is read in the blanking after f's last line:
+ *              nibbles 0..3   the number the sequencer uses in place of its random one when it
+ *                             steps to frame f + 1 (see fp_sequencer.v)
+ *              nibble  4      flags: bit 0 the light is centered where the block says, bit 1 the
+ *                             prisms are left out of the picture
+ *              nibbles 5..9   the center: x in ten bits, y in nine, and a spare bit
+ *            The flags and the center of block f hold through frame f + 1.
+ *
  * Clocks.  The player's own registers run on the picture's clock.  The memory runs on the fast
  * clock, so it can be used twice in every pixel: once on the clock edge the picture does not
  * get (slot A) and once on the edge it does (slot B).  Slot A is given what the player's
@@ -39,6 +51,7 @@ module fp_player (
     input  wire [2:0]  program_select,      // 0: the chip's own show
     input  wire [9:0]  raster_x,            // 0..799, the picture is 0..639
     input  wire [9:0]  raster_y,            // 0..524, the picture is 0..479
+    input  wire [14:0] frame_number,        // which picture this is
 
     // ---- the flash reader
     input  wire        flash_present,
@@ -50,7 +63,13 @@ module fp_player (
 
     // ---- to the picture
     output wire        backdrop_on,         // the player supplies what is behind everything
-    output reg  [17:0] backdrop             // its color, two clocks after the raster position it belongs to
+    output reg  [17:0] backdrop,            // its color, two clocks after the raster position it belongs to
+    output wire        planes_off,          // the script leaves the prisms out
+    output wire        script_on,           // the script directs the sequencer
+    output wire [15:0] script_random,
+    output wire        script_center_on,
+    output wire [9:0]  script_center_x,
+    output wire [8:0]  script_center_y
 );
     localparam [1:0] WAITING = 2'd0;        // no flash yet, or program 0
     localparam [1:0] ASKING  = 2'd1;        // the read of the memory's contents has been asked for
@@ -87,8 +106,27 @@ module fp_player (
     wire        in_picture   = raster_x < 10'd640 && raster_y < 10'd480;
     wire        frame_begins = raster_y == 10'd524 && raster_x == 10'd0;
 
+    // ==============================================================================================
+    // Program 2: the script
+    // ==============================================================================================
+    //
+    // Between the last line of a frame and the read of the next frame's picture, the same flash
+    // reader fetches the frame's script block: ten nibbles, shifted into one register.
+
+    wire        scripted      = program_select == 3'd2;
+    wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
+    reg  [39:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare}
+    reg  [3:0]  script_left;                // nibbles of the block still to come
+
+    assign script_on        = state == SHOWING && scripted;
+    assign script_random    = script_block[39:24];
+    assign script_center_on = script_on && script_block[20];
+    assign planes_off       = script_on && streaming && script_block[21];
+    assign script_center_x  = script_block[19:10];
+    assign script_center_y  = script_block[9:1];
+
     // The player wants a nibble on this clock edge, and there is one.
-    wire        wanted  = (state == LOADING) || (state == SHOWING && in_picture);
+    wire        wanted  = (state == LOADING) || (state == SHOWING && (in_picture || script_left != 4'd0));
     wire        use_now = wanted && flash_valid;
 
     // The picture replaces the sky from the first frame whose stream was asked for at its start.
@@ -138,6 +176,8 @@ module fp_player (
             write_address  <= 9'd0;
             write_word     <= 32'd0;
             backdrop       <= 18'd0;
+            script_block   <= 40'd0;
+            script_left    <= 4'd0;
         end else begin
             flash_start <= 1'b0;
             flash_take  <= use_now;
@@ -174,8 +214,18 @@ module fp_player (
                     end
                 end
 
-                // The program runs.  Each frame's stream is asked for in the blanking before it.
+                // The program runs.  Each frame's stream is asked for in the blanking before it,
+                // and before that, for a directed show, the script block of the frame just drawn.
                 default: begin
+                    if (scripted && script_begins) begin
+                        flash_start   <= 1'b1;
+                        flash_address <= program_base + 24'h040000 + {9'd0, frame_number[11:0], 3'b000};
+                        script_left   <= 4'd10;
+                    end
+                    if (script_left != 4'd0 && use_now) begin
+                        script_block <= {script_block[35:0], flash_nibble};
+                        script_left  <= script_left - 4'd1;
+                    end
                     if (frame_begins) begin
                         streaming     <= 1'b1;
                         flash_start   <= 1'b1;

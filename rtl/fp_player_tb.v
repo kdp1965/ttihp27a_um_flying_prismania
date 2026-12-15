@@ -38,7 +38,7 @@ module fp_player_tb (
         .rst_n   (rst_n)
     );
 
-    flash_model #(.SIZE_BITS(21)) flash (
+    flash_model #(.SIZE_BITS(22)) flash (
         .cs_n       (uio_oe[0] ? uio_out[0] : 1'b1),
         .sck        (uio_oe[3] ? uio_out[3] : 1'b0),
         .sd_host    ({uio_out[5], uio_out[4], uio_out[2], uio_out[1]}),

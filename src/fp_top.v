@@ -33,7 +33,14 @@ module fp_top (
     output wire [9:0] raster_x,             // the raster position, three clocks ahead of the pins
     output wire [9:0] raster_y,
     input  wire        backdrop_on,        // the player's picture replaces sky and stars
-    input  wire [17:0] backdrop            // ... its color, two clocks after the raster position it belongs to
+    input  wire [17:0] backdrop,           // ... its color, two clocks after the raster position it belongs to
+    input  wire        planes_off,         // the player's script leaves the prisms out
+    input  wire        script_on,          // the player directs the show (see fp_sequencer.v)
+    input  wire [15:0] script_random,
+    input  wire        script_center_on,
+    input  wire [9:0]  script_center_x,
+    input  wire [8:0]  script_center_y,
+    output wire [14:0] frame_number        // which picture: the player's script is read by it
 );
     // ==============================================================================================
     // The raster
@@ -47,8 +54,9 @@ module fp_top (
     wire        hsync_now;                  // the sync pulses for this raster position
     wire        vsync_now;
 
-    assign raster_x = pixel_x;
-    assign raster_y = pixel_y;
+    assign raster_x     = pixel_x;
+    assign raster_y     = pixel_y;
+    assign frame_number = frame;
 
     fp_video video (
         .clk     (clk),
@@ -83,6 +91,12 @@ module fp_top (
         .frame         (frame),
         .backdrop_on   (backdrop_on),
         .backdrop      (backdrop),
+        .planes_off    (planes_off),
+        .script_on        (script_on),
+        .script_random    (script_random),
+        .script_center_on (script_center_on),
+        .script_center_x  (script_center_x),
+        .script_center_y  (script_center_y),
         .rgb           (rgb_now)
     );
 

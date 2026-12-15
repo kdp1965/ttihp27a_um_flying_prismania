@@ -38,5 +38,27 @@ for delay in (0, 1, 2):
             y, x = np.argwhere(got[i] != want)[0]
             print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
         bad += wrong
-print("PASS: the picture from the flash matches the model on every pixel" if bad == 0 else "FAIL")
+
+# Program 2: the directed show.  The model's sequencer follows the same script.
+_, setups = flash_image.fireworks()
+frames = [2, 40, 75, 150, 215, 290]
+raw = build / "player_directed.raw"
+env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([str(build / "obj_player" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 2, the directed show: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+for i, f in enumerate(frames):
+    s = setups[f]
+    levels = fancy.render(f, setup=s, backdrop=backdrop, planes_off=True)
+    want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
+    wrong = int((got[i] != want).sum())
+    what = "starburst" if s["burst_level"] < 12 else "ray approaching" if s["ray_head"] else f"light age {s['age']}"
+    stars = (s["star_a_age"] != 63) + (s["star_b_age"] != 63)
+    print(f"   frame {f} ({what}, {stars} shooting stars, center {s['center_x']},{s['center_y']}): {wrong} mismatching pixels")
+    if wrong:
+        y, x = np.argwhere(got[i] != want)[0]
+        print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
+    bad += wrong
+print("PASS: the programs from the flash match the model on every pixel" if bad == 0 else "FAIL")
 sys.exit(bad != 0)
