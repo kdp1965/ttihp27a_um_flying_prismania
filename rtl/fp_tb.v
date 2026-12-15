@@ -5,7 +5,7 @@ module fp_tb (
     input  wire        clk,
     input  wire [9:0]  pixel_x,
     input  wire [9:0]  pixel_y,
-    input  wire [10:0] frame,
+    input  wire [14:0] frame,
     input  wire [9:0] center_x,
     input  wire [8:0] center_y,
     input  wire [15:0] seed,

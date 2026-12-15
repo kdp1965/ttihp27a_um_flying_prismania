@@ -24,7 +24,7 @@ def run(requests):
     previous = None
     for n, line in enumerate(text.strip().split("\n")):
         got = {k: int(v) for k, v in (item.split("=") for item in line.split())}
-        want = fancy.sequencer_outputs(machine.s, n % fancy.PERIOD); want.pop("frame")
+        want = fancy.sequencer_outputs(machine.s, n % fancy.STAR_PERIOD); want.pop("frame")
         machine.tick(n % fancy.PERIOD, int(any(a <= n < b for a, b in requests)))
         wrong = [k for k in want if got[k] != want[k]]
         if wrong and bad < 5:

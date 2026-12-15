@@ -14,7 +14,8 @@ import fancy
 
 top = sys.argv[1] in ("--top", "--tt", "--gates")
 frames = sorted(int(f) for f in sys.argv[2 if top else 1:])
-raw = here / "build" / ("top.raw" if top else "core.raw")
+# One output file per kind of run, so two kinds can run at the same time (the gate-level one takes most of an hour).
+raw = here / "build" / (sys.argv[1].lstrip("-") + ".raw" if top else "core.raw")
 bench = here / "build" / ("obj_gates/Vtt_um_pettit_flying_prisms_fancy" if sys.argv[1] == "--gates" else "obj_tt/Vtt_um_pettit_flying_prisms_fancy" if sys.argv[1] == "--tt" else "obj_top/Vfp_top" if top else "obj_core/Vfp_core")
 subprocess.run([str(bench), str(raw)] + [str(f) for f in frames], check=True)
 data = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)

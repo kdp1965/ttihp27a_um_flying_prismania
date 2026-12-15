@@ -16,7 +16,7 @@ build = here / "build"; build.mkdir(exist_ok=True)
 setups = []
 for spec, f in zip(specs, frames):
     s = dict(fancy.page_setup(f) if spec.startswith('p') else fancy.sequence_setup(f))
-    s['frame'] = f % fancy.PERIOD
+    s['frame'] = f % fancy.STAR_PERIOD
     path = build / f"setup_{f}.txt"
     path.write_text("".join(f"{k} {v}\n" for k, v in s.items()))
     setups.append((path, s))
@@ -33,7 +33,7 @@ for i, (f, (_, s)) in enumerate(zip(frames, setups)):
         print(f"   prism {s['watch']} center: flagged {flagged[i][0]} times, last at {flagged[i][1:]}; the model has it at {(here_x, here_y)}")
         bad += 1
     for plane in (1, 2, 3):
-        opaque, paint, light = fancy.bird_plane(plane, f)
+        opaque, paint, light = fancy.bird_plane(plane, f % fancy.PERIOD)
         got = data[i, :, :, (plane - 1) * 7:(plane - 1) * 7 + 7]
         want = np.concatenate([opaque[..., None].astype(np.int32), paint, light], axis=-1)
         wrong = (got != want).any(-1)

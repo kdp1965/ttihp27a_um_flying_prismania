@@ -13,7 +13,8 @@ sys.path.insert(0, str(here.parent / "model"))
 import fancy
 
 def pins(options, frames):
-    raw = here / "build" / "buttons.raw"
+    kind = "gates" if "--gates" in sys.argv else "tt" if "--tt" in sys.argv else "top"
+    raw = here / "build" / f"buttons_{kind}.raw"            # one per kind of run, so two can run at once
     bench = here / "build" / ("obj_gates/Vtt_um_pettit_flying_prisms_fancy" if "--gates" in sys.argv else
                               "obj_tt/Vtt_um_pettit_flying_prisms_fancy" if "--tt" in sys.argv else "obj_top/Vfp_top")
     subprocess.run([str(bench), str(raw)] + options + [str(f) for f in frames], check=True, stdout=subprocess.DEVNULL)

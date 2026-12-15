@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     int want = 2, last = atoi(argv[argc - 1]);
     int was_x[2] = {799, 799}, was_y[2] = {524, 524}, was_n[2] = {-1, -1};
     for (int n = 0; n <= last + 1; n++) {
-        top->frame = n & 2047;
+        top->frame = n & 32767;
         for (int y = 0; y < 525; y++) for (int x = 0; x < 800; x++) {
             if (n == last + 1 && (y > 0 || x > 1)) break;      // just long enough for the last pixels to come out
             top->pixel_x = x; top->pixel_y = y;

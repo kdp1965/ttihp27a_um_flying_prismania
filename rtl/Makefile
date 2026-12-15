@@ -9,7 +9,8 @@ S        = ../src
 HEADERS  = $(wildcard $(S)/*.vh)
 PICTURE  = $(addprefix $(S)/,fp_frame.v fp_sky.v fp_stars.v fp_shooting_star.v fp_streak.v fp_impact.v fp_polar.v fp_bird_plane.v fp_bird_select.v fp_wing_rom.v fp_crystal_rom.v)
 SOURCES  = fp_tb.v $(PICTURE)
-FRAMES  ?= 20 40 68 100 350 380 400 430 p50 p150 p180 p540 p560 p600
+# (2047 and 2048 straddle the wrap of the prisms' 2048-frame loop, which the star field must drift straight through)
+FRAMES  ?= 20 40 68 100 350 380 400 430 2047 2048 p50 p150 p180 p540 p560 p600
 DESIGN   = $(S)/fp_core.v $(S)/fp_sequencer.v $(PICTURE)
 CORE_FRAMES ?= 0 1 20 31 45 68 100 130 350 376 390 420
 

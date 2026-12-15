@@ -24,7 +24,7 @@ module fp_frame (
     input  wire        clk,
     input  wire [9:0]  pixel_x,             // 0..799, visible below 640
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
-    input  wire [10:0] frame,               // which picture: 0..2047, the period of the prisms' motion
+    input  wire [14:0] frame,               // which picture, 0..32767: the stars use all of it, the rest the low 11 bits
 
     // ---- per-frame setup: the light engine (see fp_impact for how each is used)
     input  wire [9:0]  center_x,            // the struck prism
@@ -169,7 +169,7 @@ module fp_frame (
         .clk        (clk),
         .pixel_x    (pixel_x),
         .pixel_y    (pixel_y[8:0]),
-        .frame      (frame),
+        .frame      (frame[10:0]),
         .watch      (watch),
         .watch_here (far_here),
         .opaque     (far_opaque),
@@ -181,7 +181,7 @@ module fp_frame (
         .clk        (clk),
         .pixel_x    (pixel_x),
         .pixel_y    (pixel_y[8:0]),
-        .frame      (frame),
+        .frame      (frame[10:0]),
         .watch      (watch),
         .watch_here (middle_here),
         .opaque     (middle_opaque),
@@ -193,7 +193,7 @@ module fp_frame (
         .clk        (clk),
         .pixel_x    (pixel_x),
         .pixel_y    (pixel_y[8:0]),
-        .frame      (frame),
+        .frame      (frame[10:0]),
         .watch      (watch),
         .watch_here (near_here),
         .opaque     (near_opaque),
@@ -219,7 +219,7 @@ module fp_frame (
         .pixel_y           (pixel_y[8:0]),
         .late_x            (late_x),
         .late_y            (late_y[8:0]),
-        .frame             (frame),
+        .frame             (frame[10:0]),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),

@@ -23,6 +23,10 @@ from PIL import Image
 ROOT   = pathlib.Path(__file__).resolve().parent.parent
 W, H   = 640, 480
 PERIOD = 2048                       # frames per loop
+# The chip's frame counter runs sixteen times longer than that.  The prisms use its low 11 bits
+# (their motion repeats every PERIOD frames); the star field uses all 15, because it drifts so
+# slowly that it needs this long to go once around its 1024-pixel world and meet itself again.
+STAR_PERIOD = 32768
 SECOND = PERIOD / 36.0              # frames per page-second
 X, Y   = np.meshgrid(np.arange(W, dtype=np.int32), np.arange(H, dtype=np.int32))
 
@@ -141,7 +145,12 @@ STAR_ARM    = np.array([1, 2, 4, 2])        # arm length of a glinting star thro
 
 def stars(frame):
     """One lattice of 16-pixel cells drifting slowly left and down; a hash of the cell decides
-    whether it holds a faint star, a brighter one with a small halo, or a rare glinting one."""
+    whether it holds a faint star, a brighter one with a small halo, or a rare glinting one.
+
+    'frame' is the chip's whole frame counter (STAR_PERIOD frames long).  The drift is one pixel
+    across every 16 frames and one down every 32, taken modulo the lattice's 1024-pixel world, so
+    it comes back to where it started exactly when the counter wraps: no jump."""
+    frame %= STAR_PERIOD
     wx, wy = (X + (frame >> 4)) & 1023, (Y - (frame >> 5)) & 1023
     h = hash16(((wx >> 4) << 6) | (wy >> 4), 0x3A71)
     kind = h >> 8
@@ -664,7 +673,7 @@ def sequencer_outputs(s, frame):
     out = (s["angle"] << 4) + (-s["bend"] if s["bend_sign"] else s["bend"])
     step = min(table >> 2, 3)
     burst_level = int(T_BURST_LEVEL[table]) if burst else OFF
-    o = dict(center_x=s["center_x"], center_y=s["center_y"], watch=watched(s), seed=s["seed"], frame=frame % PERIOD, age=min(max(age, 0), 255),
+    o = dict(center_x=s["center_x"], center_y=s["center_y"], watch=watched(s), seed=s["seed"], frame=frame % STAR_PERIOD, age=min(max(age, 0), 255),
              ray_angle=((s["angle"] << 4) + 2048) & 4095,
              ray_head=s["head"] if not hit else 0,
              ray_length=160 + 32 * s["ray_length"] if not hit else 320,
@@ -768,7 +777,7 @@ def sequence_setup(n):
     """The setup of frame n counted from reset (frame 0 is the first one shown)."""
     while len(_run["setups"]) <= n:
         k = len(_run["setups"])
-        _run["setups"].append(sequencer_outputs(_run["machine"].s, k % PERIOD))
+        _run["setups"].append(sequencer_outputs(_run["machine"].s, k % STAR_PERIOD))
         _run["machine"].tick(k % PERIOD)
     return _run["setups"][n]
 
@@ -823,8 +832,9 @@ def render(frame, setup=None):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts
     out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds."""
     setup = setup or sequence_setup(frame)
+    star_frame = frame % STAR_PERIOD
     frame %= PERIOD
-    color = np.minimum(sky() + stars(frame), 63)
+    color = np.minimum(sky() + stars(star_frame), 63)
     for speed in (1, 2, 3):
         composite(speed, frame, color)
     color = np.minimum(color + impact_pixels(setup) + star_pixels(setup["star_a_age"], setup["star_a_path"])

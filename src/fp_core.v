@@ -13,7 +13,7 @@ module fp_core (
     input  wire        burst_request,       // high: make the next hit a starburst
     input  wire [9:0]  pixel_x,             // 0..799, visible below 640
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
-    input  wire [10:0] frame,               // counts frames, wraps at 2048
+    input  wire [14:0] frame,               // counts frames, wraps at 32768
     output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
 );
     // The per-frame setup, from the sequencer to the picture.

@@ -11,8 +11,9 @@
  * pixel_x < 640 and pixel_y < 480.  Putting the visible part first means the picture's
  * coordinates are the counters themselves, with nothing to subtract.
  *
- * 'frame' counts pictures and wraps at 2048 (34 seconds), which is the period of the birds'
- * motion.
+ * 'frame' counts pictures and wraps at 32,768 (about nine minutes).  The prisms use its low 11
+ * bits: their motion repeats every 2,048 frames (34 seconds).  The star field uses all 15,
+ * because it drifts so slowly that it takes this long to come back to where it started.
  *
  * Reset parks the scan at the start of the blanking before the first picture, with 'started'
  * low until that picture begins.  The rest of the design uses those 160 pixels to get ready
@@ -29,7 +30,7 @@ module fp_video (
     input  wire        freeze,              // hold the animation still (the scan carries on)
     output reg  [9:0]  pixel_x,             // 0..799
     output reg  [9:0]  pixel_y,             // 0..524
-    output reg  [10:0] frame,               // which picture this is, 0..2047
+    output reg  [14:0] frame,               // which picture this is, 0..32767
     output reg         started,             // the first picture has begun
     output reg         advance,             // the animation moves on at the end of this frame
     output wire        hsync,               // active low
@@ -60,7 +61,7 @@ module fp_video (
             // would be.  From here 160 pixels of blanking lead into the first picture.
             pixel_x <= VISIBLE_X;
             pixel_y <= LAST_Y;
-            frame   <= 11'd0;
+            frame   <= 15'd0;
             started <= 1'b0;
             advance <= 1'b1;
         end else begin
@@ -81,7 +82,7 @@ module fp_video (
             if (end_of_frame) begin
                 started <= 1'b1;
                 if (started && advance)
-                    frame <= frame + 11'd1;
+                    frame <= frame + 15'd1;
             end
         end
     end

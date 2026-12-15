@@ -25,7 +25,7 @@
 module fp_stars (
     input  wire [9:0]  pixel_x,
     input  wire [8:0]  pixel_y,
-    input  wire [10:0] frame,
+    input  wire [14:0] frame,
     output wire [17:0] light                // the light to add: {red[5:0], green[5:0], blue[5:0]}
 );
 `include "fp_signed.vh"
@@ -41,12 +41,17 @@ module fp_stars (
     // left, one pixel every 16 frames; subtracting from y moves them down, one pixel every 32
     // frames.  Both are 10 bits and wrap, so the world is 1024 pixels (64 cells) each way.
     //
+    // The drift is 10 bits too, so it wraps exactly when the stars have gone once around that
+    // world: after 16,384 frames across (frame[13:4]) and 32,768 down (frame[14:5]).  That is why
+    // the frame counter is 15 bits when the prisms need only 11: with fewer the star field would
+    // jump back every time the counter wrapped.
+    //
     // The upper six bits of each coordinate are the cell's address and the lower four are the
     // pixel's place inside the cell.  The hash of the address is the cell's "random" number; the
     // constant only makes this hash different from the others in the design.
 
-    wire [9:0]  world_x = pixel_x + {3'b0, frame[10:4]};
-    wire [9:0]  world_y = {1'b0, pixel_y} - {4'b0, frame[10:5]};
+    wire [9:0]  world_x = pixel_x + frame[13:4];
+    wire [9:0]  world_y = {1'b0, pixel_y} - frame[14:5];
     wire [15:0] hash    = hash16({4'd0, world_x[9:4], world_y[9:4]}, 16'h3A71);
 
     // ==========================================================================================

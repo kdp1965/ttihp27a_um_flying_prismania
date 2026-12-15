@@ -2,7 +2,7 @@
 #include <map>
 #include <string>
 template <class Top> static void apply_setup(Top* top, std::map<std::string, long>& s) {
-    top->frame = s["frame"] & 0x7FF;
+    top->frame = s["frame"] & 0x7FFF;
     top->center_x = s["center_x"] & 0x3ffL;
     top->center_y = s["center_y"] & 0x1ffL;
     top->seed = s["seed"] & 0xffffL;

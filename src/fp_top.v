@@ -37,7 +37,7 @@ module fp_top (
 
     wire [9:0]  pixel_x;                    // 0..799, the picture is 0..639
     wire [9:0]  pixel_y;                    // 0..524, the picture is 0..479
-    wire [10:0] frame;                      // which picture, 0..2047
+    wire [14:0] frame;                      // which picture, 0..32767
     wire        started;                    // the first picture after reset has begun
     wire        advance;                    // the animation moves on at the end of this frame
     wire        hsync_now;                  // the sync pulses for this raster position
