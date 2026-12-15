@@ -34,6 +34,8 @@
   "//": "wire, routed in 8 iterations; DRC, LVS, antenna clean; worst setup slack +4.39 ns, hold +0.053 ns; worst edge 2.08 ns.",
   "//": "h6 (with the 15-bit frame counter for the stars): synthesis 324.4k um2, cells 346.6k (78.1%), 1.11 m of wire, routed in 6",
   "//": "iterations; DRC, LVS, antenna clean; worst setup slack +3.20 ns, hold +0.072 ns; worst edge 2.28 ns.",
+  "//": "h7 (with the reset pin through two flops): synthesis 325.9k um2, cells 348.0k (78.4%), 1.09 m of wire, routed in 6",
+  "//": "iterations; DRC, LVS, antenna clean; worst setup slack +3.42 ns, hold +0.060 ns; worst edge 1.83 ns.",
   "MAX_TRANSITION_CONSTRAINT": 1.5,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
