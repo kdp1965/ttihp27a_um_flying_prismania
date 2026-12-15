@@ -300,7 +300,8 @@ def plus(du, dv, arm):
 def bird_space(speed, frame):
     """The first stage of a depth plane: for every pixel, whether one of the plane's birds has it
     in its box (hit), where the pixel is in that bird's space (u, v), where the bird is in its
-    wing beat and in its pyramid's rocking (flap, spin), and the bird's constants (sel)."""
+    wing beat and in its pyramid's rocking (flap, spin), the bird's constants (sel), and its
+    number in the flock (which: -1 where there is none)."""
     plane = PLANES[speed]
     sx, sy = scroll(speed, frame)
     wx, wy = (X + sx) % W, (Y - sy) % H
@@ -325,14 +326,17 @@ def bird_space(speed, frame):
     u = (fine_u + ((tilt * fine_v) >> 4) + 4) >> 3                      # bird space, about +-120
     v = (fine_v - ((tilt * fine_u) >> 4) + 4) >> 3
 
-    return hit, u, v, flap, spin, sel
+    return hit, u, v, flap, spin, sel, which
 
 
-def bird_plane(speed, frame):
+def bird_plane(speed, frame, wings_only=False):
     """One depth plane (all birds of one speed): (opaque, paint, additive light saturated at 63).
-    This is what rtl/fp_bird_plane.v computes, operation for operation."""
+    This is what rtl/fp_bird_plane.v computes, operation for operation.
+
+    With wings_only the pyramid and its glints are left out: the plane paints its wings alone,
+    for a player's sprite to be the body between them (composite_winged_sprites)."""
     plane = PLANES[speed]
-    hit, u, v, flap, spin, sel = bird_space(speed, frame)
+    hit, u, v, flap, spin, sel, _ = bird_space(speed, frame)
 
     # Wings, mirrored about the bird's center line.
     if plane.get("wing_turns"):
@@ -356,6 +360,8 @@ def bird_plane(speed, frame):
         texel = np.where(in_rom, rom[pose, np.clip(ty, 0, rows - 1), np.clip(tx, 0, columns - 1)], 0)
         paint = WING_PALETTE[texel]
     opaque = texel > 0
+    if wings_only:
+        return opaque, np.where(opaque[..., None], paint, 0), np.zeros((H, W, 3), dtype=np.int32)
 
     # Crystal: two faces bounded by four edges whose slopes come from the spin table.
     lx, ly, mx, my, rx, ry, s_tl, s_tf, s_tr, s_bl, s_br, wide = np.moveaxis(CRYSTAL[spin >> 3], -1, 0)
@@ -410,22 +416,20 @@ def composite(speed, frame, color):
     color[...] = np.minimum(np.where(opaque[..., None], blended, color) + light, 63)
 
 def sprite_texels(speed, frame, memory):
-    """A player's sprite on one plane (program 5): the texel, 0..3, at every pixel.
+    """A player's bodies on one plane (program 5): the texel, 0..3, at every pixel.
 
-    The memory is one sheet of four poses of a picture, each 64 texels across by 32 down, two
-    bits a texel (0: nothing here), sixteen to a word, the first in the top two bits: word
-    {pose, row, the column's top two bits}.  The sheet covers bird space from -128 to 127 across
-    and -64 to 63 down, four bird-space pixels to a texel.  The pose goes 0 1 2 3 3 2 1 0 through
-    a wing beat.  The sheet's last word is not picture: it holds the colors (sprite_colors).
+    The memory holds eight bodies, each 32 texels square, two bits a texel (0: nothing here),
+    sixteen to a word, the first in the top two bits: word {body, row, the column's top bit}.
+    A body covers bird space from -64 to 63 across and down, four bird-space pixels to a texel.
+    A bird wears the body its number's low three bits name.  The memory's last word is not
+    picture: it holds the colors (sprite_colors).
 
     The chip keeps nine bits of u and v, sign included, which is all a bird's box can hold."""
-    hit, u, v, flap, _, _ = bird_space(speed, frame)
+    hit, u, v, _, _, _, which = bird_space(speed, frame)
     u, v = ((u + 256) & 511) - 256, ((v + 256) & 511) - 256
-    there = hit & (u >= -128) & (u < 128) & (v >= -64) & (v < 64)
-    pose = ((flap & 255) >> 5) & 3
-    pose = np.where(flap & 128, 3 - pose, pose)
-    column, row = ((u + 128) >> 2) & 63, ((v + 64) >> 2) & 31
-    word = pose * 128 + row * 4 + (column >> 4)
+    there = hit & (u >= -64) & (u < 64) & (v >= -64) & (v < 64)
+    column, row = ((u + 64) >> 2) & 31, ((v + 64) >> 2) & 31
+    word = (which & 7) * 64 + row * 2 + (column >> 4)
     words = np.asarray(memory, dtype=np.int64)
     texel = (words[word] >> (30 - 2 * (column & 15))) & 3
     return np.where(there & (word != 511), texel, 0)
@@ -444,12 +448,15 @@ def sprite_colors(memory):
 
 
 def composite_sprites(frame, color, memory):
-    """Lay a player's sprites over the picture so far: the middle plane's, then the near one's.
+    """Lay a player's birds over the picture so far: the middle plane's, then the near one's.
+    Each is the plane's own wings with a body from the memory over them, where the pyramid was.
     No far plane: the memory has two reads a pixel, one for each of these.  The lookups take a
-    pixel clock more than the prisms' painting does, so a sprite stands one pixel to the right
-    of where its plane has it, and the picture's first column has none."""
+    pixel clock more than the wings' painting does, so a body stands one pixel to the right of
+    where its wings have it, and the picture's first column has none."""
     palette = sprite_colors(memory)
     for speed in (2, 3):
+        opaque, paint, _ = bird_plane(speed, frame, wings_only=True)
+        color[...] = np.where(opaque[..., None], paint, color)
         texel = np.zeros((H, W), dtype=np.int64)
         texel[:, 1:] = sprite_texels(speed, frame, memory)[:, :-1]
         color[...] = np.where((texel > 0)[..., None], palette[texel], color)

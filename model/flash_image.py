@@ -18,9 +18,9 @@ script like program 2's moves the tunnel's axis and directs the light at its far
 
 Program 4 is the same flight with a wall of twice the detail in four colors: the Tiny Tapeout logo.
 
-Program 5 flies a picture of its own in place of the prisms: the memory is a sheet of four poses
-of it (sprites/pig.txt: flying pigs).  Its script leaves the events' light out and sends a
-shower of shooting stars; there is no stream.
+Program 5 gives the birds bodies of its own between the prisms' wings: the memory holds eight of
+them (sprites/bodies.txt: flying pigs, and the Tiny Tapeout logo).  Its script leaves the
+events' light out and sends a shower of shooting stars; there is no stream.
 
 Program 2 is a directed show: a script of eight bytes for each of 4,096 frames at p30000h, which
 the sequencer follows in place of its dice (fireworks(), below), and up to four pictures, at
@@ -532,34 +532,34 @@ SPRITE_KINDS = ".pdw"               # a sprite sheet's characters: nothing, and 
 
 
 def sprite_sheet(name):
-    """A sprite sheet from model/sprites/NAME.txt: four poses, each 32 rows of 64 characters, with
-    a blank line between poses.  Returns the texels, 4 x 32 x 64, each 0..3."""
+    """The birds' bodies from model/sprites/NAME.txt: eight of them, each 32 rows of 32 characters,
+    with a blank line between bodies.  Returns the texels, 8 x 32 x 32, each 0..3."""
     text = (pathlib.Path(__file__).resolve().parent / "sprites" / f"{name}.txt").read_text()
-    poses = [block.split("\n") for block in text.strip().split("\n\n")]
-    assert len(poses) == 4 and all(len(pose) == 32 and all(len(row) == 64 for row in pose) for pose in poses), "a sheet is four poses of 32 rows of 64"
-    return np.array([[[SPRITE_KINDS.index(texel) for texel in row] for row in pose] for pose in poses], dtype=np.int64)
+    bodies = [block.split("\n") for block in text.strip().split("\n\n")]
+    assert len(bodies) == 8 and all(len(body) == 32 and all(len(row) == 32 for row in body) for body in bodies), "eight bodies of 32 rows of 32"
+    return np.array([[[SPRITE_KINDS.index(texel) for texel in row] for row in body] for body in bodies], dtype=np.int64)
 
 
 def sprite_memory(sheet, colors):
-    """Program 5's memory: the sheet, two bits a texel, sixteen to a word, the first in the top
-    two bits, word {pose, row, the column's top two bits}; and in the low 27 bits of the last
+    """Program 5's memory: the eight bodies, two bits a texel, sixteen to a word, the first in the
+    top two bits, word {body, row, the column's top bit}; and in the low 27 bits of the last
     word the three colors, each (red, green, blue) with three bits a channel, texel 1's lowest.
 
-    The last word's sixteen texels (the last pose's last row, columns 48 to 63) are never drawn."""
-    assert not sheet[3, 31, 48:].any(), "the sheet's last sixteen texels are where the colors go"
+    The last word's sixteen texels (the last body's last row, columns 16 to 31) are never drawn."""
+    assert not sheet[7, 31, 16:].any(), "the last body's last sixteen texels are where the colors go"
     words = [0] * 512
-    for pose in range(4):
+    for body in range(8):
         for row in range(32):
-            for k in range(4):
-                words[pose * 128 + row * 4 + k] = int(sum(int(sheet[pose, row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
+            for k in range(2):
+                words[body * 64 + row * 2 + k] = int(sum(int(sheet[body, row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
     words[511] = sum(((r << 6) | (g << 3) | b) << (9 * n) for n, (r, g, b) in enumerate(colors))
     return words
 
 
 def pig_memory():
-    """Program 5's memory: flying pigs.  Pink (texel 1), a darker pink for the outline, snout,
-    ear, legs and tail (2), and white wings (3); the eye is a hole the sky shows through."""
-    return sprite_memory(sprite_sheet("pig"), [(7, 4, 5), (4, 1, 2), (7, 7, 7)])
+    """Program 5's memory: flying pigs, and the Tiny Tapeout logo, between the prisms' wings.
+    Pink (texel 1), a darker pink (2) and white (3); a pig's pupils are holes the sky shows through."""
+    return sprite_memory(sprite_sheet("bodies"), [(7, 4, 5), (4, 1, 2), (7, 7, 7)])
 
 
 def tunnel_show():
@@ -626,7 +626,7 @@ def tunnel_show():
 
 
 def pig_show():
-    """Program 5's script: the pigs fly through a shower of shooting stars, and that is all.
+    """Program 5's script: the birds fly through a shower of shooting stars, and that is all.
 
     The sequencer aims its light at prisms, and under sprites the far plane's are not in the
     picture: a ray would now and then strike empty sky.  So the events' light is left out for

@@ -52,16 +52,17 @@ module fp_bird_plane #(
     input  wire [8:0]  pixel_y,
     input  wire [10:0] frame,
     input  wire [4:0]  watch,               // a bird's number: flag the pixel at its center
+    input  wire        wings_only,          // leave the pyramid and its glints out: a player's sprite is the body (fp_frame.v)
     output wire        watch_here,          // (this one is not delayed: it is about the pixel going in)
     output reg         opaque,              // two clocks after the pixel goes in
     output reg  [17:0] paint,
     output reg  [17:0] light,
-    // For a player's sprite drawn in place of the prism (fp_frame.v): what the first stage found
-    // out about the pixel, one clock after it goes in.
+    // For a player's sprite drawn as the body between the wings (fp_frame.v): what the first
+    // stage found out about the pixel, one clock after it goes in.
     output wire        sprite_hit,          // a bird's box covers the pixel
     output wire [8:0]  sprite_u,            // where the pixel is in that bird's space (signed)
     output wire [8:0]  sprite_v,
-    output wire [7:0]  sprite_flap          // where the bird is in its wing beat
+    output wire [2:0]  sprite_bird          // the low three bits of that bird's number: which body it wears
 );
 `include "fp_signed.vh"
 `include "fp_colors.vh"
@@ -335,9 +336,11 @@ module fp_bird_plane #(
     reg  [7:0]         flap_phase;
     reg  [7:0]         spin_phase;
     reg  [4:0]         tip_arm;             // the sparkle's arm: 2 pixels, up to 8 in a flare
+    reg  [2:0]         bird_held;           // the low bits of the bird's number, for a sprite
 
     always @(posedge clk) begin
         hit        <= hit_now;
+        bird_held  <= bird_number[2:0];
         u_held     <= turned_u[11:3];
         v_held     <= turned_v[11:3];
         flap_phase <= flap_now;
@@ -351,7 +354,7 @@ module fp_bird_plane #(
     assign sprite_hit  = hit;
     assign sprite_u    = u_held;
     assign sprite_v    = v_held;
-    assign sprite_flap = flap_phase;
+    assign sprite_bird = bird_held;
 
     // ==============================================================================================
     // Wings
@@ -532,12 +535,12 @@ module fp_bird_plane #(
     // larger shape: the ring between the two is the dark ink line around the pyramid.  The ridge
     // divides the left face from the right.
     wire               on_left_side   = u < edge_tf;
-    wire               in_pyramid     = ENABLE_PYRAMID && hit
+    wire               in_pyramid     = ENABLE_PYRAMID && hit && !wings_only
                                         && below_tip >= 32'sd0
                                         && u >= edge_tl
                                         && u <= edge_tr
                                         && v <= edge_bottom;
-    wire               outline        = ENABLE_PYRAMID && hit
+    wire               outline        = ENABLE_PYRAMID && hit && !wings_only
                                         && below_tip >= -32'sd2
                                         && u >= edge_tl - 32'sd2
                                         && u <= edge_tr + 32'sd2
@@ -660,7 +663,7 @@ module fp_bird_plane #(
 
     wire signed [31:0] from_tip_y     = v - TIP_Y;                         // rows from the tip, (0, -35)
     wire signed [31:0] from_heart_y   = v + 32'sd2;                        // rows from the middle, (0, -2)
-    wire               glint          = ENABLE_GLINTS && hit
+    wire               glint          = ENABLE_GLINTS && hit && !wings_only
                                         && (plus(u, from_tip_y, tip_arm) || plus(u, from_heart_y, 5'd2));
 
     // ==============================================================================================

@@ -57,15 +57,15 @@
  *   The two lookups take two clocks more than the light engine did, so the tunnel at a pixel is
  *   the one worked out for the raster position two clocks before (two pixels to the left).
  *
- * Program 5, sprites in place of the prisms: a script as in program 2, and no stream.
- *   memory   all of it one sheet of four poses of a picture, each 64 texels across by 32 down,
- *            two bits a texel (0: nothing here), sixteen to a word, the first in the top two
- *            bits: word {pose, row, the column's top two bits}.  The very last word (pose 3,
- *            the last row's last sixteen texels) is not picture but the three colors, nine bits
- *            each ({red[2:0], green[2:0], blue[2:0]}, texel 1's in the low nine).
- *   The near and the middle plane fly the picture where their prisms would be (fp_frame.v says
- *   how a pixel finds its texel), each bird in the pose its wing beat is at; the far plane is
- *   left out.  The memory's two reads a pixel are one for each plane, so there is none left
+ * Program 5, sprites as the birds' bodies: a script as in program 2, and no stream.
+ *   memory   all of it eight bodies, each 32 texels square, two bits a texel (0: nothing here),
+ *            sixteen to a word, the first in the top two bits: word {body, row, the column's
+ *            top bit}.  The very last word (the last body's last row, its last sixteen texels)
+ *            is not picture but the three colors, nine bits each ({red[2:0], green[2:0],
+ *            blue[2:0]}, texel 1's in the low nine).
+ *   The near and the middle plane paint their wings and leave the pyramid out, and a body is
+ *   laid over the wings where the pyramid was (fp_frame.v says how a pixel finds its texel),
+ *   each bird in the body its number's low three bits name; the far plane is left out.  The memory's two reads a pixel are one for each plane, so there is none left
  *   for a backdrop: the sky and the stars stay.  The lookups take a pixel clock more than the
  *   prisms' painting does, so a sprite stands one pixel to the right of where its plane has it.
  *   The script is there to leave the events' light out and to send shooting stars: the
