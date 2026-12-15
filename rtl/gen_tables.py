@@ -153,7 +153,9 @@ endfunction
 
 // One mixing round on 16 bits: x ^ (x rotated a AND x rotated b) ^ x rotated c.  Gates only.
 function automatic [15:0] hash_round(input [15:0] x, input [3:0] a, input [3:0] b, input [3:0] c);
-    hash_round = x ^ (((x << a) | (x >> (5'd16 - a))) & ((x << b) | (x >> (5'd16 - b)))) ^ ((x << c) | (x >> (5'd16 - c)));
+    hash_round = x
+               ^ (((x << a) | (x >> (5'd16 - a))) & ((x << b) | (x >> (5'd16 - b))))
+               ^  ((x << c) | (x >> (5'd16 - c)));
 endfunction
 
 // 128 * log2(value) for a 10-bit value >= 1 (0 gives 0): fine enough to draw thin rings by radius ratio.
@@ -189,7 +191,10 @@ endfunction
 
 // 16-bit mixing hash without adders: three AND-XOR rounds.
 function automatic [15:0] hash16(input [15:0] value, input [15:0] salt);
-    hash16 = hash_round(hash_round(hash_round((value ^ {value[7:0], 8'd0}) ^ salt, 4'd1, 4'd8, 4'd2), 4'd3, 4'd5, 4'd7), 4'd6, 4'd11, 4'd13);
+    hash16 = hash_round(hash_round(hash_round((value ^ {value[7:0], 8'd0}) ^ salt,
+                                              4'd1, 4'd8,  4'd2),
+                                   4'd3, 4'd5,  4'd7),
+                        4'd6, 4'd11, 4'd13);
 endfunction
 
 // Brightness levels: 0 is full, each step about 0.71 times dimmer, 12 and above is off.
@@ -211,9 +216,12 @@ function automatic [5:0] channel_at_level(input [5:0] channel, input [3:0] level
         channel_at_level = (level >= 4'd12) ? 6'd0 : three_quarters >> level[3:1];
     end
 endfunction
+
 // A color dimmed to a level: optionally three quarters, then a right shift.  No multiplier.
 function automatic [17:0] at_level(input [17:0] color, input [3:0] level);
-    at_level = {channel_at_level(color[17:12], level), channel_at_level(color[11:6], level), channel_at_level(color[5:0], level)};
+    at_level = {channel_at_level(color[17:12], level),
+                channel_at_level(color[11:6],  level),
+                channel_at_level(color[5:0],   level)};
 endfunction
 """)
 (here / "build").mkdir(exist_ok=True)
@@ -226,31 +234,57 @@ def wing_module(name, rom, source):
     poses, rows, columns = rom.shape
     assert poses <= 8 and rows <= 64 and columns <= 64 and rom.max() <= 3
     pieces = -(-columns // 16)
-    v = [f"// {poses} poses x {rows} rows x {columns} texels, 2-bit palette index (0 = transparent), from {source}.",
-         f"// A row is held as {pieces} pieces of 16 texels, texel 0 in the low bits of piece 0.",
+    v = ["// " + "=" * 98,
+         f"// {name}: a wing in {poses} poses of its beat, {rows} rows of {columns} texels each.",
+         "// " + "=" * 98,
+         "//",
+         f"// A texel is a 2-bit palette index, 0 = transparent (from {source}).  A row of the picture is",
+         f"// stored as {pieces} pieces of 16 texels (32 bits), texel 0 in the low two bits of piece 0, because",
+         "// the VGA Playground's simulator cannot hold a table entry wider than 32 bits.  Rows that are",
+         "// all transparent are left to the default.",
+         "//",
+         "// To read one texel: the case picks the row's pieces, the upper bits of the column pick the",
+         "// piece, and the lower four bits of the column shift the wanted texel down to bit 0.",
          f"module {name} (",
-         "    input  wire [2:0] pose,",
-         "    input  wire [5:0] row,",
-         "    input  wire [5:0] column,",
-         "    output wire [1:0] texel",
+         "    input  wire [2:0] pose,                 // which picture of the wing beat",
+         "    input  wire [5:0] row,                  // texel row, 0 at the top",
+         "    input  wire [5:0] column,               // texel column, 0 at the shoulder",
+         "    output wire [1:0] texel                 // palette index, 0 = transparent",
          ");"]
     v += [f"    reg [31:0] piece_{k};" for k in range(pieces)]
-    v += ["    always @* begin", "        case ({pose, row})"]
+    v += ["", "    always @* begin", "        case ({pose, row})"]
     zero = " ".join(f"piece_{k} = 32'd0;" for k in range(pieces))
     for p in range(poses):
         for r in range(rows):
             values = [sum(int(x) << (2 * c) for c, x in enumerate(rom[p, r, k * 16:k * 16 + 16])) for k in range(pieces)]
             if any(values):
-                v.append(f"            9'd{p * 64 + r}: begin " + " ".join(f"piece_{k} = 32'h{x:08x};" for k, x in enumerate(values)) + " end")
-    v += [f"            default: begin {zero} end", "        endcase", "    end"]
+                if r == next(q for q in range(rows) if rom[p, q].any()):
+                    v.append(f"            // pose {p}")
+                v.append(f"            9'd{p * 64 + r:<3}: begin " + " ".join(f"piece_{k} = 32'h{x:08x};" for k, x in enumerate(values)) + " end")
+    v += [f"            default: begin {zero} end", "        endcase", "    end", ""]
     chosen = "piece_0"
     for k in range(1, pieces):
         chosen = f"(column[5:4] == 2'd{k}) ? piece_{k} : " + chosen
     v += [f"    wire [31:0] piece   = {chosen};",
-          "    wire [31:0] shifted = piece >> {column[3:0], 1'b0};",
-          "    assign texel = shifted[1:0];", "endmodule", ""]
+          "    wire [31:0] shifted = piece >> {column[3:0], 1'b0};       // two bits a texel",
+          "",
+          "    assign texel = shifted[1:0];", "", "endmodule", ""]
     return v
-v = ["// Generated by gen_tables.py.  Do not edit.", ""]
+v = ["/*",
+     " * The wing pictures.",
+     " *",
+     " *   fp_wing_rom       the middle plane's wing: 5 poses of the beat, 40 x 52 texels, 4 shades",
+     " *   fp_wing_rom_far   the far plane's wing:    5 poses,             20 x 26 texels, 4 shades",
+     " *   fp_wing_flat      the near plane's wing:   one flat picture,    80 x 50 texels, 8 shades,",
+     " *                     which fp_bird_plane.v rotates about the shoulder to make the beat",
+     " *",
+     " * The pictures are baked from the reference page's own wing-drawing code by art/bake_wings.py.",
+     " * Only the right wing is stored; the left one is its mirror image.",
+     " *",
+     " * Generated by rtl/gen_tables.py.  Do not edit.",
+     " */",
+     "`default_nettype none",
+     ""]
 v += wing_module("fp_wing_rom", fancy.WINGS, "art/wings.npy")
 v += wing_module("fp_wing_rom_far", fancy.WINGS_FAR, "art/wings_far.npy")
 
@@ -258,52 +292,139 @@ v += wing_module("fp_wing_rom_far", fancy.WINGS_FAR, "art/wings_far.npy")
 rows, columns = fancy.WING_FLAT.shape
 assert columns % 8 == 0 and rows <= 64 and fancy.WING_FLAT.max() <= 7
 pieces = columns // 8
-v += [f"// {rows} rows x {columns} texels, 3-bit palette index (0 = transparent), from art/wing_flat.npy.",
-      f"// A row is held as {pieces} pieces of 8 texels (24 bits), texel 0 in the low bits of piece 0.",
-      "module fp_wing_flat (", "    input  wire [5:0] row,", "    input  wire [6:0] column,", "    output wire [2:0] texel", ");"]
+v += ["// " + "=" * 98,
+      f"// fp_wing_flat: the near plane's wing as one flat picture, {rows} rows of {columns} texels.",
+      "// " + "=" * 98,
+      "//",
+      "// A texel is a 3-bit palette index, 0 = transparent (from art/wing_flat.npy).  A row is stored as",
+      f"// {pieces} pieces of 8 texels (24 bits), texel 0 in the low three bits of piece 0.  Rows that are all",
+      "// transparent are left to the default.",
+      "//",
+      "// To read one texel: the first case picks the row's pieces, the second picks the piece from the",
+      "// upper bits of the column, and the lower three bits of the column, times three, shift the wanted",
+      "// texel down to bit 0.  (Times three is one shift and one add.)",
+      "module fp_wing_flat (",
+      "    input  wire [5:0] row,                  // texel row, 0 at the top",
+      "    input  wire [6:0] column,               // texel column, 0 at the shoulder side",
+      "    output wire [2:0] texel                 // palette index, 0 = transparent",
+      ");"]
 v += [f"    reg [23:0] piece_{k};" for k in range(pieces)]
-v += ["    always @* begin", "        case (row)"]
+v += ["", "    always @* begin", "        case (row)"]
 for r in range(rows):
     values = [sum(int(x) << (3 * c) for c, x in enumerate(fancy.WING_FLAT[r, k * 8:k * 8 + 8])) for k in range(pieces)]
     if any(values):
-        v.append(f"            6'd{r}: begin " + " ".join(f"piece_{k} = 24'h{x:06x};" for k, x in enumerate(values)) + " end")
-v += ["            default: begin " + " ".join(f"piece_{k} = 24'd0;" for k in range(pieces)) + " end", "        endcase", "    end",
-      "    reg [23:0] piece;", "    always @* begin", "        case (column[6:3])"]
+        cells = [f"piece_{k} = 24'h{x:06x};" for k, x in enumerate(values)]
+        chunks = [" ".join(cells[k:k + 4]) for k in range(0, pieces, 4)]
+        v.append(f"            6'd{r:<2}: begin " + chunks[0])
+        v += ["                         " + chunk for chunk in chunks[1:]]
+        v[-1] += " end"
+zeros = [f"piece_{k} = 24'd0;" for k in range(pieces)]
+chunks = [" ".join(zeros[k:k + 4]) for k in range(0, pieces, 4)]
+v += ["            default: begin " + chunks[0]] + ["                         " + chunk for chunk in chunks[1:]]
+v[-1] += " end"
+v += ["        endcase", "    end",
+      "", "    reg [23:0] piece;", "", "    always @* begin", "        case (column[6:3])"]
 v += [f"            4'd{k}: piece = piece_{k};" for k in range(pieces)]
 v += ["            default: piece = 24'd0;", "        endcase", "    end",
-      "    wire [4:0]  shift   = {column[2:0], 1'b0} + {2'b0, column[2:0]};      // three bits a texel",
+      "",
+      "    wire [4:0]  shift   = {column[2:0], 1'b0} + {2'b0, column[2:0]};      // three bits a texel: 2 x + x",
       "    wire [23:0] shifted = piece >> shift;",
-      "    assign texel = shifted[2:0];", "endmodule", ""]
+      "",
+      "    assign texel = shifted[2:0];", "", "endmodule", ""]
 (here.parent / "src" / "fp_wing_rom.v").write_text("\n".join(v))
 
 # ------------------------------------------------------------------ fp_crystal_rom.v
 names  = ["lx", "ly", "mx", "my", "rx", "ry", "s_tl", "s_tf", "s_tr", "s_bl", "s_br", "wide"]
 table = fancy.CRYSTAL
 assert np.abs(table[:, :11]).max() < 128 and set(table[:, 11].tolist()) <= {0, 1}
-v = ["// Generated by gen_tables.py from the model's crystal_table().  Do not edit.",
-     "// Vertices of the rocking pyramid in bird space and the slopes of its edges (6 fraction bits).",
-     "// The numbers are signed and so 32 bits wide (see fp_signed.vh); they all fit in 8.",
-     "module fp_crystal_rom (", "    input  wire [4:0] step,"]
-v += [f"    output reg signed [31:0] {n}," for n in names[:11]] + ["    output reg wide"]
-v += [");", "    always @* begin", "        case (step)"]
+notes = {"lx": "left corner of the base: x ...", "ly": "... and y", "mx": "front corner of the base: x ...", "my": "... and y",
+         "rx": "right corner of the base: x ...", "ry": "... and y",
+         "s_tl": "slope of the edge from the tip to the left corner", "s_tf": "slope of the edge from the tip to the front corner",
+         "s_tr": "slope of the edge from the tip to the right corner",
+         "s_bl": "slope of the base's edge left of the front corner", "s_br": "slope of the base's edge right of the front corner"}
+v = ["/*",
+     " * The prism's shape as it rocks: one entry for each of the 32 steps of the rocking motion.",
+     " *",
+     " * The prism is a pyramid seen a little from above.  In bird space (x right, y down, origin at the",
+     " * bird's center) its tip stays put and the three corners of its base that can be seen swing from",
+     " * side to side.  An entry holds those corners and the slopes of the five edges that are drawn, so",
+     " * fp_bird_plane.v can tell which side of each edge a pixel is on with one multiply per edge:",
+     " *",
+     " *                     tip (0, -35)",
+     " *                    / | \\               an edge from the tip, at height y:",
+     " *              tl  /   |   \\  tr              x = slope * (y + 35) / 64",
+     " *                /   tf|     \\",
+     " *          left *      |      * right      an edge of the base, x beyond its left end:",
+     " *                 \\    |    /                 y = (that end's y) + slope * x / 64",
+     " *               bl  \\  |  /  br",
+     " *                     front                (so the slopes have 6 fraction bits)",
+     " *",
+     " * 'wide' is set at the steps where the left face is 36 or more across; fp_bird_plane.v then",
+     " * spreads that face's shading over the greater width.",
+     " *",
+     " * The numbers are signed and so 32 bits wide (see fp_signed.vh); every one of them fits in 8",
+     " * bits, and synthesis keeps only those.",
+     " *",
+     " * Generated by rtl/gen_tables.py from the model's crystal_table().  Do not edit.",
+     " */",
+     "`default_nettype none",
+     "",
+     "module fp_crystal_rom (",
+     "    input  wire        [4:0]  step,          // where in the rock, 0..31"]
+v += [f"    output reg  signed [31:0] {n + ',':<14} // {notes[n]}" for n in names[:11]]
+v += ["    output reg                wide           // the left face is 36 or more across at this step",
+      ");", "    always @* begin", "        case (step)"]
+def field(n, x):
+    return f"{n:<4} = " + (f"{'-' if x < 0 else ' '}32'sd{abs(int(x))};").ljust(10)
 for k in range(32):
-    fields = " ".join(f"{n} = {'-' if x < 0 else ''}32'sd{abs(int(x))};" for n, x in zip(names[:11], table[k])) + f" wide = 1'b{int(table[k][11])};"
-    v.append(f"            5'd{k}: begin {fields} end")
-v += ["        endcase", "    end", "endmodule", ""]
+    row = dict(zip(names, table[k]))
+    v.append(f"            5'd{k}: begin")
+    v.append("                " + "  ".join(field(n, row[n]) for n in ("lx", "mx", "rx")))
+    v.append("                " + "  ".join(field(n, row[n]) for n in ("ly", "my", "ry")))
+    v.append("                " + "  ".join(field(n, row[n]) for n in ("s_tl", "s_tf", "s_tr")))
+    v.append("                " + "  ".join(field(n, row[n]) for n in ("s_bl", "s_br")) + f"  wide =  1'b{int(row['wide'])};")
+    v[-4:] = [line.rstrip() for line in v[-4:]]
+    v.append("            end")
+v += ["        endcase", "    end", "", "endmodule", ""]
 (here.parent / "src" / "fp_crystal_rom.v").write_text("\n".join(v))
 
 # ------------------------------------------------------------------ fp_bird_select.v
 fields = [("number", 5), ("x0", 10), ("y0", 9), ("inverse", 5), ("phase", 8), ("spin", 8), ("beat", 2), ("turn", 2)]
 numbered = [dict(b, number=i) for i, b in enumerate(fancy.BIRDS)]
-v = ["// Generated by gen_tables.py from the flock in ref/info.json.  Do not edit.",
-     "// For a position in a plane's scrolling world: is it inside some bird's box, and that bird's",
-     "// number (its place in the flock, 0..17) and constants.", ""]
+v = ["/*",
+     " * Which bird is here?  One module per depth plane (1 = far, 2 = middle, 3 = near).",
+     " *",
+     " * A plane is a 640 x 480 world that scrolls past the screen and wraps around.  Each of its birds",
+     " * owns a box in that world, big enough for its wings at full stretch and its tilt.  The boxes of",
+     " * one plane never overlap (the model trims them), so at most one test below is true and a",
+     " * pixel never has to choose between two birds.",
+     " *",
+     " * For a world position the module says whether a bird's box covers it ('hit') and gives that",
+     " * bird's constants:",
+     " *",
+     " *   number    its place in the flock, 0..17 (the sequencer names its target by this)",
+     " *   x0, y0    the bird's center in the world",
+     " *   inverse   16 / size: screen pixels are multiplied by this to get bird-space units",
+     " *   phase     where in its wing beat the bird starts (256 per beat)",
+     " *   spin      where in its rock the pyramid starts (256 per rock)",
+     " *   beat      which of four wing-beat rates it has",
+     " *   turn      which of four rocking rates it has",
+     " *",
+     " * A box that wraps around the world's edge is tested with 'or' in place of 'and'.",
+     " * With no hit the outputs are the plane's first bird's: any values would do, and these cost",
+     " * nothing extra.",
+     " *",
+     " * Generated by rtl/gen_tables.py from the flock in ref/info.json.  Do not edit.",
+     " */",
+     "`default_nettype none",
+     ""]
 for plane in (1, 2, 3):
-    v += [f"module fp_bird_select_{plane} (", "    input  wire [9:0] world_x,", "    input  wire [8:0] world_y,", "    output reg        hit,"]
-    v += [f"    output reg  [{w-1}:0] {n}{',' if i < len(fields) - 1 else ''}" for i, (n, w) in enumerate(fields)]
-    v += [");", "    always @* begin", "        hit = 1'b0;"]
+    v += ["// " + "=" * 98, f"// Plane {plane}: the {['far', 'middle', 'near'][plane - 1]} birds", "// " + "=" * 98,
+          f"module fp_bird_select_{plane} (", "    input  wire [9:0] world_x,", "    input  wire [8:0] world_y,", "    output reg        hit,"]
+    v += [f"    output reg  {f'[{w-1}:0]':<5} {n}{',' if i < len(fields) - 1 else ''}" for i, (n, w) in enumerate(fields)]
+    v += [");", "    always @* begin", "        hit     = 1'b0;"]
     first = next(b for b in numbered if b["speed"] == plane)
-    v += [f"        {n} = {w}'d{first[n]};" for n, w in fields]
+    v += [f"        {n:<7} = {w}'d{first[n]};" for n, w in fields]
     for b in numbered:
         if b["speed"] != plane:
             continue
@@ -313,10 +434,13 @@ for plane in (1, 2, 3):
         ya, yb = (b["y0"] - b["top"]) % 480, (b["y0"] + b["bottom"]) % 480
         in_x = f"(world_x >= 10'd{xa} {'&&' if xa <= xb else '||'} world_x <= 10'd{xb})"
         in_y = f"(world_y >= 9'd{ya} {'&&' if ya <= yb else '||'} world_y <= 9'd{yb})"
+        v.append("")
+        v.append(f"        // bird {b['number']}")
         v.append(f"        if ({in_x} && {in_y}) begin")
-        v.append("            hit = 1'b1; " + " ".join(f"{n} = {w}'d{b[n]};" for n, w in fields))
+        v.append("            hit     = 1'b1;")
+        v += [f"            {n:<7} = {w}'d{b[n]};" for n, w in fields]
         v.append("        end")
-    v += ["    end", "endmodule", ""]
+    v += ["    end", "", "endmodule", ""]
 (here.parent / "src" / "fp_bird_select.v").write_text("\n".join(v))
 
 print("tables written")

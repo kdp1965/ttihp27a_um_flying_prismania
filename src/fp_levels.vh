@@ -32,5 +32,7 @@ endfunction
 
 // A color dimmed to a level: optionally three quarters, then a right shift.  No multiplier.
 function automatic [17:0] at_level(input [17:0] color, input [3:0] level);
-    at_level = {channel_at_level(color[17:12], level), channel_at_level(color[11:6], level), channel_at_level(color[5:0], level)};
+    at_level = {channel_at_level(color[17:12], level),
+                channel_at_level(color[11:6],  level),
+                channel_at_level(color[5:0],   level)};
 endfunction

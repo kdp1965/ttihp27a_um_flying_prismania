@@ -28,11 +28,24 @@ for w, n in setup:
 unconnected = set(sequencer_outputs) - {n for _, n in setup}
 assert not unconnected, unconnected
 
-def wire(width, name):
-    return f"    wire {'[%d:0] ' % (width - 1) if width > 1 else ''}{name};"
-def connections(names):
-    return "\n".join("        " + " ".join(f".{n}({n})," for n in names[i:i + 5]) for i in range(0, len(names), 5))
+# The comment each of those has where it is declared: the sequencer's for what it sends, the
+# picture's for what comes back.
+def port_comments(module):
+    found = {}
+    for line in (here.parent / "src" / f"{module}.v").read_text().splitlines():
+        m = re.match(r"\s*(?:input|output)\s+wire\s*(?:\[\d+:0\])?\s*(\w+),?\s*//\s*(.*)$", line)
+        if m:
+            found.setdefault(m.group(1), m.group(2).strip())
+    return found
+comments = dict(port_comments("fp_frame"), **port_comments("fp_sequencer"))
+
 names = [n for _, n in setup] + [n for _, n in feedback]
+longest = max(len(n) for n in names)
+def wire(width, name):
+    declaration = f"    wire {'[%d:0]' % (width - 1) if width > 1 else '':<7} {name};"
+    return f"{declaration:<{longest + 19}}// {comments[name]}" if name in comments else declaration
+def connections(names):
+    return "\n".join(f"        .{n:<{longest}} ({n})," for n in names)
 text = f'''/*
  * The whole design short of the video timing: the sequencer deciding what happens, and the
  * picture drawn from it.  Wants the raster position and the frame number from outside.
@@ -53,14 +66,20 @@ module fp_core (
 );
     // The per-frame setup, from the sequencer to the picture.
 {chr(10).join(wire(w, n) for w, n in setup)}
-{("    // What the picture tells the sequencer." + chr(10) + chr(10).join(wire(w, n) for w, n in feedback)) if feedback else ""}
-    fp_sequencer sequencer (.clk(clk), .rst_n(rst_n), .advance(advance), .burst_request(burst_request),
-        .pixel_x(pixel_x), .pixel_y(pixel_y),
-{connections(names).rstrip(",")});
+{(chr(10) + "    // What the picture tells the sequencer." + chr(10) + chr(10).join(wire(w, n) for w, n in feedback)) if feedback else ""}
 
-    fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
+    // The sequencer: decides, once a frame, what the light does and where the shooting stars are.
+    fp_sequencer sequencer (
+{connections(["clk", "rst_n", "advance", "burst_request", "pixel_x", "pixel_y"])}
+{connections(names).rstrip(",")}
+    );
+
+    // The picture: every pixel from the raster position, the frame number and that setup.
+    fp_frame picture (
+{connections(["clk", "pixel_x", "pixel_y", "frame"])}
 {connections(names)}
-        .rgb(rgb));
+{connections(["rgb"]).rstrip(",")}
+    );
 
 endmodule
 '''

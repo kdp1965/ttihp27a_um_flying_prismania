@@ -6,10 +6,15 @@
 
 // One mixing round on 16 bits: x ^ (x rotated a AND x rotated b) ^ x rotated c.  Gates only.
 function automatic [15:0] hash_round(input [15:0] x, input [3:0] a, input [3:0] b, input [3:0] c);
-    hash_round = x ^ (((x << a) | (x >> (5'd16 - a))) & ((x << b) | (x >> (5'd16 - b)))) ^ ((x << c) | (x >> (5'd16 - c)));
+    hash_round = x
+               ^ (((x << a) | (x >> (5'd16 - a))) & ((x << b) | (x >> (5'd16 - b))))
+               ^  ((x << c) | (x >> (5'd16 - c)));
 endfunction
 
 // 16-bit mixing hash without adders: three AND-XOR rounds.
 function automatic [15:0] hash16(input [15:0] value, input [15:0] salt);
-    hash16 = hash_round(hash_round(hash_round((value ^ {value[7:0], 8'd0}) ^ salt, 4'd1, 4'd8, 4'd2), 4'd3, 4'd5, 4'd7), 4'd6, 4'd11, 4'd13);
+    hash16 = hash_round(hash_round(hash_round((value ^ {value[7:0], 8'd0}) ^ salt,
+                                              4'd1, 4'd8,  4'd2),
+                                   4'd3, 4'd5,  4'd7),
+                        4'd6, 4'd11, 4'd13);
 endfunction

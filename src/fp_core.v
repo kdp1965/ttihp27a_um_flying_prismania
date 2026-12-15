@@ -17,71 +17,152 @@ module fp_core (
     output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
 );
     // The per-frame setup, from the sequencer to the picture.
-    wire [9:0] center_x;
-    wire [8:0] center_y;
-    wire [15:0] seed;
-    wire [7:0] age;
-    wire [11:0] ray_angle;
-    wire [10:0] ray_head;
-    wire [9:0] ray_length;
-    wire [3:0] ray_level;
-    wire [11:0] fan_angle;
-    wire fan_mirror;
-    wire [8:0] fan_half;
-    wire [7:0] fan_inverse;
-    wire [8:0] fan_log_length;
-    wire [3:0] fan_level;
-    wire [8:0] glow0_log;
-    wire [8:0] glow1_log;
-    wire [8:0] white_glow_log;
-    wire [3:0] glow0_level;
-    wire [3:0] glow1_level;
-    wire [3:0] white_glow_level;
-    wire [9:0] flare_a;
-    wire [9:0] flare_tall;
-    wire [9:0] flare_b;
-    wire [3:0] flare_level;
-    wire spark_on;
-    wire [10:0] spark_travel;
-    wire [3:0] burst_level;
-    wire [3:0] burst_white_level;
-    wire [3:0] burst_glow_level;
-    wire [11:0] spoke_turn;
-    wire [8:0] spoke_log_grow;
-    wire [9:0] flare2_a;
-    wire [9:0] flare2_tall;
-    wire [9:0] flare2_b;
-    wire [10:0] ring_log;
-    wire particles_on;
-    wire [4:0] watch;
-    wire [5:0] star_a_age;
-    wire [8:0] star_a_path;
-    wire [5:0] star_b_age;
-    wire [8:0] star_b_path;
-    // What the picture tells the sequencer.
-    wire watch_here;
-    fp_sequencer sequencer (.clk(clk), .rst_n(rst_n), .advance(advance), .burst_request(burst_request),
-        .pixel_x(pixel_x), .pixel_y(pixel_y),
-        .center_x(center_x), .center_y(center_y), .seed(seed), .age(age), .ray_angle(ray_angle),
-        .ray_head(ray_head), .ray_length(ray_length), .ray_level(ray_level), .fan_angle(fan_angle), .fan_mirror(fan_mirror),
-        .fan_half(fan_half), .fan_inverse(fan_inverse), .fan_log_length(fan_log_length), .fan_level(fan_level), .glow0_log(glow0_log),
-        .glow1_log(glow1_log), .white_glow_log(white_glow_log), .glow0_level(glow0_level), .glow1_level(glow1_level), .white_glow_level(white_glow_level),
-        .flare_a(flare_a), .flare_tall(flare_tall), .flare_b(flare_b), .flare_level(flare_level), .spark_on(spark_on),
-        .spark_travel(spark_travel), .burst_level(burst_level), .burst_white_level(burst_white_level), .burst_glow_level(burst_glow_level), .spoke_turn(spoke_turn),
-        .spoke_log_grow(spoke_log_grow), .flare2_a(flare2_a), .flare2_tall(flare2_tall), .flare2_b(flare2_b), .ring_log(ring_log),
-        .particles_on(particles_on), .watch(watch), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age),
-        .star_b_path(star_b_path), .watch_here(watch_here));
+    wire [9:0]   center_x;          // where the watched prism was one frame ago
+    wire [8:0]   center_y;
+    wire [15:0]  seed;              // sixteen random bits per event: its sparks, spokes and streaks
+    wire [7:0]   age;               // frames since the hit (0 before it), stops at 255
+    wire [11:0]  ray_angle;         // the side it arrives from, 4096 per turn
+    wire [10:0]  ray_head;          // pixels from its head to the prism (0 once it has hit)
+    wire [9:0]   ray_length;        // pixels from its head to its tail
+    wire [3:0]   ray_level;         // its brightness level (0 = full, each step dimmer)
+    wire [11:0]  fan_angle;         // the direction it leaves in, 4096 per turn
+    wire         fan_mirror;        // it points into the left half: the band order flips
+    wire [8:0]   fan_half;          // half the angle of its wedge, 4096 per turn
+    wire [7:0]   fan_inverse;       // 16384 / fan_half: turns an angle into a place across the wedge
+    wire [8:0]   fan_log_length;    // log of its length (32 per octave)
+    wire [3:0]   fan_level;         // its brightness level
+    wire [8:0]   glow0_log;         // the wide colored glow
+    wire [8:0]   glow1_log;         // the small colored glow
+    wire [8:0]   white_glow_log;    // the white glow, fitted to the struck prism's size
+    wire [3:0]   glow0_level;
+    wire [3:0]   glow1_level;
+    wire [3:0]   white_glow_level;
+    wire [9:0]   flare_a;           // along the row
+    wire [9:0]   flare_tall;        // along the column
+    wire [9:0]   flare_b;           // along the diagonals
+    wire [3:0]   flare_level;
+    wire         spark_on;
+    wire [10:0]  spark_travel;      // their common distance scale: grows fast, then slower
+    wire [3:0]   burst_level;       // of its spokes and rings
+    wire [3:0]   burst_white_level; // of its white heart
+    wire [3:0]   burst_glow_level;  // of its glow
+    wire [11:0]  spoke_turn;        // how far its spokes have turned, 4096 per turn
+    wire [8:0]   spoke_log_grow;    // log of the spokes' length so far (32 per octave)
+    wire [9:0]   flare2_a;          // its own, larger flare: reach along the row,
+    wire [9:0]   flare2_tall;       // the column
+    wire [9:0]   flare2_b;          // and the diagonals
+    wire [10:0]  ring_log;          // log of the innermost ring's radius (128 per octave)
+    wire         particles_on;
+    wire [4:0]   watch;             // the one struck or, during a search, the candidate
+    wire [5:0]   star_a_age;
+    wire [8:0]   star_a_path;
+    wire [5:0]   star_b_age;
+    wire [8:0]   star_b_path;
 
-    fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
-        .center_x(center_x), .center_y(center_y), .seed(seed), .age(age), .ray_angle(ray_angle),
-        .ray_head(ray_head), .ray_length(ray_length), .ray_level(ray_level), .fan_angle(fan_angle), .fan_mirror(fan_mirror),
-        .fan_half(fan_half), .fan_inverse(fan_inverse), .fan_log_length(fan_log_length), .fan_level(fan_level), .glow0_log(glow0_log),
-        .glow1_log(glow1_log), .white_glow_log(white_glow_log), .glow0_level(glow0_level), .glow1_level(glow1_level), .white_glow_level(white_glow_level),
-        .flare_a(flare_a), .flare_tall(flare_tall), .flare_b(flare_b), .flare_level(flare_level), .spark_on(spark_on),
-        .spark_travel(spark_travel), .burst_level(burst_level), .burst_white_level(burst_white_level), .burst_glow_level(burst_glow_level), .spoke_turn(spoke_turn),
-        .spoke_log_grow(spoke_log_grow), .flare2_a(flare2_a), .flare2_tall(flare2_tall), .flare2_b(flare2_b), .ring_log(ring_log),
-        .particles_on(particles_on), .watch(watch), .star_a_age(star_a_age), .star_a_path(star_a_path), .star_b_age(star_b_age),
-        .star_b_path(star_b_path), .watch_here(watch_here),
-        .rgb(rgb));
+    // What the picture tells the sequencer.
+    wire         watch_here;        // the pixel now being drawn is the center of the watched prism
+
+    // The sequencer: decides, once a frame, what the light does and where the shooting stars are.
+    fp_sequencer sequencer (
+        .clk               (clk),
+        .rst_n             (rst_n),
+        .advance           (advance),
+        .burst_request     (burst_request),
+        .pixel_x           (pixel_x),
+        .pixel_y           (pixel_y),
+        .center_x          (center_x),
+        .center_y          (center_y),
+        .seed              (seed),
+        .age               (age),
+        .ray_angle         (ray_angle),
+        .ray_head          (ray_head),
+        .ray_length        (ray_length),
+        .ray_level         (ray_level),
+        .fan_angle         (fan_angle),
+        .fan_mirror        (fan_mirror),
+        .fan_half          (fan_half),
+        .fan_inverse       (fan_inverse),
+        .fan_log_length    (fan_log_length),
+        .fan_level         (fan_level),
+        .glow0_log         (glow0_log),
+        .glow1_log         (glow1_log),
+        .white_glow_log    (white_glow_log),
+        .glow0_level       (glow0_level),
+        .glow1_level       (glow1_level),
+        .white_glow_level  (white_glow_level),
+        .flare_a           (flare_a),
+        .flare_tall        (flare_tall),
+        .flare_b           (flare_b),
+        .flare_level       (flare_level),
+        .spark_on          (spark_on),
+        .spark_travel      (spark_travel),
+        .burst_level       (burst_level),
+        .burst_white_level (burst_white_level),
+        .burst_glow_level  (burst_glow_level),
+        .spoke_turn        (spoke_turn),
+        .spoke_log_grow    (spoke_log_grow),
+        .flare2_a          (flare2_a),
+        .flare2_tall       (flare2_tall),
+        .flare2_b          (flare2_b),
+        .ring_log          (ring_log),
+        .particles_on      (particles_on),
+        .watch             (watch),
+        .star_a_age        (star_a_age),
+        .star_a_path       (star_a_path),
+        .star_b_age        (star_b_age),
+        .star_b_path       (star_b_path),
+        .watch_here        (watch_here)
+    );
+
+    // The picture: every pixel from the raster position, the frame number and that setup.
+    fp_frame picture (
+        .clk               (clk),
+        .pixel_x           (pixel_x),
+        .pixel_y           (pixel_y),
+        .frame             (frame),
+        .center_x          (center_x),
+        .center_y          (center_y),
+        .seed              (seed),
+        .age               (age),
+        .ray_angle         (ray_angle),
+        .ray_head          (ray_head),
+        .ray_length        (ray_length),
+        .ray_level         (ray_level),
+        .fan_angle         (fan_angle),
+        .fan_mirror        (fan_mirror),
+        .fan_half          (fan_half),
+        .fan_inverse       (fan_inverse),
+        .fan_log_length    (fan_log_length),
+        .fan_level         (fan_level),
+        .glow0_log         (glow0_log),
+        .glow1_log         (glow1_log),
+        .white_glow_log    (white_glow_log),
+        .glow0_level       (glow0_level),
+        .glow1_level       (glow1_level),
+        .white_glow_level  (white_glow_level),
+        .flare_a           (flare_a),
+        .flare_tall        (flare_tall),
+        .flare_b           (flare_b),
+        .flare_level       (flare_level),
+        .spark_on          (spark_on),
+        .spark_travel      (spark_travel),
+        .burst_level       (burst_level),
+        .burst_white_level (burst_white_level),
+        .burst_glow_level  (burst_glow_level),
+        .spoke_turn        (spoke_turn),
+        .spoke_log_grow    (spoke_log_grow),
+        .flare2_a          (flare2_a),
+        .flare2_tall       (flare2_tall),
+        .flare2_b          (flare2_b),
+        .ring_log          (ring_log),
+        .particles_on      (particles_on),
+        .watch             (watch),
+        .star_a_age        (star_a_age),
+        .star_a_path       (star_a_path),
+        .star_b_age        (star_b_age),
+        .star_b_path       (star_b_path),
+        .watch_here        (watch_here),
+        .rgb               (rgb)
+    );
 
 endmodule
