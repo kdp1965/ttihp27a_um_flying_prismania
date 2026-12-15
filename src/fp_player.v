@@ -57,7 +57,7 @@
  *   The two lookups take two clocks more than the light engine did, so the tunnel at a pixel is
  *   the one worked out for the raster position two clocks before (two pixels to the left).
  *
- * Program 5, sprites in place of the prisms: no stream and no script.
+ * Program 5, sprites in place of the prisms: a script as in program 2, and no stream.
  *   memory   all of it one sheet of four poses of a picture, each 64 texels across by 32 down,
  *            two bits a texel (0: nothing here), sixteen to a word, the first in the top two
  *            bits: word {pose, row, the column's top two bits}.  The very last word (pose 3,
@@ -66,7 +66,10 @@
  *   The near and the middle plane fly the picture where their prisms would be (fp_frame.v says
  *   how a pixel finds its texel), each bird in the pose its wing beat is at; the far plane is
  *   left out.  The memory's two reads a pixel are one for each plane, so there is none left
- *   for a backdrop: the sky and the stars stay.
+ *   for a backdrop: the sky and the stars stay.  The lookups take a pixel clock more than the
+ *   prisms' painting does, so a sprite stands one pixel to the right of where its plane has it.
+ *   The script is there to leave the events' light out and to send shooting stars: the
+ *   sequencer aims its light at prisms, and here some of those are not in the picture.
  *
  * Program 4, the same flight with a finer wall in fewer colors: all as program 3, but
  *   memory   words 0..3: four colors.  Words 256..511: the wall, 64 rows along by 64 texels
@@ -131,8 +134,8 @@ module fp_player #(
     input  wire [3:0]  middle_sprite_place,
     output wire        sprites_on,          // the picture shows sprites in place of the prisms
     output reg  [26:0] sprite_colors,       // their three colors
-    output reg  [1:0]  near_sprite_texel,   // the near plane's texel, with the pixel it belongs to
-    output reg  [1:0]  middle_sprite_texel  // the middle plane's, a pixel after the one it belongs to
+    output reg  [1:0]  near_sprite_texel,   // the near plane's texel, a pixel after the one it belongs to
+    output reg  [1:0]  middle_sprite_texel  // the middle plane's, the same
 );
 `include "fp_levels.vh"
 
@@ -182,7 +185,7 @@ module fp_player #(
     wire        tunnel        = program_select == 3'd3 || tunnel_fine;
     wire        sprites       = program_select == 3'd5;       // sprites in place of the prisms
     wire        pictured      = program_select == 3'd1 || program_select == 3'd2;
-    wire        scripted      = program_select == 3'd2 || tunnel;
+    wire        scripted      = program_select == 3'd2 || tunnel || sprites;
     wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
     reg  [63:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare, turn[11:0], bolts[11:0]}
     reg  [4:0]  script_left;                // nibbles of the block still to come
@@ -271,12 +274,21 @@ module fp_player #(
     // wall this pixel falls in.  Slot B (phase high): a color, of the nibble from the flash or
     // of the tunnel's texel, which is picked out of slot A's word by its place in it.
     //
-    // Under sprites both slots read the sheet: slot A the word the near plane's pixel falls in,
-    // slot B the middle plane's.  Slot A's word is on the memory's output in the second half of
-    // the pixel, and its texel is taken on the picture's own clock edge.  Slot B's word is there
-    // in the first half of the next pixel, by when the planes have moved on: its place in the
-    // word and whether it is wanted are held over, its texel is caught half way through that
-    // pixel on the fast clock, and the picture gets it at the pixel's end, one pixel late.
+    // Under sprites both slots read the sheet, and both planes' texels reach the picture one
+    // pixel late.  For a pixel P whose place the planes hold during one pixel clock:
+    //
+    //   slot B of that clock   reads the word the middle plane's pixel falls in, straight from
+    //                          the plane (which has had the whole clock to work it out);
+    //   at that clock's end    the near plane's word, its place in the word and whether it is
+    //                          wanted are held over, and so are the middle plane's place and want;
+    //   slot A of the next     reads the near plane's word from those registers;
+    //   half way through it    the middle plane's texel is caught off the memory's output (fast clock);
+    //   at its end             the near plane's texel is taken off the memory's output, and the
+    //                          middle plane's from where it was caught.
+    //
+    // (The near plane's word could go to slot A straight from the plane, half a clock after the
+    // plane has it, and be a pixel earlier.  That put a half-clock path across the block from
+    // the planes to the memory, and the block with it in would not route: harden runs p11 to p14.)
     wire        slot_a_write = !phase && write_now;
     wire        slot_a_wall  = !phase && state == SHOWING && (tunnel || sprites);
     wire        slot_b_read  =  phase && state == SHOWING && (tunnel || sprites || use_now);
@@ -284,10 +296,15 @@ module fp_player #(
     // them), program 4's sixteen two bits apart (turned[7:4]).  The first is at the top.
     // (A sprite's texels are laid out as program 4's wall is, sixteen to a word, and are picked
     // out by the same shift.  The sheet's last word holds the colors: it is never a texel.)
+    reg  [8:0]  near_word_held;             // the near plane's word, for slot A of the next pixel ...
+    reg  [3:0]  near_place_held;            // ... its place in that word ...
+    reg         near_there_held;            // ... and whether a texel is wanted from it
+                                            // (these three have no reset value: nothing looks at them
+                                            // until a program is running, many pixels after reset)
     reg  [3:0]  middle_place_held;          // the middle plane's place in its word, for the word read in slot B ...
     reg         middle_there_held;          // ... and whether a texel is wanted from it
     reg  [1:0]  middle_caught;              // that texel, caught half way through the next pixel (fast clock)
-    wire [3:0]  sprite_place = phase ? near_sprite_place : middle_place_held;
+    wire [3:0]  sprite_place = phase ? near_place_held : middle_place_held;
     wire [4:0]  wall_place   = sprites ? {sprite_place, 1'b0}
                                        : {turned[7:5], tunnel_fine & turned[4], 1'b0};
     wire [31:0] wall_shifted = memory_out << wall_place;
@@ -296,7 +313,7 @@ module fp_player #(
     wire        near_wanted   = near_sprite_there   && near_sprite_word   != 9'd511;
     wire        middle_wanted = middle_sprite_there && middle_sprite_word != 9'd511;
     wire [8:0]  slot_a_address = write_now ? write_address
-                               : sprites   ? near_sprite_word
+                               : sprites   ? near_word_held
                                :             wall_address;
     wire [8:0]  slot_b_address = sprites ? middle_sprite_word
                                : tunnel  ? {5'd0, wall_texel}
@@ -359,10 +376,13 @@ module fp_player #(
             middle_there_held   <= 1'b0;
         end else begin
             // Sprites: the near plane's texel is in slot A's word, which is on the memory's
-            // output now; the middle plane's was caught half a pixel ago, from the word read in
-            // slot B of the pixel before.
-            near_sprite_texel   <= near_wanted ? sprite_texel : 2'd0;
+            // output now (read from the registers below, as they stood); the middle plane's was
+            // caught half a pixel ago, from the word read in slot B of the pixel before.
+            near_sprite_texel   <= near_there_held ? sprite_texel : 2'd0;
             middle_sprite_texel <= middle_caught;
+            near_word_held      <= near_sprite_word;
+            near_place_held     <= near_sprite_place;
+            near_there_held     <= near_wanted;
             middle_place_held   <= middle_sprite_place;
             middle_there_held   <= middle_wanted;
 

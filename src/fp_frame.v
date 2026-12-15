@@ -30,8 +30,8 @@ module fp_frame (
     input  wire        light_off,           // ... or the light of the events (shooting stars still show)
     input  wire        sprites_on,          // the player flies sprites from its memory in place of the prisms
     input  wire [26:0] sprite_colors,       // ... in these three colors, nine bits each (texel 1 in the low nine)
-    input  wire [1:0]  near_sprite_texel,   // ... the near plane's texel for the pixel now coming out (0: nothing there)
-    input  wire [1:0]  middle_sprite_texel, // ... and the middle plane's, for the pixel that came out a clock ago
+    input  wire [1:0]  near_sprite_texel,   // ... the near plane's texel for the pixel that came out a clock ago (0: nothing there)
+    input  wire [1:0]  middle_sprite_texel, // ... and the middle plane's, for the same pixel
     input  wire [14:0] frame,               // which picture, 0..32767: the stars use all of it, the rest the low 11 bits
 
     // ---- per-frame setup: the light engine (see fp_impact for how each is used)
@@ -263,8 +263,8 @@ module fp_frame (
     wire [7:0]  middle_flap;
 
     // The pixel the planes' first stages hold is the one of a clock ago (mid_x).  Outside the
-    // picture's 640 columns nothing is to be drawn, and the middle plane's texel comes out a
-    // pixel late (below), so what the planes make of the raster's last position would show in
+    // picture's 640 columns nothing is to be drawn, and the sprites' texels come out a pixel
+    // late (fp_player.v), so what the planes make of the raster's last position would show in
     // the picture's first column.
     wire        mid_in_picture   = !(mid_x[9] && (mid_x[8] || mid_x[7]));           // mid_x < 640
 

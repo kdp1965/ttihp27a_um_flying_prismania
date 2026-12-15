@@ -19,7 +19,8 @@ script like program 2's moves the tunnel's axis and directs the light at its far
 Program 4 is the same flight with a wall of twice the detail in four colors: the Tiny Tapeout logo.
 
 Program 5 flies a picture of its own in place of the prisms: the memory is a sheet of four poses
-of it (sprites/pig.txt: flying pigs), and there is no stream and no script.
+of it (sprites/pig.txt: flying pigs).  Its script leaves the events' light out and sends a
+shower of shooting stars; there is no stream.
 
 Program 2 is a directed show: a script of eight bytes for each of 4,096 frames at p30000h, which
 the sequencer follows in place of its dice (fireworks(), below), and up to four pictures, at
@@ -624,8 +625,72 @@ def tunnel_show():
     return blocks, setups
 
 
+def pig_show():
+    """Program 5's script: the pigs fly through a shower of shooting stars, and that is all.
+
+    The sequencer aims its light at prisms, and under sprites the far plane's are not in the
+    picture: a ray would now and then strike empty sky.  So the events' light is left out for
+    the whole script (the sequencer still runs its events, unseen), and the script sends the
+    stars in itself, as it does over Paris in program 2: one a second, and every fourth second a
+    second one close behind, the slower kind at half speed, falling to the left or to the right
+    from the upper half of the screen.
+
+    The script repeats and the sequencer does not start again when it does (see fireworks()),
+    so the unseen events are still made to end exactly with the script, as in tunnel_show(): then
+    the frames on which the sequencer is choosing (when it takes the script's number for itself,
+    and a star has to wait a frame or two) are the same on every pass, and so is the shower.  No
+    star is sent in the script's last 80 frames, so none is in flight when it begins again.
+
+    Returns the script, and the setup for every frame of a run that follows it."""
+    machine = fancy.Sequencer()
+    state = 0x0F1E57
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+    flags = 1 | 4 | 8                   # the center is the script's (it is not seen), the light is left out, the stars at half speed
+    blocks, setups, event, star_due = [], [], -1, False
+    for k in range(SCRIPT_FRAMES):
+        s = machine.s
+        setups.append(fancy.sequencer_outputs(s, k % fancy.STAR_PERIOD))
+        choosing = s["phase"] in (machine.CHOOSE_A, machine.CHOOSE_B, machine.CHOOSE_C)
+        number = 0xFC00 | rand(1024)                                    # bits 15..10 not all zero: no shooting star
+        if s["phase"] == machine.CHOOSE_A:
+            # The unseen events: a starburst or a spray as the room left before the script's
+            # end requires (see tunnel_show()).
+            event += 1
+            left = SCRIPT_FRAMES - k
+            burst = event % 3 == 2
+            fits = {kind: any(can_fill(left - own, 144, 207) for own in range(176 if kind else 144, (207 if kind else 175) + 1)) for kind in (False, True)}
+            if not fits[burst] and fits[not burst] and k > 0:
+                burst = not burst
+            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (0 if burst else 1 + rand(7))
+        elif s["phase"] == machine.CHOOSE_B:
+            number = 0x8000 | rand(0x8000)
+        elif s["phase"] == machine.CHOOSE_C:
+            rest = rand(32) << 5
+            over, shortest, longest = lengths_to(machine, k, rest, SCRIPT_FRAMES)
+            good = [pair for pair, at in over.items() if can_fill(SCRIPT_FRAMES - at, 144, 207)]
+            assert good, f"no length for the event chosen at frame {k} ends with the script"
+            six, start = good[rand(len(good))]
+            number = (six << 10) | rest | (start ^ (six & 31))
+        # The shower.  Bits 15..10 zero send a star in on the path in bits 8..0: leftward or
+        # rightward, always falling, from the upper half of the screen.
+        if k < SCRIPT_FRAMES - 80 and (k % 60 == 30 or k % 240 == 40):
+            star_due = True
+        if star_due and not choosing:
+            number, star_due = (rand(2) << 7) | (rand(8) << 2) | rand(4), False
+        blocks.append((number, flags, 320, 240, 0))
+        machine.tick(k % fancy.PERIOD, script=(number, (320, 240), True))
+    end = machine.s
+    assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
+    assert end["star_a_age"] == fancy.STAR_IDLE and end["star_b_age"] == fancy.STAR_IDLE, "a shooting star is in flight at the script's end"
+    return blocks, setups
+
+
 def program_tunnel(words, blocks):
-    """A tunnel program's megabyte (3 or 4): the memory (colors and wall), no stream, and the script."""
+    """The megabyte of a program that is memory and script and no stream (the tunnels, 3 and 4, and
+    the sprites, 5): the memory's 2 KB, and the script."""
     data = bytearray(b"".join(int(w).to_bytes(4, "big") for w in words))
     data += bytes(SCRIPT_AT - len(data))
     return bytes(data) + script_bytes(blocks)
@@ -644,7 +709,7 @@ def image():
     data += bytes(0x400000 - len(data))
     data += program_tunnel(fine_tunnel_memory(), tunnel_show()[0])      # program 4: the same flight, the finer wall
     data += bytes(0x500000 - len(data))
-    data += b"".join(int(w).to_bytes(4, "big") for w in pig_memory())   # program 5: sprites, which are all memory
+    data += program_tunnel(pig_memory(), pig_show()[0])                 # program 5: sprites, and their script
     return bytes(data), palette[indices]
 
 

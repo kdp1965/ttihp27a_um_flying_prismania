@@ -445,13 +445,13 @@ def sprite_colors(memory):
 
 def composite_sprites(frame, color, memory):
     """Lay a player's sprites over the picture so far: the middle plane's, then the near one's.
-    No far plane: the memory has two reads a pixel, one for each of these.  The middle plane's
-    texel reaches the picture a pixel late (it is read in the second of the two), so its sprites
-    stand one pixel to the right of where the plane has them, and the first column has none."""
+    No far plane: the memory has two reads a pixel, one for each of these.  The lookups take a
+    pixel clock more than the prisms' painting does, so a sprite stands one pixel to the right
+    of where its plane has it, and the picture's first column has none."""
     palette = sprite_colors(memory)
-    middle = np.zeros((H, W), dtype=np.int64)
-    middle[:, 1:] = sprite_texels(2, frame, memory)[:, :-1]
-    for texel in (middle, sprite_texels(3, frame, memory)):
+    for speed in (2, 3):
+        texel = np.zeros((H, W), dtype=np.int64)
+        texel[:, 1:] = sprite_texels(speed, frame, memory)[:, :-1]
         color[...] = np.where((texel > 0)[..., None], palette[texel], color)
 
 
