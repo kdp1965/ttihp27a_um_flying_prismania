@@ -65,11 +65,13 @@ module fp_core (
     input  wire        backdrop_on,         // the player's picture replaces sky and stars
     input  wire [17:0] backdrop,            // ... its color, two clocks after its position
     input  wire        planes_off,          // the player's script leaves the prisms out
+    input  wire        light_off,           // ... or the events' light
     input  wire        script_on,           // the player directs the show: the sequencer's random number is the script's
     input  wire [15:0] script_random,
     input  wire        script_center_on,    // ... and the light is centered where the script says
     input  wire [9:0]  script_center_x,
     input  wire [8:0]  script_center_y,
+    input  wire        star_half,           // ... and the shooting stars fly at half speed
     output wire [5:0]  rgb,                 // {{red[1:0], green[1:0], blue[1:0]}}
     output wire [11:0] polar_theta,         // the light engine's angle and log-distance, for the player's tunnel
     output wire [10:0] polar_log
@@ -80,13 +82,13 @@ module fp_core (
 
     // The sequencer: decides, once a frame, what the light does and where the shooting stars are.
     fp_sequencer sequencer (
-{connections(["clk", "rst_n", "advance", "burst_request", "pixel_x", "pixel_y"] + ['script_on', 'script_random', 'script_center_on', 'script_center_x', 'script_center_y'])}
+{connections(["clk", "rst_n", "advance", "burst_request", "pixel_x", "pixel_y"] + ['script_on', 'script_random', 'script_center_on', 'script_center_x', 'script_center_y', 'star_half'])}
 {connections(names).rstrip(",")}
     );
 
     // The picture: every pixel from the raster position, the frame number and that setup.
     fp_frame picture (
-{connections(["clk", "pixel_x", "pixel_y", "frame", "backdrop_on", "backdrop", "planes_off"])}
+{connections(["clk", "pixel_x", "pixel_y", "frame", "backdrop_on", "backdrop", "planes_off", "light_off"])}
 {connections(names)}
 {connections(["rgb", "polar_theta", "polar_log"]).rstrip(",")}
     );

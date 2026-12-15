@@ -35,11 +35,13 @@ module fp_top (
     input  wire        backdrop_on,        // the player's picture replaces sky and stars
     input  wire [17:0] backdrop,           // ... its color, two clocks after the raster position it belongs to
     input  wire        planes_off,         // the player's script leaves the prisms out
+    input  wire        light_off,          // ... or the events' light
     input  wire        script_on,          // the player directs the show (see fp_sequencer.v)
     input  wire [15:0] script_random,
     input  wire        script_center_on,
     input  wire [9:0]  script_center_x,
     input  wire [8:0]  script_center_y,
+    input  wire        star_half,          // the player's script: shooting stars at half speed
     output wire [14:0] frame_number,       // which picture: the player's script is read by it
     output wire [11:0] polar_theta,        // the light engine's angle and log-distance, for the player's tunnel
     output wire [10:0] polar_log
@@ -94,11 +96,13 @@ module fp_top (
         .backdrop_on   (backdrop_on),
         .backdrop      (backdrop),
         .planes_off    (planes_off),
+        .light_off     (light_off),
         .script_on        (script_on),
         .script_random    (script_random),
         .script_center_on (script_center_on),
         .script_center_x  (script_center_x),
         .script_center_y  (script_center_y),
+        .star_half        (star_half),
         .rgb           (rgb_now),
         .polar_theta   (polar_theta),
         .polar_log     (polar_log)

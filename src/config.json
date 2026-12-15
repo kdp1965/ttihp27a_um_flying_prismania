@@ -28,7 +28,12 @@
   "//": "Area-driven mapping instead (it gave the smallest result on the 1x1 Flying Prisms too).",
   "//": "h2 (4x4, density 65, hold margins 0.1 / 0.05): synthesis 325.6k um2, cells 348.7k after repair (58.4% of the core), 20.3k of",
   "//": "repair buffers, 1.14 m of wire; routed in 6 iterations; DRC, LVS, antenna clean; worst setup slack +3.80 ns, hold +0.085 ns; 8 slew.",
+  "//": "p7: with the tunnel in, ABC dies on an assertion (Abc_NtkUpdateReverseLevel) in the AREA 1 script, and in AREA 0 and with",
+  "//": "the older rewrite and refactor commands as well.  It is a fault in the tool that depends on the exact netlist: removing",
+  "//": "any one of three unrelated pieces of the tunnel's logic avoided it.  The command that dies is mfs: area_no_mfs.abc is",
+  "//": "the flow's own AREA 1 script without that one line (its retime target is the clock period, 19.84 ns).",
   "SYNTH_STRATEGY": "AREA 1",
+  "SYNTH_ABC_STRATEGY_SCRIPT": "dir::area_no_mfs.abc",
 
   "//": "h4: a 1.5 ns limit on signal edges.  The repair steps work at the typical corner, where the one slow net of h2 and h3",
   "//": "was inside the library's 2.5 ns limit; it broke the limit only at the slow corner.",

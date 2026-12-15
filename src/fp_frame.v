@@ -27,6 +27,7 @@ module fp_frame (
     input  wire        backdrop_on,         // the player supplies what is behind everything, in place of sky and stars
     input  wire [17:0] backdrop,            // ... its color, for the pixel now coming out (two clocks after its position)
     input  wire        planes_off,          // the player's script leaves the prisms out of the picture
+    input  wire        light_off,           // ... or the light of the events (shooting stars still show)
     input  wire [14:0] frame,               // which picture, 0..32767: the stars use all of it, the rest the low 11 bits
 
     // ---- per-frame setup: the light engine (see fp_impact for how each is used)
@@ -76,6 +77,7 @@ module fp_frame (
     input  wire [8:0]  star_a_path,
     input  wire [5:0]  star_b_age,
     input  wire [8:0]  star_b_path,
+    input  wire        star_half_step,      // half-speed flight: draw the stars half a step further on
 
     // ---- result
     output wire [5:0]  rgb,                 // {red[1:0], green[1:0], blue[1:0]}, two clocks after its pixel
@@ -274,6 +276,7 @@ module fp_frame (
         .pixel_y (late_y),
         .age     (star_a_age),
         .path    (star_a_path),
+        .half_step (star_half_step),
         .light   (star_a_light)
     );
 
@@ -282,6 +285,7 @@ module fp_frame (
         .pixel_y (late_y),
         .age     (star_b_age),
         .path    (star_b_path),
+        .half_step (star_half_step),
         .light   (star_b_light)
     );
 
@@ -345,7 +349,9 @@ module fp_frame (
     wire [17:0] over_near  = add_color(near_opaque   ? near_paint   : after_mid,  near_light);
     wire [17:0] after_near = planes_off ? after_mid  : over_near;
 
-    wire [17:0] lit        = add_color(add_color(add_color(after_near, impact_light), star_a_light),
+    // (A player's script can leave the events' light out: the sequencer still runs them, unseen.)
+    wire [17:0] event_light = light_off ? 18'd0 : impact_light;
+    wire [17:0] lit        = add_color(add_color(add_color(after_near, event_light), star_a_light),
                                        star_b_light);
 
     // ==========================================================================================

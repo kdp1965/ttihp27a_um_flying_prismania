@@ -44,4 +44,5 @@ template <class Top> static void apply_setup(Top* top, std::map<std::string, lon
     top->star_a_path = s["star_a_path"] & 0x1ffL;
     top->star_b_age = s["star_b_age"] & 0x3fL;
     top->star_b_path = s["star_b_path"] & 0x1ffL;
+    top->star_half_step = s["star_half_step"] & 0x1L;
 }

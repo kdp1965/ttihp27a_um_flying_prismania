@@ -105,11 +105,13 @@ module tt_um_pettit_flying_prisms_fancy (
     wire        backdrop_on;                // the player's picture replaces sky and stars
     wire [17:0] backdrop;
     wire        planes_off;                 // the player's script leaves the prisms out
+    wire        light_off;                  // ... or the events' light
     wire        script_on;                  // the player's script directs the sequencer
     wire [15:0] script_random;
     wire        script_center_on;
     wire [9:0]  script_center_x;
     wire [8:0]  script_center_y;
+    wire        star_half;                  // the player's script: shooting stars at half speed
     wire [14:0] frame_number;
     wire [11:0] polar_theta;                // the light engine's angle and log-distance, for the tunnel
     wire [10:0] polar_log;
@@ -127,11 +129,13 @@ module tt_um_pettit_flying_prisms_fancy (
         .backdrop_on      (backdrop_on),
         .backdrop         (backdrop),
         .planes_off       (planes_off),
+        .light_off        (light_off),
         .script_on        (script_on),
         .script_random    (script_random),
         .script_center_on (script_center_on),
         .script_center_x  (script_center_x),
         .script_center_y  (script_center_y),
+        .star_half        (star_half),
         .frame_number     (frame_number),
         .polar_theta      (polar_theta),
         .polar_log        (polar_log)
@@ -194,11 +198,13 @@ module tt_um_pettit_flying_prisms_fancy (
         .backdrop_on      (backdrop_on),
         .backdrop         (backdrop),
         .planes_off       (planes_off),
+        .light_off        (light_off),
         .script_on        (script_on),
         .script_random    (script_random),
         .script_center_on (script_center_on),
         .script_center_x  (script_center_x),
-        .script_center_y  (script_center_y)
+        .script_center_y  (script_center_y),
+        .star_half        (star_half)
     );
 
     // ==============================================================================================

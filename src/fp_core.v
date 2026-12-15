@@ -17,11 +17,13 @@ module fp_core (
     input  wire        backdrop_on,         // the player's picture replaces sky and stars
     input  wire [17:0] backdrop,            // ... its color, two clocks after its position
     input  wire        planes_off,          // the player's script leaves the prisms out
+    input  wire        light_off,           // ... or the events' light
     input  wire        script_on,           // the player directs the show: the sequencer's random number is the script's
     input  wire [15:0] script_random,
     input  wire        script_center_on,    // ... and the light is centered where the script says
     input  wire [9:0]  script_center_x,
     input  wire [8:0]  script_center_y,
+    input  wire        star_half,           // ... and the shooting stars fly at half speed
     output wire [5:0]  rgb,                 // {red[1:0], green[1:0], blue[1:0]}
     output wire [11:0] polar_theta,         // the light engine's angle and log-distance, for the player's tunnel
     output wire [10:0] polar_log
@@ -68,6 +70,7 @@ module fp_core (
     wire [8:0]   star_a_path;
     wire [5:0]   star_b_age;
     wire [8:0]   star_b_path;
+    wire         star_half_step;    // half-speed flight: this frame the stars are half a step further on
 
     // What the picture tells the sequencer.
     wire         watch_here;        // the pixel now being drawn is the center of the watched prism
@@ -85,6 +88,7 @@ module fp_core (
         .script_center_on  (script_center_on),
         .script_center_x   (script_center_x),
         .script_center_y   (script_center_y),
+        .star_half         (star_half),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),
@@ -126,6 +130,7 @@ module fp_core (
         .star_a_path       (star_a_path),
         .star_b_age        (star_b_age),
         .star_b_path       (star_b_path),
+        .star_half_step    (star_half_step),
         .watch_here        (watch_here)
     );
 
@@ -138,6 +143,7 @@ module fp_core (
         .backdrop_on       (backdrop_on),
         .backdrop          (backdrop),
         .planes_off        (planes_off),
+        .light_off         (light_off),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),
@@ -179,6 +185,7 @@ module fp_core (
         .star_a_path       (star_a_path),
         .star_b_age        (star_b_age),
         .star_b_path       (star_b_path),
+        .star_half_step    (star_half_step),
         .watch_here        (watch_here),
         .rgb               (rgb),
         .polar_theta       (polar_theta),

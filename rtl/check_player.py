@@ -39,9 +39,10 @@ for delay in (0, 1, 2):
             print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
         bad += wrong
 
-# Program 2: the directed show.  The model's sequencer follows the same script.
-_, setups = flash_image.fireworks()
-frames = [2, 40, 75, 150, 215, 290]
+# Program 2: the directed show.  The model's sequencer follows the same script, and the scene of
+# frame f is the one script frame f - 1 names: the city, a fade to black from frame 300, Paris.
+blocks2, setups = flash_image.fireworks()
+frames = [2, 40, 215, 312, 324, 331, 420, 437, 438]
 raw = build / "player_directed.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([str(build / "obj_player" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
@@ -50,12 +51,14 @@ bad += run.returncode != 0
 got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
 for i, f in enumerate(frames):
     s = setups[f]
-    levels = fancy.render(f, setup=s, backdrop=backdrop, planes_off=True)
+    picture, colors = flash_image.scene_at(f - 1)
+    dark = bool(blocks2[f - 1][1] & 4)                      # the events' light is left out
+    levels = fancy.render(f, setup=s, backdrop=flash_image.scene_colors(picture, colors), planes_off=True, light_off=dark)
     want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
     wrong = int((got[i] != want).sum())
-    what = "starburst" if s["burst_level"] < 12 else "ray approaching" if s["ray_head"] else f"light age {s['age']}"
+    what = "events unseen" if dark else "starburst" if s["burst_level"] < 12 else "ray approaching" if s["ray_head"] else f"light age {s['age']}"
     stars = (s["star_a_age"] != 63) + (s["star_b_age"] != 63)
-    print(f"   frame {f} ({what}, {stars} shooting stars, center {s['center_x']},{s['center_y']}): {wrong} mismatching pixels")
+    print(f"   frame {f} ({what}, {stars} shooting stars, picture {picture} in colors {colors}): {wrong} mismatching pixels")
     if wrong:
         y, x = np.argwhere(got[i] != want)[0]
         print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
@@ -64,7 +67,7 @@ for i, f in enumerate(frames):
 # Program 3: the tunnel.
 blocks, setups = flash_image.tunnel_show()
 memory = flash_image.tunnel_memory()
-frames = [2, 20, 60, 100, 180]
+frames = [2, 20, 30, 60, 100, 140, 180]
 raw = build / "player_tunnel.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([str(build / "obj_player" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
@@ -73,10 +76,10 @@ bad += run.returncode != 0
 got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
 for i, f in enumerate(frames):
     s = setups[f]
-    levels = fancy.render(f, setup=s, backdrop=fancy.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4]), planes_off=True)
+    levels = fancy.render(f, setup=s, backdrop=fancy.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4], bolt=blocks[f - 1][5]), planes_off=True)
     want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
     wrong = int((got[i] != want).sum())
-    print(f"   frame {f} (light age {s['age']}, axis at {s['center_x']},{s['center_y']}, turned {blocks[f - 1][4]}): {wrong} mismatching pixels")
+    print(f"   frame {f} (light age {s['age']}, axis at {s['center_x']},{s['center_y']}, turned {blocks[f - 1][4]}, bolts {'in flight' if blocks[f - 1][5] else 'none'}): {wrong} mismatching pixels")
     if wrong:
         y, x = np.argwhere(got[i] != want)[0]
         print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")

@@ -576,7 +576,7 @@ STREAK_HEAD_LEVEL = np.array([OFF] + [to_level(i / 16) for i in range(1, 15)] + 
 
 STAR_IDLE, STAR_LENGTH = 63, 192          # the age of a star that is not flying; the length of its tail
 
-def star_pixels(age, path):
+def star_pixels(age, path, half_step=0):
     """One shooting star's light, saturated at 63.  rtl/fp_shooting_star.v computes exactly this.
 
     A star flies along one of a small family of lines, which is what makes it cheap: nothing
@@ -585,14 +585,15 @@ def star_pixels(age, path):
       [7]    flying leftward, [6] flying upward: the picture is mirrored, the arithmetic is not
       [5:2]  the height at which it enters, in steps of 8 pixels
       [1:0]  how steeply it descends: 1/8 .. 4/8
-    'age' counts frames since it entered."""
+    'age' counts frames since it entered; 'half_step' (half-speed flight) puts it half a frame's
+    travel further on."""
     if age == STAR_IDLE:
         return np.zeros((H, W, 3), dtype=np.int32)
     forward = np.where((path >> 7) & 1, 639 - X, X)                 # pixels along its direction of flight
     downward = np.where((path >> 6) & 1, 479 - Y, Y)
     slope = 1 + (path & 3)
     line = (36 + 8 * ((path >> 2) & 15)) * 8 + forward * slope      # the path's height here, in eighths of a pixel
-    head = (age + 1) * (32 if (path >> 8) & 1 else 24)
+    head = (age + 1) * (32 if (path >> 8) & 1 else 24) + ((16 if (path >> 8) & 1 else 12) if half_step else 0)
     along = forward - head                                          # positive ahead of the head
     across = np.abs(line - downward * 8) >> 1                       # quarter pixels to either side of the path
     behind = -along
@@ -693,7 +694,8 @@ def sequencer_outputs(s, frame):
              flare2_a=int(T_FLARE2_A[table]) if burst else 0, flare2_tall=int(T_FLARE2_TALL[table]) if burst else 0,
              flare2_b=int(T_FLARE2_B[table]) if burst else 0,
              ring_log=int(T_RING_LOG[table]) if burst else 2047, particles_on=int(burst))
-    o.update(star_a_age=s["star_a_age"], star_a_path=s["star_a_path"], star_b_age=s["star_b_age"], star_b_path=s["star_b_path"])
+    o.update(star_a_age=s["star_a_age"], star_a_path=s["star_a_path"], star_b_age=s["star_b_age"], star_b_path=s["star_b_path"],
+             star_half_step=s["star_half"] & s["star_turn"])
     return o
 
 class Sequencer:
@@ -706,13 +708,15 @@ class Sequencer:
         self.s = dict(lfsr=LFSR_RESET, phase=self.CHOOSE_A, first=1, burst_pending=0, age=255, period=0, candidate=0, target=0,
                       seed=0, burst=0, angle=0, bend_sign=0, bend=192, speed=0, ray_length=0, spread=0, reach=0,
                       head=0, travel=0, center_x=0, center_y=0,
-                      star_gap=0, star_a_age=STAR_IDLE, star_a_path=0, star_b_age=STAR_IDLE, star_b_path=0)
+                      star_gap=0, star_a_age=STAR_IDLE, star_a_path=0, star_b_age=STAR_IDLE, star_b_path=0,
+                      star_turn=0, star_half=0)
 
     def tick(self, frame, request=0, script=None):
         """Advance from the frame just shown ('frame') to the next.  'request': the starburst
         button was down during that frame, which makes the next hit a starburst.  'script': a
-        player program directs the show; (number, center or None) takes the place of the random
-        number for this step and, if a center is given, of the watched prism's position."""
+        player program directs the show; (number, center or None, half) takes the place of the
+        random number for this step and, if a center is given, of the watched prism's position;
+        'half' (optional) makes the shooting stars fly at half speed."""
         s = self.s
         # Where the watched prism was in the frame just shown.  The chip does not work this out:
         # the prism's own plane flags the pixel at its center as the scan passes, and the scan
@@ -766,13 +770,19 @@ class Sequencer:
         if (a_flying and path == s["star_a_path"]) or (b_flying and path == s["star_b_path"]):
             path ^= 0x080                                          # never two on the same line: send it the other way
         launch = s["star_gap"] == 0 and (r >> 10) == 0 and not (a_flying and b_flying)
+        # Half-speed flight: a star ages only on every other frame, and in the frames between is
+        # drawn half a step further on.  'star_turn' flips every frame.
+        half = int(bool(script and len(script) > 2 and script[2]))
+        moves = not half or s["star_turn"]
         s["star_gap"] = 8 if launch else max(s["star_gap"] - 1, 0)
         for slot, flying, takes in (("star_a", a_flying, launch and not a_flying), ("star_b", b_flying, launch and a_flying)):
             if takes:
                 s[slot + "_age"], s[slot + "_path"] = 0, path
-            elif flying:
+            elif flying and moves:
                 last = 25 if (s[slot + "_path"] >> 8) & 1 else 34   # a fast one has left the screen sooner
                 s[slot + "_age"] = STAR_IDLE if s[slot + "_age"] == last else s[slot + "_age"] + 1
+        s["star_half"] = half
+        s["star_turn"] ^= 1
 
 _run = dict(machine=Sequencer(), setups=[])
 def sequence_setup(n):
@@ -830,7 +840,10 @@ def page_setup(frame):
     return sequencer_outputs(s, frame)
 
 # ---------------------------------------------------------------- the player's tunnel
-def tunnel_backdrop(frame, setup, before, memory, turn=0):
+BOLT_LENGTH = 160                   # a bolt's length, in log units (128 to the octave)
+BOLT_CORE, BOLT_EDGE = 14, 40       # its white core and its colored edge: angle units to either side
+
+def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0):
     """Program 3's backdrop: a flight down a tunnel, textured from the player's memory.
 
     The light engine already knows, for every pixel, its angle around the light's center and the
@@ -849,7 +862,15 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0):
     clocks more to look up the texel and its color, so the tunnel at a pixel is the one worked
     out for the raster position two clocks before: two pixels to the left, or for a line's first
     two pixels the last two positions of the line above.  ('before' is the previous frame's
-    setup: the very first pixel is worked out before the sequencer has stepped.)"""
+    setup: the very first pixel is worked out before the sequencer has stepped.)
+
+    'bolt' is the script's twelve bits for a pair of bolts fired down the tunnel, as from two guns
+    either side of the viewer: bit 11 they are there, bits 10..4 how far they have got (the
+    log-distance of their heads from the axis, in sixteenths: it shrinks as they fly away), bits
+    3..0 how far to either side of straight down they are, in steps of 64 angle units.  A bolt
+    is a narrow range of angle and a stretch of log-distance behind its head, so it gets shorter
+    and thinner on the screen as it recedes, with no arithmetic for it.  It is a light, so it is
+    not dimmed with distance as the wall is: it shrinks to nothing at the end of the tunnel."""
     raster_x = np.where(X >= 2, X - 2, X + 798)
     raster_y = np.where(X >= 2, Y, np.where(Y >= 1, Y - 1, 524 & 511))      # the light engine sees 9 bits of the line
     old = (Y == 0) & (X == 0)
@@ -864,11 +885,18 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0):
     packed = words[texel] & 0x3FFFF
     color = np.stack([(packed >> 12) & 63, (packed >> 6) & 63, packed & 63], axis=-1)
     level = np.where(log >= 1024, 0, np.minimum((1024 - log) >> 6, 15))
-    return at_level(color, level)
+    shaded = at_level(color, level)
+    if bolt >> 11:
+        head, aside = ((bolt >> 4) & 127) << 4, (bolt & 15) << 6
+        along_it = (log >= head) & (log < head + BOLT_LENGTH)
+        off = np.minimum(np.abs(angle_diff(theta, 1024 - aside)), np.abs(angle_diff(theta, 1024 + aside)))
+        shaded = np.where((along_it & (off < BOLT_EDGE))[..., None], c6('#ff5a1e'), shaded)
+        shaded = np.where((along_it & (off < BOLT_CORE))[..., None], WHITE, shaded)
+    return shaded
 
 
 # ---------------------------------------------------------------- one frame
-def render(frame, setup=None, backdrop=None, planes_off=False):
+def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts
     out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds.
     Pass a backdrop (H x W x 3, six bits a channel) for a player program whose own picture takes
@@ -879,8 +907,8 @@ def render(frame, setup=None, backdrop=None, planes_off=False):
     color = np.minimum(sky() + stars(star_frame), 63) if backdrop is None else np.array(backdrop, dtype=np.int32)
     for speed in (() if planes_off else (1, 2, 3)):
         composite(speed, frame, color)
-    color = np.minimum(color + impact_pixels(setup) + star_pixels(setup["star_a_age"], setup["star_a_path"])
-                       + star_pixels(setup["star_b_age"], setup["star_b_path"]), 63)
+    color = np.minimum(color + (0 if light_off else impact_pixels(setup)) + star_pixels(setup["star_a_age"], setup["star_a_path"], setup["star_half_step"])
+                       + star_pixels(setup["star_b_age"], setup["star_b_path"], setup["star_half_step"]), 63)
     return dither_rgb222(color)
 
 def to_image(levels):

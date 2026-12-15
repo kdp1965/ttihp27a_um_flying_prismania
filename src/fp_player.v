@@ -19,18 +19,27 @@
  *   The picture takes the place of the sky and the stars; the prisms and the light are drawn
  *   over it as ever, and the dither turns its 18-bit colors into the pins' six bits.
  *
- * Program 2, a directed show: program 1's picture, and a script.
- *   memory   as program 1
- *   stream   as program 1
- *   +040000h the script: eight bytes for every frame, 4,096 frames (68 seconds), which then repeat.
+ * Program 2, a directed show: pictures, sets of colors, and a script.
+ *   memory   up to 32 sets of 16 colors, set s in words 16 s .. 16 s + 15
+ *   stream   up to four pictures like program 1's, at +000800h, +040800h, +080800h and +0C0800h
+ *   +030000h the script: eight bytes for every frame, 4,096 frames (68 seconds), which then repeat.
  *            The block of frame f is read in the blanking after f's last line:
  *              nibbles 0..3   the number the sequencer uses in place of its random one when it
  *                             steps to frame f + 1 (see fp_sequencer.v)
  *              nibble  4      flags: bit 0 the light is centered where the block says, bit 1 the
- *                             prisms are left out of the picture
+ *                             prisms are left out of the picture, bit 2 the events' light is
+ *                             left out (they run unseen; shooting stars still show), bit 3
+ *                             the shooting stars fly at half their speed
  *              nibbles 5..9   the center: x in ten bits, y in nine, and a spare bit
- *              nibbles 10..12 the tunnel's turn, an angle in 4096ths of a turn (program 3)
- *            The flags, the center and the turn of block f hold through frame f + 1.
+ *              nibbles 10..12 program 2: the set of colors in the top five bits, the picture in the
+ *                             next two.  Program 3: the tunnel's turn, in 4096ths of a turn.
+ *              nibbles 13..15 program 3: a pair of bolts fired down the tunnel.  Bit 11: they are
+ *                             there.  Bits 10..4: how far they have got, the log-distance of
+ *                             their heads from the axis in sixteenths.  Bits 3..0: how far to
+ *                             either side of straight down they are, in steps of 64 angle units.
+ *            The flags, the center and the last field of block f hold through frame f + 1, so
+ *            frame f + 1 shows the picture and the colors block f names.  A change of picture is
+ *            a change of scene; stepping through sets of the same colors made dimmer is a fade.
  *
  * Program 3, a flight down a tunnel: a script as in program 2, and no stream.
  *   memory   words 0..15: 16 colors.  Words 256..511: the tunnel's wall, 32 rows along by 64
@@ -42,6 +51,9 @@
  *   log-distance, with the frame number added to make the flight, address the wall; the texel addresses its
  *   color; and the color is dimmed one brightness level for every half octave of distance
  *   inside a radius of 256.  Two uses of the memory in one pixel: its two slots.
+ *   A bolt is a narrow range of angle and a stretch of log-distance behind its head: it gets
+ *   shorter and thinner on the screen as it recedes with no arithmetic for it, and the script
+ *   moves it by giving its place frame by frame.  Bolts are drawn at full brightness, over the wall.
  *   The two lookups take two clocks more than the light engine did, so the tunnel at a pixel is
  *   the one worked out for the raster position two clocks before (two pixels to the left).
  *
@@ -81,11 +93,13 @@ module fp_player (
     output wire        backdrop_on,         // the player supplies what is behind everything
     output reg  [17:0] backdrop,            // its color, two clocks after the raster position it belongs to
     output wire        planes_off,          // the script leaves the prisms out
+    output wire        light_off,           // the script leaves the events' light out
     output wire        script_on,           // the script directs the sequencer
     output wire [15:0] script_random,
     output wire        script_center_on,
     output wire [9:0]  script_center_x,
-    output wire [8:0]  script_center_y
+    output wire [8:0]  script_center_y,
+    output wire        star_half            // the script slows the shooting stars to half speed
 );
 `include "fp_levels.vh"
 
@@ -129,25 +143,32 @@ module fp_player (
     // ==============================================================================================
     //
     // Between the last line of a frame and the read of the next frame's picture, the same flash
-    // reader fetches the frame's script block: thirteen nibbles, shifted into one register.
+    // reader fetches the frame's script block: sixteen nibbles, shifted into one register.
 
     wire        tunnel        = program_select == 3'd3;
     wire        pictured      = program_select == 3'd1 || program_select == 3'd2;
     wire        scripted      = program_select == 3'd2 || tunnel;
     wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
-    reg  [51:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare, turn[11:0]}
-    reg  [3:0]  script_left;                // nibbles of the block still to come
+    reg  [63:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare, turn[11:0], bolts[11:0]}
+    reg  [4:0]  script_left;                // nibbles of the block still to come
 
     assign script_on        = state == SHOWING && scripted;
-    assign script_random    = script_block[51:36];
-    assign script_center_on = script_on && script_block[32];
-    assign planes_off       = script_on && streaming && script_block[33];
-    assign script_center_x  = script_block[31:22];
-    assign script_center_y  = script_block[21:13];
-    wire [11:0] script_turn = script_block[11:0];
+    assign script_random    = script_block[63:48];
+    assign script_center_on = script_on && script_block[44];
+    assign planes_off       = script_on && streaming && script_block[45];
+    assign light_off        = script_on && streaming && script_block[46];
+    assign star_half        = script_on && script_block[47];
+    assign script_center_x  = script_block[43:34];
+    assign script_center_y  = script_block[33:25];
+    wire [11:0] script_turn   = script_block[23:12];      // program 3
+    wire [4:0]  scene_colors  = script_block[23:19];      // program 2: which set of 16 colors ...
+    wire [1:0]  scene_picture = script_block[18:17];      // ... and which picture
+    wire        bolts_on      = script_block[11];         // program 3: a pair of bolts is in flight ...
+    wire [10:0] bolts_head    = {script_block[10:4], 4'b0};       // ... their heads' log-distance from the axis ...
+    wire [11:0] bolts_aside   = {2'b0, script_block[3:0], 6'b0};  // ... and their angle to either side of straight down
 
     // The player wants a nibble on this clock edge, and there is one.
-    wire        wanted  = (state == LOADING) || (state == SHOWING && ((pictured && in_picture) || script_left != 4'd0));
+    wire        wanted  = (state == LOADING) || (state == SHOWING && ((pictured && in_picture) || script_left != 5'd0));
     wire        use_now = wanted && flash_valid;
 
     // The player's backdrop replaces the sky from the first whole frame after the program began.
@@ -172,6 +193,29 @@ module fp_player (
                              : (inward[10] ? 4'd15 : inward[9:6]);
     reg  [3:0]  wall_level;                             // the level of the texel whose color is being looked up
 
+    // The bolts.  One flies down the tunnel to the right of straight down (angle 1024) and one,
+    // its mirror image, to the left.  A pixel is on a bolt if its angle is within a little of the
+    // bolt's and its log-distance is in the stretch behind the bolt's head: within 14 angle units
+    // for the white core, within 40 for the colored edge, and for 160 log units (an octave and a
+    // quarter) of length.  The angle differences wrap, and their size is what counts.
+    localparam [11:0] BOLT_LENGTH     = 12'd160;
+    localparam [11:0] BOLT_CORE       = 12'd14;
+    localparam [11:0] BOLT_EDGE       = 12'd40;
+    localparam [17:0] BOLT_EDGE_COLOR = 18'h3f587;      // #ff5a1e
+    localparam [17:0] BOLT_CORE_COLOR = 18'h3ffff;
+
+    wire [11:0] from_right   = polar_theta - (12'd1024 - bolts_aside);
+    wire [11:0] from_left    = polar_theta - (12'd1024 + bolts_aside);
+    wire [11:0] off_right    = from_right[11] ? -from_right : from_right;
+    wire [11:0] off_left     = from_left[11]  ? -from_left  : from_left;
+    wire        along_bolt   = bolts_on
+                            && {1'b0, polar_log} >= {1'b0, bolts_head}
+                            && {1'b0, polar_log} <  {1'b0, bolts_head} + BOLT_LENGTH;
+    wire        core_now     = along_bolt && (off_right < BOLT_CORE || off_left < BOLT_CORE);
+    wire        edge_now     = along_bolt && (off_right < BOLT_EDGE || off_left < BOLT_EDGE);
+    reg         bolt_core;                              // held with wall_level, for the same pixel
+    reg         bolt_edge;
+
 
     // ==============================================================================================
     // The memory
@@ -188,7 +232,7 @@ module fp_player (
     wire [31:0] wall_shifted = memory_out << {around[2:0], 2'b00};
     wire [3:0]  wall_texel   = wall_shifted[31:28];
     wire [8:0]  slot_a_address = write_now ? write_address : wall_address;
-    wire [8:0]  slot_b_address = {5'd0, tunnel ? wall_texel : flash_nibble};
+    wire [8:0]  slot_b_address = tunnel ? {5'd0, wall_texel} : {scene_colors, flash_nibble};
 
     RM_IHPSG13_1P_512x32_c2_bm_bist sram (
         .A_CLK       (fast_clk),
@@ -234,14 +278,21 @@ module fp_player (
             write_word     <= 32'd0;
             backdrop       <= 18'd0;
             wall_level     <= 4'd0;
-            script_block   <= 52'd0;
-            script_left    <= 4'd0;
+            script_block   <= 64'd0;
+            script_left    <= 5'd0;
+            bolt_core      <= 1'b0;
+            bolt_edge      <= 1'b0;
         end else begin
             flash_start <= 1'b0;
             flash_take  <= use_now;
             write_now   <= 1'b0;
             wall_level  <= level_now;
-            backdrop    <= tunnel ? at_level(color_held, wall_level) : color_held;
+            bolt_core   <= core_now;
+            bolt_edge   <= edge_now;
+            backdrop    <= !tunnel   ? color_held
+                         : bolt_core ? BOLT_CORE_COLOR
+                         : bolt_edge ? BOLT_EDGE_COLOR
+                         :             at_level(color_held, wall_level);
 
             case (state)
                 // A flash has answered and a program is chosen: ask for its memory contents.
@@ -278,18 +329,18 @@ module fp_player (
                 default: begin
                     if (scripted && script_begins) begin
                         flash_start   <= 1'b1;
-                        flash_address <= program_base + 24'h040000 + {9'd0, frame_number[11:0], 3'b000};
-                        script_left   <= 4'd13;
+                        flash_address <= program_base + 24'h030000 + {9'd0, frame_number[11:0], 3'b000};
+                        script_left   <= 5'd16;
                     end
-                    if (script_left != 4'd0 && use_now) begin
-                        script_block <= {script_block[47:0], flash_nibble};
-                        script_left  <= script_left - 4'd1;
+                    if (script_left != 5'd0 && use_now) begin
+                        script_block <= {script_block[59:0], flash_nibble};
+                        script_left  <= script_left - 5'd1;
                     end
                     if (frame_begins) begin
                         streaming <= 1'b1;
                         if (pictured) begin
                             flash_start   <= 1'b1;
-                            flash_address <= program_base + 24'h000800;
+                            flash_address <= {1'b0, program_select, scene_picture, 18'h00800};
                         end
                     end
                 end
