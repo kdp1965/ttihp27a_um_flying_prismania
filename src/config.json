@@ -30,6 +30,8 @@
   "//": "h4 (h3 plus this): no edge over the library's limit at any corner (worst 2.31 ns at the slow corner, 1.51 ns typical; the",
   "//": "reports count 43 and 8 against 1.5 ns).  It cost 20 um2 of cells.  Cells 347.5k um2 (78.3%), 1.09 m of wire, routed in 6",
   "//": "iterations; DRC, LVS, antenna clean; worst setup slack +5.83 ns, hold +0.069 ns.",
+  "//": "h5 (the same recipe on the sources split into one file per module): synthesis 326.0k um2, cells 347.9k (78.4%), 1.10 m of",
+  "//": "wire, routed in 8 iterations; DRC, LVS, antenna clean; worst setup slack +4.39 ns, hold +0.053 ns; worst edge 2.08 ns.",
   "MAX_TRANSITION_CONSTRAINT": 1.5,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
