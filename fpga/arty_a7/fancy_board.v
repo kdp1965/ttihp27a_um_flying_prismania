@@ -1,16 +1,23 @@
 /*
  * The chip and its frame checker, as both the board and the simulation have them: everything of
- * the FPGA build that runs on the pixel clock and can be simulated as it is.
+ * the FPGA build that runs on the chip's clock and can be simulated as it is.
  *
- * The chip is the Verilog in src/, unchanged.
+ * The chip is the Verilog in src/, unchanged.  The checker runs on the chip's clock, which in
+ * fast-clock mode is twice the pixel clock: it then sees every pixel twice, in the simulation
+ * as on the board, so the two still report the same numbers (and 1,600 clocks to a line).
  */
 `default_nettype none
 
-module fancy_board (
-    input  wire        clk,                 // 25.175 MHz
+module fancy_board #(
+    parameter [23:0] FLASH_BASE = 24'h000000        // where in the flash the chip's image begins
+) (
+    input  wire        clk,                 // 50.35 MHz (25.175 MHz if ui_in[7] is low)
     input  wire        rst_n,
     input  wire [7:0]  ui_in,
     output wire [7:0]  uo_out,              // the Tiny VGA Pmod
+    input  wire [7:0]  uio_in,              // the QSPI Pmod
+    output wire [7:0]  uio_out,
+    output wire [7:0]  uio_oe,
     output wire        frame_done,          // see frame_check.v
     output wire [15:0] frame_number,
     output wire [15:0] signature,
@@ -18,12 +25,10 @@ module fancy_board (
     output wire [11:0] shortest_line,
     output wire [11:0] longest_line
 );
-    wire [7:0] uio_out, uio_oe;
-
-    tt_um_pettit_flying_prisms_fancy chip (
+    tt_um_pettit_flying_prisms_fancy #(.FLASH_BASE(FLASH_BASE)) chip (
         .ui_in   (ui_in),
         .uo_out  (uo_out),
-        .uio_in  (8'd0),
+        .uio_in  (uio_in),
         .uio_out (uio_out),
         .uio_oe  (uio_oe),
         .ena     (1'b1),
@@ -42,7 +47,5 @@ module fancy_board (
         .shortest_line (shortest_line),
         .longest_line  (longest_line)
     );
-
-    wire _unused = &{uio_out, uio_oe, 1'b0};
 
 endmodule

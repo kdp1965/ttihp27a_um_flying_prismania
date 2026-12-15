@@ -15,3 +15,6 @@ endmodule
 module BUFG (input wire I, output wire O);
     assign O = I;
 endmodule
+module BUFGCE (input wire I, input wire CE, output wire O);
+    assign O = I & CE;
+endmodule

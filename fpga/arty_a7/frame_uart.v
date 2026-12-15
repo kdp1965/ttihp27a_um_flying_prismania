@@ -6,12 +6,12 @@
  * all in hexadecimal: frame number, signature, lines, shortest and longest line in clocks (see
  * frame_check.v), and eight bits about the board's inputs (the top level says which).
  * A line is 26 characters with its carriage return and line feed: about 2 ms at 115200 baud,
- * and a frame lasts 16.7 ms.
+ * and a frame lasts 16.7 ms.  The clock is the chip's fast one, 50.35 MHz.
  */
 `default_nettype none
 
 module frame_uart #(
-    parameter CLOCKS_PER_BIT = 219          // 25.175 MHz / 115200 baud
+    parameter CLOCKS_PER_BIT = 437          // 50.35 MHz / 115200 baud
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -54,7 +54,7 @@ module frame_uart #(
     // The sender: start bit, eight data bits (least significant first), stop bit.
     reg  [9:0]  shifter;
     reg  [3:0]  bits_left;
-    reg  [7:0]  bit_clocks;
+    reg  [9:0]  bit_clocks;
     wire        sender_idle = bits_left == 4'd0;
 
     always @(posedge clk) begin
@@ -64,7 +64,7 @@ module frame_uart #(
             printing   <= 1'b0;
             shifter    <= 10'h3FF;
             bits_left  <= 4'd0;
-            bit_clocks <= 8'd0;
+            bit_clocks <= 10'd0;
             serial     <= 1'b1;
         end else begin
             if (frame_done && !printing) begin
@@ -82,12 +82,12 @@ module frame_uart #(
                     printing <= 1'b0;
                 position <= position + 5'd1;
             end else if (!sender_idle) begin
-                if (bit_clocks == 8'd0) begin
+                if (bit_clocks == 10'd0) begin
                     shifter    <= {1'b1, shifter[9:1]};
                     bits_left  <= bits_left - 4'd1;
                     bit_clocks <= CLOCKS_PER_BIT - 1;
                 end else
-                    bit_clocks <= bit_clocks - 8'd1;
+                    bit_clocks <= bit_clocks - 10'd1;
             end
             serial <= sender_idle ? 1'b1 : shifter[0];
         end

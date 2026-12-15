@@ -1,14 +1,21 @@
-// What a good board reports: runs the chip and its frame checker (fancy_board.v) from reset
-// and prints the checker's values at the end of every frame, in the format of frame_uart.v.
-//   tb_board FRAMES > build/expected_frames.txt
+// What a good board reports: runs the chip and its frame checker, with a model of the flash on the
+// Pmod's pins (fancy_board_sim.v), from reset in fast-clock mode, and prints the checker's values
+// at the end of every frame in the format of frame_uart.v.
+//   tb_board FRAMES PROGRAM FLASH.hex > build/expected_p<PROGRAM>.txt
 #include <cstdio>
 #include <cstdlib>
-#include "Vfancy_board.h"
+#include "Vfancy_board_sim.h"
+#include "verilated.h"
 
 int main(int argc, char** argv) {
     int frames = argc > 1 ? atoi(argv[1]) : 600;
-    Vfancy_board* board = new Vfancy_board;
-    board->ui_in = 0;
+    int program = argc > 2 ? atoi(argv[2]) & 7 : 0;
+    static char flash_arg[600];
+    snprintf(flash_arg, sizeof flash_arg, "+flash=%s", argc > 3 ? argv[3] : "");
+    const char* args[] = {argv[0], flash_arg};
+    Verilated::commandArgs(2, args);
+    Vfancy_board_sim* board = new Vfancy_board_sim;
+    board->ui_in = 0x80 | (program << 2);               // the fast clock, and the program
     board->rst_n = 0;
     for (int i = 0; i < 64; i++) { board->clk = 0; board->eval(); board->clk = 1; board->eval(); }
     board->rst_n = 1;

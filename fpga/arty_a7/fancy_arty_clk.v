@@ -1,15 +1,15 @@
 /*
- * The Arty's 100 MHz oscillator to the 25.175 MHz pixel clock, through an MMCM:
+ * The Arty's 100 MHz oscillator to the chip's fast clock, twice the pixel clock, through an MMCM:
  *
- *   100 MHz x 9 = 900 MHz in the MMCM's oscillator,  900 MHz / 35.75 = 25.1748 MHz
+ *   100 MHz x 9 = 900 MHz in the MMCM's oscillator,  900 MHz / 17.875 = 50.3497 MHz
  *
- * which is 640 x 480 at 59.94 Hz to within 7 parts in a million.
+ * Half of that is 25.1748 MHz: 640 x 480 at 59.94 Hz to within 7 parts in a million.
  */
 `default_nettype none
 
 module fancy_arty_clk (
     input  wire clk_100mhz,
-    output wire clk_pixel,
+    output wire clk_fast,
     output wire locked
 );
     wire feedback;
@@ -21,7 +21,7 @@ module fancy_arty_clk (
         .DIVCLK_DIVIDE      (1),
         .CLKFBOUT_MULT_F    (9.0),
         .CLKFBOUT_PHASE     (0.0),
-        .CLKOUT0_DIVIDE_F   (35.75),
+        .CLKOUT0_DIVIDE_F   (17.875),
         .CLKOUT0_DUTY_CYCLE (0.5),
         .CLKOUT0_PHASE      (0.0),
         .REF_JITTER1        (0.01),
@@ -47,6 +47,6 @@ module fancy_arty_clk (
         .PWRDWN    (1'b0)
     );
 
-    BUFG buffer (.I(clk_mmcm), .O(clk_pixel));
+    BUFG buffer (.I(clk_mmcm), .O(clk_fast));
 
 endmodule

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Is the board drawing what the simulation draws?
 
-Listens to the board's serial port (one line per frame from frame_uart.v) and compares every
-frame with build/expected_frames.txt (make expected), which the same checker wrote in the
-simulation.
+Chooses a program over the serial port, then listens to the port (one line per frame from
+frame_uart.v) and compares every frame with build/expected_p<PROGRAM>.txt (make expected
+PROGRAM=n), which the same checker wrote in the simulation with a model of the flash.
 
-    check_board.py PORT [SECONDS]
+    check_board.py PORT [SECONDS [PROGRAM]]
 
-Opening the port resets the Arty (its JP2 jumper ties the port's DTR line to RESET), so the
-frames start again from 0.  The script holds the port's transmit line low (a break) while it
-listens, which makes the board hold the chip's inputs at 0: a frozen or steered animation is
-not the one the simulation ran.  The last field of each line still shows the switches, the
-buttons and JA as they are.
+Opening the port resets the Arty (its JP2 jumper ties the port's DTR line to RESET).  The
+script then sends the byte A0h + PROGRAM, which makes the board take that program in place of
+its switches and reset the chip, so the frames start again from 0.  After that it holds the
+port's transmit line low (a break) while it listens, which makes the board hold freeze and
+starburst at 0: a frozen or steered animation is not the one the simulation ran.
 """
 import sys
 import time
@@ -19,17 +19,18 @@ import serial
 
 port     = sys.argv[1]
 seconds  = float(sys.argv[2]) if len(sys.argv) > 2 else 12.0
+program  = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 expected = {}
-for line in open('build/expected_frames.txt'):
+for line in open(f'build/expected_p{program}.txt'):
     fields = line.split()
     expected[int(fields[0], 16)] = fields
 
 link = serial.Serial(port, 115200, timeout=0.5)
-link.break_condition = True                                               # hands off the chip's inputs
-time.sleep(0.2)
-link.dtr = False                                                          # reset again, now that the inputs are held
-time.sleep(0.2)
-link.dtr = True
+time.sleep(0.5)                                                           # the board comes out of the port's reset
+link.write(bytes([0xA0 | program]))                                       # the program; the chip restarts
+link.flush()
+time.sleep(0.05)
+link.break_condition = True                                               # hands off the buttons
 stop = time.time() + seconds
 text = b''
 while time.time() < stop:
@@ -51,11 +52,11 @@ for line in lines:
         continue
     number = int(fields[0], 16)
     frames.append(number)
-    if number > 0 and fields[2:5] != ['20d', '320', '320']:                # 525 lines of 800 clocks
+    if number > 0 and fields[2:5] != ['20d', '640', '640']:                # 525 lines of 1,600 fast clocks
         bad_timing.append(line)
     if int(fields[5], 16) & 3:                                             # what the chip itself was given
         bad_buttons.append(line)
-    board_inputs = int(fields[5], 16) >> 2
+    board_inputs = int(fields[5], 16)
     if number not in expected:
         beyond += 1
     elif fields[:5] != expected[number][:5]:
@@ -70,7 +71,11 @@ missing = sum(1 for a, b in zip(frames, frames[1:]) if b != a + 1)
 print(f"  gaps in the frame numbers: {missing}")
 print(f"  frames with the wrong sync timing: {len(bad_timing)}" + (f"   first: {bad_timing[0]}" if bad_timing else ''))
 print(f"  frames in which the chip was given a button: {len(bad_buttons)}")
-print(f"  the board's inputs in the last frame: JA[1:0] = {board_inputs >> 4:02b}, SW[1:0] = {board_inputs >> 2 & 3:02b}, BTN[1:0] = {board_inputs & 3:02b}")
+print(f"  the board in the last frame: program {board_inputs >> 5}{' (chosen over the serial port)' if board_inputs & 16 else ' (from SW3, SW2)'}")
+if not board_inputs & 16:
+    # Moving SW3 or SW2 resets the chip and takes the choice of program back from the serial port.
+    print("DISTURBED: a program switch (SW3, SW2) was moved during the check, or the board did not take the program byte; run it again")
+    sys.exit(2)
 print(f"  frames compared with the simulation: {compared} ({beyond} were past the {len(expected)} simulated)")
 print(f"  frames that differ from the simulation: {len(wrong)}")
 for got, want in wrong[:5]:

@@ -5,8 +5,10 @@
  * left out whole: never cut short.
  *
  * On the chip this is the library's own clock-gating cell (define FP_IHP_CELLS), which the
- * clock-tree and timing tools know how to treat.  Everywhere else (simulation, the VGA
- * Playground, an FPGA) it is the same behavior from a flop on the falling edge and an AND.
+ * clock-tree and timing tools know how to treat.  On a Xilinx FPGA (FP_XILINX) it is the
+ * clock buffer with an enable, which does the same on the FPGA's clock network.  Everywhere
+ * else (simulation, the VGA Playground) it is the same behavior from a flop on the falling
+ * edge and an AND.
  */
 `default_nettype none
 
@@ -22,6 +24,14 @@ module fp_clock_gate (
         .CLK  (clk),
         .GATE (enable),
         .GCLK (gated_clk)
+    );
+
+`elsif FP_XILINX
+
+    BUFGCE gate (
+        .I  (clk),
+        .CE (enable),
+        .O  (gated_clk)
     );
 
 `else

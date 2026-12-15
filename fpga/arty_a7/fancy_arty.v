@@ -1,84 +1,144 @@
 /*
- * Flying Prisms (fancy) on a Digilent Arty A7-35T.  The chip is the Verilog in src/, unchanged.
+ * Flying Prisms (fancy), with the player, on a Digilent Arty A7-35T.  The chip is the Verilog in
+ * src/, unchanged, in its fast-clock mode: 50.35 MHz, ui_in[7] high.
  *
  *   JB            uo_out: a Tiny VGA Pmod here shows the picture
+ *   JC            uio: the Tiny Tapeout QSPI Pmod, whose flash holds the player's programs
  *   SW0, BTN0     freeze     (ui_in[0]): hold the animation still
  *   BTN1, SW1     starburst  (ui_in[1]): make the next hit a flash toward the viewer
- *   JA            ui_in, as on the Tiny Tapeout demo board (pulled down; pins 0 and 1 are
- *                 ORed with the switches and buttons above)
+ *   SW3, SW2      program 0..3 (ui_in[3:2]): 0 the chip's own show, 1 a picture, 2 fireworks,
+ *                 3 the tunnel.  Moving either switch resets the chip, which starts the new
+ *                 program, and takes the choice back from the host.
  *   RESET button  reset, held 65536 clocks after its release and after the clock locks
- *   USB serial    one line per frame from the frame checker, 115200 baud (frame_uart.v).
- *                 While the host holds its transmit line low (a serial "break") the chip's
- *                 inputs are held at 0, whatever the switches and JA say: check_board.py
- *                 does that so the animation it compares is the simulation's.
- *   LD4           the pixel clock is locked
+ *   USB serial    115200 baud.
+ *                 Out: one line per frame from the frame checker (frame_uart.v).
+ *                 In:  a byte A0h..A7h chooses program 0..7 in place of the switches and resets
+ *                      the chip (until SW3 or SW2 moves, or the RESET button, which the port's
+ *                      DTR line also works).
+ *                      While the line is held low (a serial "break") freeze and starburst are
+ *                      held at 0: check_board.py does both, to compare a known run.
+ *   LD4           the clock is locked
  *   LD5           the chip is in reset
  *   LD6           freeze
  *   LD7           toggles every 32 frames: about once a second while the video runs
- *
- * JC is not used; its pins are inputs with pull-ups, so a Tiny Tapeout QSPI Pmod left there
- * stays deselected.
  */
 `default_nettype none
 
-module fancy_arty (
+module fancy_arty #(
+    parameter [23:0] FLASH_BASE = 24'h000000        // where in the Pmod's flash the player's image begins
+) (
     input  wire       CLK100MHZ,
     input  wire       ck_rst,               // RESET button, active low
     input  wire [3:0] btn,
     input  wire [3:0] sw,
-    input  wire [7:0] ja,                   // ui_in
     output wire [7:0] jb,                   // uo_out
-    input  wire [7:0] jc,                   // not used
-    input  wire       uart_txd_in,          // from the USB serial port: held low = hands off the inputs
+    inout  wire [7:0] jc,                   // uio: the QSPI Pmod
+    input  wire       uart_txd_in,          // from the USB serial port
     output wire       uart_rxd_out,         // to the USB serial port
     output wire [3:0] led
 );
     wire clk, locked;
-    fancy_arty_clk clock (.clk_100mhz(CLK100MHZ), .clk_pixel(clk), .locked(locked));
+    fancy_arty_clk clock (.clk_100mhz(CLK100MHZ), .clk_fast(clk), .locked(locked));
 
-    // Reset: the button and the lock through three flops, then held for 65536 clocks.
+    // ==============================================================================================
+    // The host's line
+    // ==============================================================================================
+    //
+    // It idles high.  Low for 32,768 clocks on end (650 microseconds; a character of all zeros is
+    // low for 78) is a break: hands off the buttons.  A byte A0h..A7h chooses a program.
+
+    reg  [1:0]  host_line_sync  = 2'b11;
+    reg  [15:0] host_low_clocks = 16'd0;
+    wire        hands_off       = host_low_clocks[15];
+    wire        byte_received;
+    wire [7:0]  byte_value;
+    wire        program_chosen  = byte_received && byte_value[7:3] == 5'b10100;
+
+    always @(posedge clk) begin
+        host_line_sync <= {host_line_sync[0], uart_txd_in};
+        if (host_line_sync[1])
+            host_low_clocks <= 16'd0;
+        else if (!hands_off)
+            host_low_clocks <= host_low_clocks + 16'd1;
+    end
+
+    // ==============================================================================================
+    // Reset
+    // ==============================================================================================
+    //
+    // The button and the lock through three flops, then held for 65536 clocks.  A program
+    // chosen by the host, or by moving SW3 or SW2, starts the count again, so the chip takes the
+    // new choice from reset.  (A switch that bounces only starts the count a few more times.)
+
+    reg  [1:0]  switches_first = 2'b00;                  // SW3, SW2 through two flops ...
+    reg  [1:0]  switches_now   = 2'b00;
+    reg  [1:0]  switches_were  = 2'b00;                  // ... and as they were a clock ago
+    wire        switches_moved = switches_now != switches_were;
+
+    always @(posedge clk) begin
+        switches_first <= sw[3:2];
+        switches_now   <= switches_first;
+        switches_were  <= switches_now;
+    end
+
     reg  [2:0]  reset_sync  = 3'b000;
     reg  [16:0] reset_count = 17'd0;
+    wire        board_up    = reset_sync[2];            // the RESET button is up and the clock locked
     wire        rst_n       = reset_count[16];
 
     always @(posedge clk) begin
         reset_sync <= {reset_sync[1:0], ck_rst & locked};
-        if (!reset_sync[2])
+        if (!board_up || program_chosen || switches_moved)
             reset_count <= 17'd0;
         else if (!reset_count[16])
             reset_count <= reset_count + 17'd1;
     end
 
-    // The host's transmit line idles high.  Low for 4096 clocks on end (160 microseconds, twice
-    // the longest run of zeros in a character at 115200 baud) is a break: the host wants the
-    // chip's inputs left alone.
-    reg  [1:0]  host_line_sync = 2'b11;
-    reg  [12:0] host_low_clocks = 13'd0;
-    wire        hands_off      = host_low_clocks[12];
+    host_byte receiver (
+        .clk      (clk),
+        .rst_n    (board_up),
+        .line     (host_line_sync[1]),
+        .received (byte_received),
+        .value    (byte_value)
+    );
+
+    // The host's choice of program, which stands until a program switch moves or the RESET button.
+    reg        host_chose   = 1'b0;
+    reg  [2:0] host_program = 3'd0;
 
     always @(posedge clk) begin
-        host_line_sync <= {host_line_sync[0], uart_txd_in};
-        if (host_line_sync[1])
-            host_low_clocks <= 13'd0;
-        else if (!hands_off)
-            host_low_clocks <= host_low_clocks + 13'd1;
+        if (!board_up || switches_moved)
+            host_chose <= 1'b0;
+        else if (program_chosen) begin
+            host_chose   <= 1'b1;
+            host_program <= byte_value[2:0];
+        end
     end
 
-    // The chip's inputs.  (The chip synchronizes the two it uses itself.)
-    wire        freeze    = (ja[0] | sw[0] | btn[0]) & !hands_off;
-    wire        starburst = (ja[1] | sw[1] | btn[1]) & !hands_off;
-    wire [7:0]  ui_in     = hands_off ? 8'd0 : {ja[7:2], starburst, freeze};
+    // ==============================================================================================
+    // The chip
+    // ==============================================================================================
+
+    wire        freeze         = (sw[0] | btn[0]) & !hands_off;
+    wire        starburst      = (sw[1] | btn[1]) & !hands_off;
+    wire [2:0]  program_select = host_chose ? host_program : {1'b0, switches_now};
+    wire [7:0]  ui_in          = {1'b1, 2'b00, program_select, starburst, freeze};       // bit 7: the fast clock
 
     wire [7:0]  uo_out;
+    wire [7:0]  uio_out;
+    wire [7:0]  uio_oe;
     wire        frame_done;
     wire [15:0] frame_number, signature;
     wire [11:0] lines, shortest_line, longest_line;
 
-    fancy_board board (
+    fancy_board #(.FLASH_BASE(FLASH_BASE)) board (
         .clk           (clk),
         .rst_n         (rst_n),
         .ui_in         (ui_in),
         .uo_out        (uo_out),
+        .uio_in        (jc),
+        .uio_out       (uio_out),
+        .uio_oe        (uio_oe),
         .frame_done    (frame_done),
         .frame_number  (frame_number),
         .signature     (signature),
@@ -87,6 +147,14 @@ module fancy_arty (
         .longest_line  (longest_line)
     );
 
+    // The QSPI Pmod's eight pins: each driven when the chip says so, otherwise an input.
+    genvar i;
+    generate
+        for (i = 0; i < 8; i = i + 1) begin : pmod
+            assign jc[i] = uio_oe[i] ? uio_out[i] : 1'bz;
+        end
+    endgenerate
+
     // The eight video pins through one more flop each, in the pads' own cells (build.tcl), so
     // they leave the FPGA together whatever the routing inside it.
     reg [7:0] video_pins = 8'h88;           // both syncs idle, black
@@ -94,11 +162,11 @@ module fancy_arty (
         video_pins <= uo_out;
     assign jb = video_pins;
 
-    // The inputs for the report, through two flops like the chip's own:
-    //   [7:6] ja[1:0]   [5:4] sw[1:0]   [3:2] btn[1:0]   [1] starburst, [0] freeze as the chip gets them
+    // The inputs for the report, through two flops:
+    //   [7:5] the program   [4] chosen by the host   [3:2] SW3, SW2   [1] starburst, [0] freeze as the chip gets them
     reg [7:0] inputs_first, inputs_seen;
     always @(posedge clk) begin
-        inputs_first <= {ja[1:0], sw[1:0], btn[1:0], starburst, freeze};
+        inputs_first <= {program_select, host_chose, switches_now, starburst, freeze};
         inputs_seen  <= inputs_first;
     end
 
@@ -117,6 +185,6 @@ module fancy_arty (
 
     assign led = {frame_number[5], inputs_seen[0], !rst_n, locked};
 
-    wire _unused = &{jc, btn[3:2], sw[3:2], 1'b0};
+    wire _unused = &{btn[3:2], 1'b0};
 
 endmodule
