@@ -16,6 +16,8 @@ of 640 nibbles, one per pixel, the first pixel of each pair in the high half of 
 Program 3 is a flight down a tunnel: the memory holds 16 colors and the tunnel's wall, and a
 script like program 2's moves the tunnel's axis and directs the light at its far end.
 
+Program 4 is the same flight with a wall of twice the detail in four colors: the Tiny Tapeout logo.
+
 Program 2 is a directed show: a script of eight bytes for each of 4,096 frames at p30000h, which
 the sequencer follows in place of its dice (fireworks(), below), and up to four pictures, at
 p00800h, p40800h, p80800h and pC0800h.  Its memory holds up to 32 sets of 16 colors; the script
@@ -383,11 +385,11 @@ def program_directed(pictures, sets, blocks):
     return bytes(data)
 
 
-def tunnel_memory():
-    """Program 3's memory: 16 colors, and the tunnel's wall, 32 rows along by 64 texels around.
+def panel_wall():
+    """A wall for the tunnel: (32 rows along by 64 texels around, its 16 colors).
 
-    The wall is panels eight texels square between bright seams, with a light let into some of
-    them and one strip of warning color running the length of the tunnel."""
+    Panels eight texels square between bright seams, with a light let into some of them and one
+    strip of warning color running the length of the tunnel."""
     palette = [(2, 2, 6), (6, 8, 20), (10, 14, 30), (14, 20, 40), (8, 26, 44), (20, 12, 40), (34, 18, 50), (12, 34, 38),
                (40, 52, 63), (63, 63, 63), (63, 44, 12), (58, 22, 30), (22, 50, 58), (30, 30, 52), (50, 58, 63), (4, 4, 12)]
     state = 0x7A11E1
@@ -404,6 +406,102 @@ def tunnel_memory():
     wall[::8, :] = 8                                                    # seams around the tunnel ...
     wall[:, ::8] = 8                                                    # ... and along it
     wall[:, 28:31] = np.where(np.arange(32)[:, None] % 4 < 2, 10, 15)   # the striped strip
+    return wall, palette
+
+
+# The Tiny Tapeout logo as 64 x 64 texels in four colors: '.' the ground, '#' the logo, 'c' and 'o'
+# its two shadows (cyan, to the upper left, and red, to the lower right).  It was made from the
+# logo's picture (ttlogo_400.png) by leaving out its striped ground and giving each texel the kind
+# most of its pixels are.
+LOGO_TEXELS = [
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    ".............................#########..........................",
+    "........................####.############.......................",
+    "......................##ccccc..cccc#########....................",
+    "....................#####ccccc..cccc##########..................",
+    "...................#######cc.........o#########.................",
+    "..................#######.o...........oo..######................",
+    "................cc#####.................oo.#######..............",
+    "...............cccc##....................oooo######.............",
+    "................ccc#......................oo.o######............",
+    "..............c..##........................oooo#####............",
+    ".............ccc.####################.......oooo#####...........",
+    "...........occc##.####################.......oooo#####..........",
+    "..........o.#ccccc..cccc#########c####........oooo####..........",
+    ".........oo###ccccc..cccc#############........oooo#####.........",
+    "........ooo####ccccc..cccc############.........ooo.####.........",
+    "........oo######ccccc.ccccccc####c####..........oooo####........",
+    "........ooc#####cccccc.ccccccc########...........ooo####........",
+    ".........oo.oooo.o.......ccccccoooo...............ooo###........",
+    ".............oo........c..cc##.....................oo####.......",
+    ".........####..........cc..####.....................o####.......",
+    ".........####..........ccc.####......................####.......",
+    ".........c###........o.cccc.###......................c###.......",
+    ".........c###.....o.ooocccc#.####################....c###.......",
+    ".........###......oooooccc###.###################.....###.......",
+    "..........##.......oooo#cccccc.ccccccc###########.....####o.....",
+    "........c#.#........ooocc#ccccc.ccccccc##########.....####.o....",
+    "........c##.........oooc###ccccc.ccccc###########.....####..o...",
+    ".....oo..###........ooo##c##ccccc..cccc##########......##....o..",
+    "......oo.####.......ooo###c##ccccc.ccccc#########....c#.#.......",
+    "......oo.####.......ooo#####ccc.....ccccc#oooo....o..c##........",
+    "......ooo####........oo######c.....c.cccc#.ooo....o..c###.......",
+    "......ooo.###.........o########...ccc..###........oo####........",
+    "......oooo####.........########...cccc.###.......ooo####........",
+    "......oooo####..........######..o.ccccc.##.......ooo####........",
+    ".......oooo####..........oo.....ooccccc#.#.......oo####.........",
+    "........ooo#####................ooccccc##.......ooo####.........",
+    "........oooo####................oo.cccc###......oo####..........",
+    ".........ooo#####...............ooo#ccc###.......#####..........",
+    ".........oooo#####..............ooo##cc###......cc###...........",
+    "..........o.o#####..............ooo###c###.....ccc###...........",
+    "...........ooo######............ooo#######.....ccc##............",
+    "...........oooo######...........ooo#######...cc.c##.............",
+    "............oooo#######..........oo#######..cccc.#..............",
+    "............ooooo#######...........#######ooccc##...............",
+    "..............oooo#########.......cc######oo#c##................",
+    "...............ooooo##########..ccccc#####oo##..................",
+    "................oooooo.########.ccccc#####o.....................",
+    ".....................oo..##cccc..ccccc####......................",
+    "......................oooo.#cccc..ccccc.........................",
+    "......................ooooooo...................................",
+    "...........................oo...................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+]
+
+
+def logo_wall():
+    """Program 4's wall: the Tiny Tapeout logo, (64 rows along by 64 texels around, its four colors).
+
+    Program 4's 64 texels around are a quarter turn and its 64 rows two octaves: so there are
+    four logos around the tunnel, and the same again every two octaves down it.  The wall's
+    columns run clockwise on the screen and its rows outward, so the logo goes in with its
+    columns reversed and its top row innermost: on the tunnel's floor it then reads the right
+    way round, its top toward the far end.
+
+    The colors: a dark ground, the logo in white (the brightest), and its shadows in cyan
+    (bright) and red (medium)."""
+    palette = [(5, 6, 16), (63, 63, 60), (8, 60, 58), (63, 10, 30)]
+    logo = np.array([[".#co".index(texel) for texel in row] for row in LOGO_TEXELS], dtype=np.int64)
+    assert logo.shape == (64, 64)
+    return logo[:, ::-1], palette
+
+
+def tunnel_memory():
+    """Program 3's memory: 16 colors, and the tunnel's wall, 32 rows along by 64 texels around,
+    four bits a texel, eight to a word, the first in the top nibble."""
+    wall, palette = panel_wall()
     words = [0] * 512
     for i, (r, g, b) in enumerate(palette):
         words[i] = (r << 12) | (g << 6) | b
@@ -413,9 +511,22 @@ def tunnel_memory():
     return words
 
 
+def fine_tunnel_memory():
+    """Program 4's memory: four colors, and the tunnel's wall, 64 rows along by 64 texels around,
+    two bits a texel, sixteen to a word, the first in the top two bits."""
+    wall, palette = logo_wall()
+    words = [0] * 512
+    for i, (r, g, b) in enumerate(palette):
+        words[i] = (r << 12) | (g << 6) | b
+    for row in range(64):
+        for k in range(4):
+            words[256 + row * 4 + k] = int(sum(int(wall[row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
+    return words
+
+
 def tunnel_show():
-    """Program 3's script: the tunnel's axis wanders slowly about the middle of the screen, the
-    tunnel turns one way and then back (up to a third of a turn a second), and the sequencer's
+    """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
+    tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
     events play at its far end; one in three is a starburst.  No prisms.  Every two and a
     half seconds a pair of bolts is fired down the tunnel.
 
@@ -460,9 +571,10 @@ def tunnel_show():
         # A slow figure of eight: both parts repeat within the script's 4,096 frames.
         x = 320 + int(round(70 * np.sin(2 * np.pi * k / 1024)))
         y = 240 + int(round(45 * np.sin(2 * np.pi * k / 512)))
-        # The turn: its speed swings between 22 angle units a frame one way and 22 the other, over
-        # 1,024 frames, so the angle comes back to where it began and the script can repeat.
-        turn = (turn + int(round(22 * np.sin(2 * np.pi * k / 1024)))) & 4095
+        # The turn: its speed swings between 7 angle units a frame one way and 7 the other, over
+        # 1,024 frames, so the angle comes back to where it began and the script can repeat.  (At 22
+        # a frame, a third of a turn a second, it was dizzying to watch.)
+        turn = (turn + int(round(7 * np.sin(2 * np.pi * k / 1024)))) & 4095
         # The bolts: a pair leaves every 150 frames, 50 degrees either side of straight down (out
         # of the screen's lower corners), and flies inward a sixteenth of an octave a frame for
         # two seconds, by which time it has shrunk to nothing at the far end.
@@ -476,7 +588,7 @@ def tunnel_show():
 
 
 def program_tunnel(words, blocks):
-    """Program 3's megabyte: the memory (colors and wall), no stream, and the script."""
+    """A tunnel program's megabyte (3 or 4): the memory (colors and wall), no stream, and the script."""
     data = bytearray(b"".join(int(w).to_bytes(4, "big") for w in words))
     data += bytes(SCRIPT_AT - len(data))
     return bytes(data) + script_bytes(blocks)
@@ -492,6 +604,8 @@ def image():
     data += program_directed(*scenes(), fireworks()[0])
     data += bytes(0x300000 - len(data))
     data += program_tunnel(tunnel_memory(), tunnel_show()[0])
+    data += bytes(0x400000 - len(data))
+    data += program_tunnel(fine_tunnel_memory(), tunnel_show()[0])      # program 4: the same flight, the finer wall
     return bytes(data), palette[indices]
 
 

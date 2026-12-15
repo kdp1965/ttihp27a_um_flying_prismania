@@ -57,6 +57,14 @@
  *   The two lookups take two clocks more than the light engine did, so the tunnel at a pixel is
  *   the one worked out for the raster position two clocks before (two pixels to the left).
  *
+ * Program 4, the same flight with a finer wall in fewer colors: all as program 3, but
+ *   memory   words 0..3: four colors.  Words 256..511: the wall, 64 rows along by 64 texels
+ *            around, two bits each, sixteen to a word, the first in the top two bits.
+ *   A texel is half the size both ways: 64 around is a quarter turn (the wall goes around four
+ *   times) and 64 rows are two octaves, as program 3's 32 are.  So a picture 64 texels square
+ *   takes the place on the screen that one of 32 texels square takes in program 3, at twice the
+ *   detail: the same 256 words, spent on detail in place of colors.
+ *
  * Clocks.  The player's own registers run on the picture's clock.  The memory runs on the fast
  * clock, so it can be used twice in every pixel: once on the clock edge the picture does not
  * get (slot A) and once on the edge it does (slot B).  Slot A is given what the player's
@@ -147,7 +155,8 @@ module fp_player #(
     // Between the last line of a frame and the read of the next frame's picture, the same flash
     // reader fetches the frame's script block: sixteen nibbles, shifted into one register.
 
-    wire        tunnel        = program_select == 3'd3;
+    wire        tunnel_fine   = program_select == 3'd4;       // the tunnel with the 64 x 64 wall in four colors
+    wire        tunnel        = program_select == 3'd3 || tunnel_fine;
     wire        pictured      = program_select == 3'd1 || program_select == 3'd2;
     wire        scripted      = program_select == 3'd2 || tunnel;
     wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
@@ -162,10 +171,10 @@ module fp_player #(
     assign star_half        = script_on && script_block[47];
     assign script_center_x  = script_block[43:34];
     assign script_center_y  = script_block[33:25];
-    wire [11:0] script_turn   = script_block[23:12];      // program 3
+    wire [11:0] script_turn   = script_block[23:12];      // programs 3 and 4
     wire [4:0]  scene_colors  = script_block[23:19];      // program 2: which set of 16 colors ...
     wire [1:0]  scene_picture = script_block[18:17];      // ... and which picture
-    wire        bolts_on      = script_block[11];         // program 3: a pair of bolts is in flight ...
+    wire        bolts_on      = script_block[11];         // programs 3 and 4: a pair of bolts is in flight ...
     wire [10:0] bolts_head    = {script_block[10:4], 4'b0};       // ... their heads' log-distance from the axis ...
     wire [11:0] bolts_aside   = {2'b0, script_block[3:0], 6'b0};  // ... and their angle to either side of straight down
 
@@ -177,16 +186,23 @@ module fp_player #(
     assign backdrop_on = state == SHOWING && streaming;
 
     // ==============================================================================================
-    // Program 3: the tunnel's wall
+    // Programs 3 and 4: the tunnel's wall
     // ==============================================================================================
 
     // The wall is turned by the script's angle, and slides two log units a frame (an octave,
     // which is sixteen texels, in 64 frames).  Both wrap.
+    //
+    //                 a texel is                     the wall is                  a word holds
+    //   program 3     32 angle units, 8 log units    64 around by 32 rows along   8 texels of 4 bits
+    //   program 4     16 angle units, 4 log units    64 around by 64 rows along   16 texels of 2 bits
+    //
+    // Either way the wall's 256 words are two octaves along (flown[7:0]) and a word is 256 angle
+    // units around (turned[7:0] is the place in the word).  So the two layouts share all of the
+    // word's address but one bit: program 3 has eight words to a row (turned[10:8]) and program 4
+    // four (turned[9:8]), with the row's extra bit, flown[2], in the place of turned[10].
     wire [11:0] turned       = polar_theta + script_turn;
     wire [10:0] flown        = polar_log - {frame_number[9:0], 1'b0};
-    wire [5:0]  around       = turned[10:5];            // 64 texels in half a turn: the wall goes around twice
-    wire [4:0]  along        = flown[7:3];              // 8 log units a texel: 32 rows in two octaves
-    wire [8:0]  wall_address = {1'b1, along, around[5:3]};
+    wire [8:0]  wall_address = {1'b1, flown[7:3], tunnel_fine ? flown[2] : turned[10], turned[9:8]};
 
     // How far off, as a brightness level: a radius of 256 (log 1024) and beyond is full
     // brightness; each 64 log units (half an octave) nearer the middle is a level dimmer.
@@ -231,8 +247,11 @@ module fp_player #(
     wire        slot_a_write = !phase && write_now;
     wire        slot_a_wall  = !phase && state == SHOWING && tunnel;
     wire        slot_b_read  =  phase && state == SHOWING && (tunnel || use_now);
-    wire [31:0] wall_shifted = memory_out << {around[2:0], 2'b00};
-    wire [3:0]  wall_texel   = wall_shifted[31:28];
+    // The texel's place in the word: program 3's eight are four bits apart (turned[7:5] counts
+    // them), program 4's sixteen two bits apart (turned[7:4]).  The first is at the top.
+    wire [4:0]  wall_place   = {turned[7:5], tunnel_fine & turned[4], 1'b0};
+    wire [31:0] wall_shifted = memory_out << wall_place;
+    wire [3:0]  wall_texel   = tunnel_fine ? {2'b00, wall_shifted[31:30]} : wall_shifted[31:28];
     wire [8:0]  slot_a_address = write_now ? write_address : wall_address;
     wire [8:0]  slot_b_address = tunnel ? {5'd0, wall_texel} : {scene_colors, flash_nibble};
 

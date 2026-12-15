@@ -5,16 +5,17 @@
  *   JB            uo_out: a Tiny VGA Pmod here shows the picture
  *   JC            uio: the Tiny Tapeout QSPI Pmod, whose flash holds the player's programs
  *   SW0, BTN0     freeze     (ui_in[0]): hold the animation still
- *   BTN1, SW1     starburst  (ui_in[1]): make the next hit a flash toward the viewer
- *   SW3, SW2      program 0..3 (ui_in[3:2]): 0 the chip's own show, 1 a picture, 2 fireworks,
- *                 3 the tunnel.  Moving either switch resets the chip, which starts the new
- *                 program, and takes the choice back from the host.
+ *   BTN1          starburst  (ui_in[1]): make the next hit a flash toward the viewer
+ *   SW1, SW3, SW2 the program (ui_in[4:2]).  SW3 and SW2 count 0..3: 0 the chip's own show, 1 a
+ *                 picture, 2 fireworks, 3 the tunnel.  SW1 adds four: with SW3 and SW2 down it
+ *                 is program 4, the tunnel with the finer wall.  Moving any of the three resets
+ *                 the chip, which starts the new program, and takes the choice back from the host.
  *   RESET button  reset, held 65536 clocks after its release and after the clock locks
  *   USB serial    115200 baud.
  *                 Out: one line per frame from the frame checker (frame_uart.v).
  *                 In:  a byte A0h..A7h chooses program 0..7 in place of the switches and resets
- *                      the chip (until SW3 or SW2 moves, or the RESET button, which the port's
- *                      DTR line also works).
+ *                      the chip (until a program switch moves, or the RESET button, which the
+ *                      port's DTR line also works).
  *                      While the line is held low (a serial "break") freeze and starburst are
  *                      held at 0: check_board.py does both, to compare a known run.
  *   LD4           the clock is locked
@@ -67,16 +68,16 @@ module fancy_arty #(
     // ==============================================================================================
     //
     // The button and the lock through three flops, then held for 65536 clocks.  A program
-    // chosen by the host, or by moving SW3 or SW2, starts the count again, so the chip takes the
-    // new choice from reset.  (A switch that bounces only starts the count a few more times.)
+    // chosen by the host, or by moving a program switch, starts the count again, so the chip takes
+    // the new choice from reset.  (A switch that bounces only starts the count a few more times.)
 
-    reg  [1:0]  switches_first = 2'b00;                  // SW3, SW2 through two flops ...
-    reg  [1:0]  switches_now   = 2'b00;
-    reg  [1:0]  switches_were  = 2'b00;                  // ... and as they were a clock ago
+    reg  [2:0]  switches_first = 3'b000;                 // SW1, SW3, SW2 through two flops ...
+    reg  [2:0]  switches_now   = 3'b000;
+    reg  [2:0]  switches_were  = 3'b000;                 // ... and as they were a clock ago
     wire        switches_moved = switches_now != switches_were;
 
     always @(posedge clk) begin
-        switches_first <= sw[3:2];
+        switches_first <= {sw[1], sw[3:2]};
         switches_now   <= switches_first;
         switches_were  <= switches_now;
     end
@@ -120,8 +121,8 @@ module fancy_arty #(
     // ==============================================================================================
 
     wire        freeze         = (sw[0] | btn[0]) & !hands_off;
-    wire        starburst      = (sw[1] | btn[1]) & !hands_off;
-    wire [2:0]  program_select = host_chose ? host_program : {1'b0, switches_now};
+    wire        starburst      = btn[1] & !hands_off;
+    wire [2:0]  program_select = host_chose ? host_program : switches_now;
     wire [7:0]  ui_in          = {1'b1, 2'b00, program_select, starburst, freeze};       // bit 7: the fast clock
 
     wire [7:0]  uo_out;
@@ -166,7 +167,7 @@ module fancy_arty #(
     //   [7:5] the program   [4] chosen by the host   [3:2] SW3, SW2   [1] starburst, [0] freeze as the chip gets them
     reg [7:0] inputs_first, inputs_seen;
     always @(posedge clk) begin
-        inputs_first <= {program_select, host_chose, switches_now, starburst, freeze};
+        inputs_first <= {program_select, host_chose, switches_now[1:0], starburst, freeze};
         inputs_seen  <= inputs_first;
     end
 

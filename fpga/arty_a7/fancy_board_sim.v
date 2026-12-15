@@ -42,7 +42,7 @@ module fancy_board_sim (
         .longest_line  (longest_line)
     );
 
-    flash_model #(.SIZE_BITS(22)) flash (
+    flash_model #(.SIZE_BITS(23)) flash (
         .cs_n       (uio_oe[0] ? uio_out[0] : 1'b1),
         .sck        (uio_oe[3] ? uio_out[3] : 1'b0),
         .sd_host    ({uio_out[5], uio_out[4], uio_out[2], uio_out[1]}),

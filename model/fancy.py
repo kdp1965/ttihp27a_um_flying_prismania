@@ -843,8 +843,8 @@ def page_setup(frame):
 BOLT_LENGTH = 160                   # a bolt's length, in log units (128 to the octave)
 BOLT_CORE, BOLT_EDGE = 14, 40       # its white core and its colored edge: angle units to either side
 
-def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0):
-    """Program 3's backdrop: a flight down a tunnel, textured from the player's memory.
+def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False):
+    """Program 3's backdrop (and with 'fine' program 4's): a flight down a tunnel, textured from the player's memory.
 
     The light engine already knows, for every pixel, its angle around the light's center and the
     logarithm of its distance from it.  Around a tunnel's axis those are the two coordinates of
@@ -854,6 +854,12 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0):
       memory words 0..15      the 16 colors
       memory words 256..511   the wall: 32 rows along by 64 texels around, 4 bits each, eight to
                               a word, the first in the top nibble
+
+    Program 4 ('fine') spends the same 256 words on detail in place of colors: four colors (words
+    0..3), and a wall of 64 rows along by 64 texels around, 2 bits each, sixteen to a word, the
+    first in the top two bits.  Its texel is half the size both ways (16 angle units by 4 log
+    units, where program 3's is 32 by 8), so its 64 texels around are a quarter turn and its 64
+    rows two octaves.
 
     The wall slides outward with the frame number (the flight) and is turned by 'turn', an angle
     in 4096ths of a turn that the script gives for each frame.  Further off is dimmer: one brightness level for every half octave inside a radius of 256.
@@ -878,10 +884,15 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0):
     center_y = np.where(old, before["center_y"], setup["center_y"])
     r, theta = cordic(raster_x - center_x, raster_y - center_y)
     log = log128(r)
-    around = (((theta + turn) & 4095) >> 5) & 63
-    along = (((log - ((frame << 1) & 2047)) & 2047) >> 3) & 31
+    turned = (theta + turn) & 4095
+    flown = (log - ((frame << 1) & 2047)) & 2047
     words = np.asarray(memory, dtype=np.int64)
-    texel = (words[256 + along * 8 + (around >> 3)] >> (28 - 4 * (around & 7))) & 15
+    if fine:
+        around, along = (turned >> 4) & 63, (flown >> 2) & 63
+        texel = (words[256 + along * 4 + (around >> 4)] >> (30 - 2 * (around & 15))) & 3
+    else:
+        around, along = (turned >> 5) & 63, (flown >> 3) & 31
+        texel = (words[256 + along * 8 + (around >> 3)] >> (28 - 4 * (around & 7))) & 15
     packed = words[texel] & 0x3FFFF
     color = np.stack([(packed >> 12) & 63, (packed >> 6) & 63, packed & 63], axis=-1)
     level = np.where(log >= 1024, 0, np.minimum((1024 - log) >> 6, 15))

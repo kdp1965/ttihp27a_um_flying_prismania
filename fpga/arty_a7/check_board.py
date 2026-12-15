@@ -77,10 +77,10 @@ missing = sum(1 for a, b in zip(frames, frames[1:]) if b != a + 1)
 print(f"  gaps in the frame numbers: {missing}")
 print(f"  frames with the wrong sync timing: {len(bad_timing)}" + (f"   first: {bad_timing[0]}" if bad_timing else ''))
 print(f"  frames in which the chip was given a button: {len(bad_buttons)}")
-print(f"  the board in the last frame: program {board_inputs >> 5}{' (chosen over the serial port)' if board_inputs & 16 else ' (from SW3, SW2)'}")
+print(f"  the board in the last frame: program {board_inputs >> 5}{' (chosen over the serial port)' if board_inputs & 16 else ' (from the switches)'}")
 if not board_inputs & 16:
-    # Moving SW3 or SW2 resets the chip and takes the choice of program back from the serial port.
-    print("DISTURBED: a program switch (SW3, SW2) was moved during the check, or the board did not take the program byte; run it again")
+    # Moving SW1, SW3 or SW2 resets the chip and takes the choice of program back from the serial port.
+    print("DISTURBED: a program switch (SW1, SW3, SW2) was moved during the check, or the board did not take the program byte; run it again")
     sys.exit(2)
 print(f"  frames compared with the simulation: {compared} ({beyond} were past the {len(expected)} simulated)")
 print(f"  frames that differ from the simulation: {len(wrong)}")

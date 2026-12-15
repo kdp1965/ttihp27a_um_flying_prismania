@@ -7,9 +7,9 @@
 |---|---|
 | JB | `uo_out`: the Tiny VGA Pmod |
 | JC | `uio`: the QSPI Pmod.  The chip drives chip select, clock and the four data lines; the Pmod's two RAM selects are held high |
-| SW3, SW2 | the program (`ui_in[3:2]`): 0 the chip's own show, 1 a picture, 2 the directed show (fireworks over the city, a meteor shower over Paris), 3 the tunnel.  Moving either one resets the chip, which starts the new program |
+| SW1, SW3, SW2 | the program (`ui_in[4:2]`).  SW3 and SW2 count 0 to 3: 0 the chip's own show, 1 a picture, 2 the directed show (fireworks over the city, a meteor shower over Paris), 3 the tunnel.  SW1 adds four: with SW3 and SW2 down it is program 4, the tunnel with the finer wall (the Tiny Tapeout logo).  Moving any of the three resets the chip, which starts the new program |
 | SW0, BTN0 | freeze (`ui_in[0]`) |
-| BTN1, SW1 | starburst (`ui_in[1]`) |
+| BTN1 | starburst (`ui_in[1]`) |
 | RESET | reset |
 | USB serial | 115200 baud.  Out: one line per frame from the frame checker.  In: a byte A0h..A7h chooses program 0..7 in place of the switches and resets the chip (until a program switch moves, or RESET); a break holds freeze and starburst at 0 |
 | LD4 | the clock is locked |
