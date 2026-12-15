@@ -828,13 +828,15 @@ def page_setup(frame):
     return sequencer_outputs(s, frame)
 
 # ---------------------------------------------------------------- one frame
-def render(frame, setup=None):
+def render(frame, setup=None, backdrop=None):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts
-    out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds."""
+    out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds.
+    Pass a backdrop (H x W x 3, six bits a channel) for a player program whose own picture takes
+    the place of the sky and the stars."""
     setup = setup or sequence_setup(frame)
     star_frame = frame % STAR_PERIOD
     frame %= PERIOD
-    color = np.minimum(sky() + stars(star_frame), 63)
+    color = np.minimum(sky() + stars(star_frame), 63) if backdrop is None else np.array(backdrop, dtype=np.int32)
     for speed in (1, 2, 3):
         composite(speed, frame, color)
     color = np.minimum(color + impact_pixels(setup) + star_pixels(setup["star_a_age"], setup["star_a_path"])

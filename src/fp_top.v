@@ -31,7 +31,9 @@ module fp_top (
     output reg        vsync,
     output reg  [5:0] rgb,
     output wire [9:0] raster_x,             // the raster position, three clocks ahead of the pins
-    output wire [9:0] raster_y
+    output wire [9:0] raster_y,
+    input  wire        backdrop_on,        // the player's picture replaces sky and stars
+    input  wire [17:0] backdrop            // ... its color, two clocks after the raster position it belongs to
 );
     // ==============================================================================================
     // The raster
@@ -79,6 +81,8 @@ module fp_top (
         .pixel_x       (pixel_x),
         .pixel_y       (pixel_y),
         .frame         (frame),
+        .backdrop_on   (backdrop_on),
+        .backdrop      (backdrop),
         .rgb           (rgb_now)
     );
 

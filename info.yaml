@@ -35,7 +35,8 @@ project:
     - "fp_wing_rom.v"
     - "fp_crystal_rom.v"
     - "fp_clock_gate.v"
-    - "fp_player_ram.v"
+    - "fp_flash.v"
+    - "fp_player.v"
     - "fp_sram_512x32.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.

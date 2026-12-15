@@ -49,7 +49,7 @@ check_buttons: build/obj_top/Vfp_top
 
 # The same checks through the Tiny Tapeout wrapper's pins (src/project.v).
 # (FP_SRAM_MODEL: the player's SRAM as a plain model; without it the file only declares the macro)
-TT = $(S)/project.v $(S)/fp_clock_gate.v $(S)/fp_top.v $(S)/fp_video.v $(S)/fp_player_ram.v $(S)/fp_sram_512x32.v $(DESIGN)
+TT = $(S)/project.v $(S)/fp_clock_gate.v $(S)/fp_top.v $(S)/fp_video.v $(S)/fp_flash.v $(S)/fp_player.v $(S)/fp_sram_512x32.v $(DESIGN)
 build/obj_tt/Vtt_um_pettit_flying_prisms_fancy: $(TT) $(HEADERS) tb_top.cpp Makefile
 	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL --top-module tt_um_pettit_flying_prisms_fancy --Mdir build/obj_tt $(TT) tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)
 check_tt: build/obj_tt/Vtt_um_pettit_flying_prisms_fancy
@@ -62,6 +62,13 @@ build/obj_flash/Vfp_flash_tb: $(S)/fp_flash.v flash_model.v fp_flash_tb.v tb_fla
 	verilator --cc --exe --build -O2 -Wno-fatal -Wno-WIDTH -Wno-UNUSED --top-module fp_flash_tb --Mdir build/obj_flash $(S)/fp_flash.v flash_model.v fp_flash_tb.v tb_flash.cpp > build/verilator_flash.log 2>&1 || (tail -40 build/verilator_flash.log; false)
 check_flash: build/obj_flash/Vfp_flash_tb
 	build/obj_flash/Vfp_flash_tb
+
+# The player: the wrapper with the flash model on its pins, a program from the flash against the model.
+PLAYER = fp_player_tb.v flash_model.v $(TT)
+build/obj_player/Vfp_player_tb: $(PLAYER) $(HEADERS) tb_top.cpp Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL --top-module fp_player_tb --Mdir build/obj_player $(PLAYER) tb_top.cpp -CFLAGS "-DTT_TOP -DPLAYER_TB" > build/verilator_player.log 2>&1 || (tail -40 build/verilator_player.log; false)
+check_player: build/obj_player/Vfp_player_tb
+	$(PYTHON) check_player.py
 
 # The same checks on a hardened netlist: the flow's final netlist with plain models of its cells
 # (gen_gate_cells.py), no delays.  make check_gates NETLIST=../runs/<run>/final/nl/<top>.nl.v
@@ -76,7 +83,7 @@ check_gates: build/obj_gates/Vtt_um_pettit_flying_prisms_fancy
 	$(PYTHON) check_core.py --gates 0 31 68 350 390
 	$(PYTHON) check_buttons.py --gates
 
-.PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates check_flash
+.PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates check_flash check_player
 
 area:
 	./area.sh polar fp_polar & ./area.sh impact fp_impact & \

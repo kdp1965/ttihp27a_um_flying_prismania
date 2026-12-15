@@ -5,12 +5,15 @@
  * and then a ray of light strikes one and is split into a spray of spectrum, and one time in
  * eight the hit is a starburst toward the viewer.  Shooting stars cross behind it all.
  *
- *   ui_in[0]   freeze: hold the animation still (the picture stays on screen)
- *   ui_in[1]   starburst: make the next hit a flash toward the viewer (hold it for every hit)
+ *   ui_in[0]     freeze: hold the animation still (the picture stays on screen)
+ *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit)
+ *   ui_in[4:2]   program: 0 is the show above; 1..7 are read from the flash of a QSPI Pmod
+ *   ui_in[7]     clock: low for a 25.175 MHz clock, high for 50.35 MHz (needed for the flash)
  *
- *   uo_out     the Tiny VGA Pmod:  [0] R1  [1] G1  [2] B1  [3] vsync  [4] R0  [5] G0  [6] B0  [7] hsync
+ *   uo_out       the Tiny VGA Pmod:  [0] R1  [1] G1  [2] B1  [3] vsync  [4] R0  [5] G0  [6] B0  [7] hsync
+ *   uio          the Tiny Tapeout QSPI Pmod, in 50.35 MHz mode; all inputs otherwise
  *
- * 640 x 480 at 60 Hz from a 25.175 MHz clock.  The bidirectional pins are not used.
+ * 640 x 480 at 60 Hz.  With no Pmod, or no flash image of ours in it, the show above plays.
  *
  * This file only connects pins.  The design itself is fp_top.v and what it instantiates.
  */
@@ -94,9 +97,13 @@ module tt_um_pettit_flying_prisms_fancy (
     // The design
     // ==============================================================================================
 
-    wire       hsync;                       // active low
-    wire       vsync;                       // active low
-    wire [5:0] rgb;                         // {red[1:0], green[1:0], blue[1:0]}
+    wire        hsync;                      // active low
+    wire        vsync;                      // active low
+    wire [5:0]  rgb;                        // {red[1:0], green[1:0], blue[1:0]}
+    wire [9:0]  raster_x;                   // the raster position, three clocks ahead of the pins
+    wire [9:0]  raster_y;
+    wire        backdrop_on;                // the player's picture replaces sky and stars
+    wire [17:0] backdrop;
 
     fp_top top (
         .clk           (pixel_clk),
@@ -107,37 +114,65 @@ module tt_um_pettit_flying_prisms_fancy (
         .vsync         (vsync),
         .rgb           (rgb),
         .raster_x      (raster_x),
-        .raster_y      (raster_y)
+        .raster_y      (raster_y),
+        .backdrop_on   (backdrop_on),
+        .backdrop      (backdrop)
     );
 
     // ==============================================================================================
-    // The player's memory (a fit trial: see fp_player_ram.v)
+    // The player: programs from the flash
     // ==============================================================================================
     //
-    //   ui_in[6]   load: take nibbles from the flash data pins into the memory
-    //   ui_in[5]   show: draw the memory in place of the picture
+    //   ui_in[4:2]   which program: 0 is the chip's own show, 1..7 come from the flash
     //
-    // The flash's four data lines on the Tiny Tapeout QSPI Pmod are uio[1], [2], [4] and [5].
+    // The flash reader needs the fast clock (ui_in[7] high).  Without it the reader stays in
+    // reset, reports no flash, and the chip's own show plays whatever program is chosen.
 
-    wire [9:0] raster_x;
-    wire [9:0] raster_y;
-    wire       texel_valid;
-    wire [3:0] texel;
+    wire        flash_present;
+    wire        flash_valid;
+    wire [3:0]  flash_nibble;
+    wire        flash_start;
+    wire [23:0] flash_address;
+    wire        flash_take;
+    wire        flash_cs_n;
+    wire        flash_sck;
+    wire [3:0]  flash_out;                  // SD3..SD0
+    wire [3:0]  flash_oe;
 
-    fp_player_ram player_ram (
-        .clk         (pixel_clk),
-        .rst_n       (reset_n),
-        .load        (ui_in[6]),
-        .nibble_in   ({uio_in[5], uio_in[4], uio_in[2], uio_in[1]}),
-        .show        (ui_in[5]),
-        .raster_x    (raster_x),
-        .raster_y    (raster_y),
-        .texel_valid (texel_valid),
-        .texel       (texel)
+    fp_flash flash (
+        .clk     (clk),
+        .reset_n (reset_n && double_rate),
+        .phase   (phase),
+        .start   (flash_start),
+        .address (flash_address),
+        .take    (flash_take),
+        .present (flash_present),
+        .valid   (flash_valid),
+        .nibble  (flash_nibble),
+        .cs_n    (flash_cs_n),
+        .sck     (flash_sck),
+        .sd_out  (flash_out),
+        .sd_oe   (flash_oe),
+        .sd_in   ({uio_in[5], uio_in[4], uio_in[2], uio_in[1]})
     );
 
-    // A texel as a color: its top two bits as red, its middle two as green, its low two as blue.
-    wire [5:0] shown = texel_valid ? {texel[3:2], texel[2:1], texel[1:0]} : rgb;
+    fp_player player (
+        .clk            (pixel_clk),
+        .fast_clk       (clk),
+        .phase          (phase),
+        .reset_n        (reset_n),
+        .program_select (ui_in[4:2]),
+        .raster_x       (raster_x),
+        .raster_y       (raster_y),
+        .flash_present  (flash_present),
+        .flash_valid    (flash_valid),
+        .flash_nibble   (flash_nibble),
+        .flash_start    (flash_start),
+        .flash_address  (flash_address),
+        .flash_take     (flash_take),
+        .backdrop_on    (backdrop_on),
+        .backdrop       (backdrop)
+    );
 
     // ==============================================================================================
     // The pins
@@ -151,13 +186,23 @@ module tt_um_pettit_flying_prisms_fancy (
     //   uo_out[5]  green[0]   uo_out[1]  green[1]
     //   uo_out[4]  red[0]     uo_out[0]  red[1]
 
-    assign uo_out  = {hsync, shown[0], shown[2], shown[4], vsync, shown[1], shown[3], shown[5]};
+    assign uo_out  = {hsync, rgb[0], rgb[2], rgb[4], vsync, rgb[1], rgb[3], rgb[5]};
 
-    // The bidirectional pins are left as inputs, and what they would drive is 0.
-    assign uio_out = 8'd0;
-    assign uio_oe  = 8'd0;
+    // The Tiny Tapeout QSPI Pmod on the bidirectional pins:
+    //
+    //   uio[0]  flash chip select     uio[4]  SD2
+    //   uio[1]  SD0                   uio[5]  SD3
+    //   uio[2]  SD1                   uio[6]  RAM A chip select (not used: held high)
+    //   uio[3]  SPI clock             uio[7]  RAM B chip select (not used: held high)
+    //
+    // The pins are driven only in fast-clock mode; otherwise they are all inputs, as in a chip
+    // with no Pmod.
+
+    assign uio_out = {1'b1, 1'b1, flash_out[3], flash_out[2], flash_sck, flash_out[1], flash_out[0], flash_cs_n};
+    assign uio_oe  = double_rate ? {1'b1, 1'b1, flash_oe[3], flash_oe[2], 1'b1, flash_oe[1], flash_oe[0], 1'b1}
+                                 : 8'd0;
 
     // Inputs this design does not use, gathered so the tools do not warn about them.
-    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], ui_in[4:2], 1'b0};
+    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], ui_in[6:5], 1'b0};
 
 endmodule

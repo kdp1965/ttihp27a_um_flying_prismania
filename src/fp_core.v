@@ -14,6 +14,8 @@ module fp_core (
     input  wire [9:0]  pixel_x,             // 0..799, visible below 640
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
     input  wire [14:0] frame,               // counts frames, wraps at 32768
+    input  wire        backdrop_on,         // the player's picture replaces sky and stars
+    input  wire [17:0] backdrop,            // ... its color, two clocks after its position
     output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
 );
     // The per-frame setup, from the sequencer to the picture.
@@ -120,6 +122,8 @@ module fp_core (
         .pixel_x           (pixel_x),
         .pixel_y           (pixel_y),
         .frame             (frame),
+        .backdrop_on       (backdrop_on),
+        .backdrop          (backdrop),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),
