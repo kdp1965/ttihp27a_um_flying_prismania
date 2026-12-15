@@ -56,7 +56,7 @@ module fp_tb (
     output wire [17:0] impact_light
 );
     fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame), .backdrop_on(1'b0), .backdrop(18'd0), .planes_off(1'b0), .light_off(1'b0),
-        .sprites_on(1'b0), .sprite_colors(27'd0), .near_sprite_texel(2'd0), .middle_sprite_texel(2'd0),
+        .sprites_on(1'b0), .near_sprite_texel(4'd0), .middle_sprite_texel(4'd0),
         .center_x(center_x),
         .center_y(center_y),
         .seed(seed),

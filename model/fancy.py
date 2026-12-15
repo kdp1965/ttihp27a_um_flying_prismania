@@ -415,36 +415,31 @@ def composite(speed, frame, color):
     blended = (color >> 2) + paint - (paint >> 2) if speed == 1 else paint
     color[...] = np.minimum(np.where(opaque[..., None], blended, color) + light, 63)
 
-def sprite_texels(speed, frame, memory):
-    """A player's bodies on one plane (program 5): the texel, 0..3, at every pixel.
+# The colors of a player's bodies (program 5): the PICO-8 palette, a set made for small sprites
+# that drawing programs know.  As in PICO-8, color 0 is "nothing here".
+SPRITE_PALETTE = np.array([[0, 0, 0]] + [list(c6(c)) for c in
+    ['#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8',     #  1 dark blue, 2 dark purple, 3 dark green, 4 brown, 5 dark gray, 6 light gray, 7 white
+     '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa']],   #  8 red, 9 orange, 10 yellow, 11 green, 12 blue, 13 lavender, 14 pink, 15 peach
+    dtype=np.int32)
 
-    The memory holds eight bodies, each 32 texels square, two bits a texel (0: nothing here),
-    sixteen to a word, the first in the top two bits: word {body, row, the column's top bit}.
+
+def sprite_texels(speed, frame, memory):
+    """A player's bodies on one plane (program 5): the texel, 0..15, at every pixel.
+
+    The memory holds four bodies, each 32 texels square, four bits a texel (0: nothing here),
+    eight to a word, the first in the top nibble: word {body, row, the column's top two bits}.
     A body covers bird space from -64 to 63 across and down, four bird-space pixels to a texel.
-    A bird wears the body its number's low three bits name.  The memory's last word is not
-    picture: it holds the colors (sprite_colors).
+    A bird wears the body its number's low two bits name.
 
     The chip keeps nine bits of u and v, sign included, which is all a bird's box can hold."""
     hit, u, v, _, _, _, which = bird_space(speed, frame)
     u, v = ((u + 256) & 511) - 256, ((v + 256) & 511) - 256
     there = hit & (u >= -64) & (u < 64) & (v >= -64) & (v < 64)
     column, row = ((u + 64) >> 2) & 31, ((v + 64) >> 2) & 31
-    word = (which & 7) * 64 + row * 2 + (column >> 4)
+    word = (which & 3) * 128 + row * 4 + (column >> 3)
     words = np.asarray(memory, dtype=np.int64)
-    texel = (words[word] >> (30 - 2 * (column & 15))) & 3
-    return np.where(there & (word != 511), texel, 0)
-
-
-def sprite_colors(memory):
-    """A sprite's three colors, from the low 27 bits of the memory's last word: nine bits each
-    ({red, green, blue}, three bits a channel, texel 1's in the low nine), each channel's three
-    bits written twice to make six.  Returns the palette, entry 0 unused."""
-    packed = int(memory[511]) & 0x7FFFFFF
-    palette = [(0, 0, 0)]
-    for n in range(3):
-        nine = (packed >> (9 * n)) & 511
-        palette.append(tuple(((nine >> shift) & 7) * 9 for shift in (6, 3, 0)))
-    return np.array(palette, dtype=np.int32)
+    texel = (words[word] >> (28 - 4 * (column & 7))) & 15
+    return np.where(there, texel, 0)
 
 
 def composite_sprites(frame, color, memory):
@@ -453,13 +448,12 @@ def composite_sprites(frame, color, memory):
     No far plane: the memory has two reads a pixel, one for each of these.  The lookups take a
     pixel clock more than the wings' painting does, so a body stands one pixel to the right of
     where its wings have it, and the picture's first column has none."""
-    palette = sprite_colors(memory)
     for speed in (2, 3):
         opaque, paint, _ = bird_plane(speed, frame, wings_only=True)
         color[...] = np.where(opaque[..., None], paint, color)
         texel = np.zeros((H, W), dtype=np.int64)
         texel[:, 1:] = sprite_texels(speed, frame, memory)[:, :-1]
-        color[...] = np.where((texel > 0)[..., None], palette[texel], color)
+        color[...] = np.where((texel > 0)[..., None], SPRITE_PALETTE[texel], color)
 
 
 # ---------------------------------------------------------------- light: beams, spray, starburst

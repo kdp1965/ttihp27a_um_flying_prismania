@@ -62,7 +62,7 @@ module fp_bird_plane #(
     output wire        sprite_hit,          // a bird's box covers the pixel
     output wire [8:0]  sprite_u,            // where the pixel is in that bird's space (signed)
     output wire [8:0]  sprite_v,
-    output wire [2:0]  sprite_bird          // the low three bits of that bird's number: which body it wears
+    output wire [1:0]  sprite_bird          // the low two bits of that bird's number: which body it wears
 );
 `include "fp_signed.vh"
 `include "fp_colors.vh"
@@ -336,11 +336,11 @@ module fp_bird_plane #(
     reg  [7:0]         flap_phase;
     reg  [7:0]         spin_phase;
     reg  [4:0]         tip_arm;             // the sparkle's arm: 2 pixels, up to 8 in a flare
-    reg  [2:0]         bird_held;           // the low bits of the bird's number, for a sprite
+    reg  [1:0]         bird_held;           // the low bits of the bird's number, for a sprite
 
     always @(posedge clk) begin
         hit        <= hit_now;
-        bird_held  <= bird_number[2:0];
+        bird_held  <= bird_number[1:0];
         u_held     <= turned_u[11:3];
         v_held     <= turned_v[11:3];
         flap_phase <= flap_now;

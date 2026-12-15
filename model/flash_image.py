@@ -18,8 +18,8 @@ script like program 2's moves the tunnel's axis and directs the light at its far
 
 Program 4 is the same flight with a wall of twice the detail in four colors: the Tiny Tapeout logo.
 
-Program 5 gives the birds bodies of its own between the prisms' wings: the memory holds eight of
-them (sprites/bodies.txt: flying pigs, and the Tiny Tapeout logo).  Its script leaves the
+Program 5 gives the birds bodies of its own between the prisms' wings: the memory holds four of
+them, in the fifteen colors of the PICO-8 palette (sprites/bodies.txt: pigs, and the Tiny Tapeout logo).  Its script leaves the
 events' light out and sends a shower of shooting stars; there is no stream.
 
 Program 2 is a directed show: a script of eight bytes for each of 4,096 frames at p30000h, which
@@ -528,38 +528,32 @@ def fine_tunnel_memory():
     return words
 
 
-SPRITE_KINDS = ".pdw"               # a sprite sheet's characters: nothing, and its three colors in order
+SPRITE_KINDS = ".123456789abcdef"    # a body's characters: nothing, and the fifteen colors as hexadecimal digits
 
 
 def sprite_sheet(name):
-    """The birds' bodies from model/sprites/NAME.txt: eight of them, each 32 rows of 32 characters,
-    with a blank line between bodies.  Returns the texels, 8 x 32 x 32, each 0..3."""
+    """The birds' bodies from model/sprites/NAME.txt: four of them, each 32 rows of 32 characters,
+    with a blank line between bodies.  Returns the texels, 4 x 32 x 32, each 0..15."""
     text = (pathlib.Path(__file__).resolve().parent / "sprites" / f"{name}.txt").read_text()
     bodies = [block.split("\n") for block in text.strip().split("\n\n")]
-    assert len(bodies) == 8 and all(len(body) == 32 and all(len(row) == 32 for row in body) for body in bodies), "eight bodies of 32 rows of 32"
+    assert len(bodies) == 4 and all(len(body) == 32 and all(len(row) == 32 for row in body) for body in bodies), "four bodies of 32 rows of 32"
     return np.array([[[SPRITE_KINDS.index(texel) for texel in row] for row in body] for body in bodies], dtype=np.int64)
 
 
-def sprite_memory(sheet, colors):
-    """Program 5's memory: the eight bodies, two bits a texel, sixteen to a word, the first in the
-    top two bits, word {body, row, the column's top bit}; and in the low 27 bits of the last
-    word the three colors, each (red, green, blue) with three bits a channel, texel 1's lowest.
-
-    The last word's sixteen texels (the last body's last row, columns 16 to 31) are never drawn."""
-    assert not sheet[7, 31, 16:].any(), "the last body's last sixteen texels are where the colors go"
+def sprite_memory(sheet):
+    """Program 5's memory: the four bodies, four bits a texel, eight to a word, the first in the
+    top nibble, word {body, row, the column's top two bits}.  That is all 512 words."""
     words = [0] * 512
-    for body in range(8):
+    for body in range(4):
         for row in range(32):
-            for k in range(2):
-                words[body * 64 + row * 2 + k] = int(sum(int(sheet[body, row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
-    words[511] = sum(((r << 6) | (g << 3) | b) << (9 * n) for n, (r, g, b) in enumerate(colors))
+            for k in range(4):
+                words[body * 128 + row * 4 + k] = int(sum(int(sheet[body, row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
     return words
 
 
 def pig_memory():
-    """Program 5's memory: flying pigs, and the Tiny Tapeout logo, between the prisms' wings.
-    Pink (texel 1), a darker pink (2) and white (3); a pig's pupils are holes the sky shows through."""
-    return sprite_memory(sprite_sheet("bodies"), [(7, 4, 5), (4, 1, 2), (7, 7, 7)])
+    """Program 5's memory: pigs, and the Tiny Tapeout logo, to fly between the prisms' wings."""
+    return sprite_memory(sprite_sheet("bodies"))
 
 
 def tunnel_show():

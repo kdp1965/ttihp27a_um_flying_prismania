@@ -58,14 +58,12 @@
  *   the one worked out for the raster position two clocks before (two pixels to the left).
  *
  * Program 5, sprites as the birds' bodies: a script as in program 2, and no stream.
- *   memory   all of it eight bodies, each 32 texels square, two bits a texel (0: nothing here),
- *            sixteen to a word, the first in the top two bits: word {body, row, the column's
- *            top bit}.  The very last word (the last body's last row, its last sixteen texels)
- *            is not picture but the three colors, nine bits each ({red[2:0], green[2:0],
- *            blue[2:0]}, texel 1's in the low nine).
+ *   memory   all of it four bodies, each 32 texels square, four bits a texel (0: nothing here;
+ *            1 to 15: a color of the PICO-8 palette, which is fixed in fp_frame.v), eight to a
+ *            word, the first in the top nibble: word {body, row, the column's top two bits}.
  *   The near and the middle plane paint their wings and leave the pyramid out, and a body is
  *   laid over the wings where the pyramid was (fp_frame.v says how a pixel finds its texel),
- *   each bird in the body its number's low three bits name; the far plane is left out.  The memory's two reads a pixel are one for each plane, so there is none left
+ *   each bird in the body its number's low two bits name; the far plane is left out.  The memory's two reads a pixel are one for each plane, so there is none left
  *   for a backdrop: the sky and the stars stay.  The lookups take a pixel clock more than the
  *   prisms' painting does, so a sprite stands one pixel to the right of where its plane has it.
  *   The script is there to leave the events' light out and to send shooting stars: the
@@ -128,14 +126,13 @@ module fp_player #(
     // ---- sprites (program 5)
     input  wire        near_sprite_there,   // the near plane has a texel for the pixel of a clock ago ...
     input  wire [8:0]  near_sprite_word,    // ... in this word of the memory ...
-    input  wire [3:0]  near_sprite_place,   // ... this far into it
+    input  wire [2:0]  near_sprite_place,   // ... this far into it
     input  wire        middle_sprite_there, // and the middle plane
     input  wire [8:0]  middle_sprite_word,
-    input  wire [3:0]  middle_sprite_place,
+    input  wire [2:0]  middle_sprite_place,
     output wire        sprites_on,          // the picture shows sprites in place of the prisms
-    output reg  [26:0] sprite_colors,       // their three colors
-    output reg  [1:0]  near_sprite_texel,   // the near plane's texel, a pixel after the one it belongs to
-    output reg  [1:0]  middle_sprite_texel  // the middle plane's, the same
+    output reg  [3:0]  near_sprite_texel,   // the near plane's texel, a pixel after the one it belongs to
+    output reg  [3:0]  middle_sprite_texel  // the middle plane's, the same
 );
 `include "fp_levels.vh"
 
@@ -294,24 +291,22 @@ module fp_player #(
     wire        slot_b_read  =  phase && state == SHOWING && (tunnel || sprites || use_now);
     // The texel's place in the word: program 3's eight are four bits apart (turned[7:5] counts
     // them), program 4's sixteen two bits apart (turned[7:4]).  The first is at the top.
-    // (A sprite's texels are laid out as program 4's wall is, sixteen to a word, and are picked
-    // out by the same shift.  The sheet's last word holds the colors: it is never a texel.)
+    // (A body's texels are laid out as program 3's wall is, eight to a word, and are picked
+    // out by the same shift.)
     reg  [8:0]  near_word_held;             // the near plane's word, for slot A of the next pixel ...
-    reg  [3:0]  near_place_held;            // ... its place in that word ...
+    reg  [2:0]  near_place_held;            // ... its place in that word ...
     reg         near_there_held;            // ... and whether a texel is wanted from it
                                             // (these three have no reset value: nothing looks at them
                                             // until a program is running, many pixels after reset)
-    reg  [3:0]  middle_place_held;          // the middle plane's place in its word, for the word read in slot B ...
+    reg  [2:0]  middle_place_held;          // the middle plane's place in its word, for the word read in slot B ...
     reg         middle_there_held;          // ... and whether a texel is wanted from it
-    reg  [1:0]  middle_caught;              // that texel, caught half way through the next pixel (fast clock)
-    wire [3:0]  sprite_place = phase ? near_place_held : middle_place_held;
-    wire [4:0]  wall_place   = sprites ? {sprite_place, 1'b0}
+    reg  [3:0]  middle_caught;              // that texel, caught half way through the next pixel (fast clock)
+    wire [2:0]  sprite_place = phase ? near_place_held : middle_place_held;
+    wire [4:0]  wall_place   = sprites ? {sprite_place, 2'b00}
                                        : {turned[7:5], tunnel_fine & turned[4], 1'b0};
     wire [31:0] wall_shifted = memory_out << wall_place;
     wire [3:0]  wall_texel   = tunnel_fine ? {2'b00, wall_shifted[31:30]} : wall_shifted[31:28];
-    wire [1:0]  sprite_texel = wall_shifted[31:30];
-    wire        near_wanted   = near_sprite_there   && near_sprite_word   != 9'd511;
-    wire        middle_wanted = middle_sprite_there && middle_sprite_word != 9'd511;
+    wire [3:0]  sprite_texel = wall_shifted[31:28];
     wire [8:0]  slot_a_address = write_now ? write_address
                                : sprites   ? near_word_held
                                :             wall_address;
@@ -347,7 +342,7 @@ module fp_player #(
     always @(posedge fast_clk) begin
         if (!phase) begin
             color_held    <= memory_out[17:0];
-            middle_caught <= middle_there_held ? sprite_texel : 2'd0;
+            middle_caught <= middle_there_held ? sprite_texel : 4'd0;
         end
     end
 
@@ -369,22 +364,21 @@ module fp_player #(
             script_left    <= 5'd0;
             bolt_core      <= 1'b0;
             bolt_edge      <= 1'b0;
-            sprite_colors       <= 27'd0;
-            near_sprite_texel   <= 2'd0;
-            middle_sprite_texel <= 2'd0;
-            middle_place_held   <= 4'd0;
+            near_sprite_texel   <= 4'd0;
+            middle_sprite_texel <= 4'd0;
+            middle_place_held   <= 3'd0;
             middle_there_held   <= 1'b0;
         end else begin
             // Sprites: the near plane's texel is in slot A's word, which is on the memory's
             // output now (read from the registers below, as they stood); the middle plane's was
             // caught half a pixel ago, from the word read in slot B of the pixel before.
-            near_sprite_texel   <= near_there_held ? sprite_texel : 2'd0;
+            near_sprite_texel   <= near_there_held ? sprite_texel : 4'd0;
             middle_sprite_texel <= middle_caught;
             near_word_held      <= near_sprite_word;
             near_place_held     <= near_sprite_place;
-            near_there_held     <= near_wanted;
+            near_there_held     <= near_sprite_there;
             middle_place_held   <= middle_sprite_place;
-            middle_there_held   <= middle_wanted;
+            middle_there_held   <= middle_sprite_there;
 
             flash_start <= 1'b0;
             flash_take  <= use_now;
@@ -422,10 +416,8 @@ module fp_player #(
                             write_address <= nibbles_loaded[11:3];
                             write_word    <= {gathered, flash_nibble};
                         end
-                        if (nibbles_loaded == 12'd4095) begin
-                            state         <= SHOWING;
-                            sprite_colors <= {gathered[22:0], flash_nibble};        // the last word's low 27 bits
-                        end
+                        if (nibbles_loaded == 12'd4095)
+                            state <= SHOWING;
                     end
                 end
 

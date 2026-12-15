@@ -117,15 +117,14 @@ module tt_um_pettit_flying_prisms_fancy #(
     wire [8:0]  script_center_y;
     wire        star_half;                  // the player's script: shooting stars at half speed
     wire        sprites_on;                 // the player flies sprites in place of the prisms (see fp_frame.v)
-    wire [26:0] sprite_colors;
-    wire [1:0]  near_sprite_texel;
-    wire [1:0]  middle_sprite_texel;
+    wire [3:0]  near_sprite_texel;
+    wire [3:0]  middle_sprite_texel;
     wire        near_sprite_there;
     wire [8:0]  near_sprite_word;
-    wire [3:0]  near_sprite_place;
+    wire [2:0]  near_sprite_place;
     wire        middle_sprite_there;
     wire [8:0]  middle_sprite_word;
-    wire [3:0]  middle_sprite_place;
+    wire [2:0]  middle_sprite_place;
     wire [14:0] frame_number;
     wire [11:0] polar_theta;                // the light engine's angle and log-distance, for the tunnel
     wire [10:0] polar_log;
@@ -151,7 +150,6 @@ module tt_um_pettit_flying_prisms_fancy #(
         .script_center_y  (script_center_y),
         .star_half        (star_half),
         .sprites_on          (sprites_on),
-        .sprite_colors       (sprite_colors),
         .near_sprite_texel   (near_sprite_texel),
         .middle_sprite_texel (middle_sprite_texel),
         .near_sprite_there   (near_sprite_there),
@@ -242,7 +240,6 @@ module tt_um_pettit_flying_prisms_fancy #(
         .script_center_y  (script_center_y),
         .star_half        (star_half),
         .sprites_on          (sprites_on),
-        .sprite_colors       (sprite_colors),
         .near_sprite_texel   (near_sprite_texel),
         .middle_sprite_texel (middle_sprite_texel),
         .near_sprite_there   (near_sprite_there),
