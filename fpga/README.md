@@ -99,3 +99,11 @@ and 3, about 600 consecutive frames each (10 seconds from reset), every frame
 the flash reader finding its own read latency, the memory loaded from the
 flash, the picture streamed at a nibble a pixel, and the script read every
 frame, on the real parts.
+
+2026-12-15, with program 4 (the tunnel with the finer wall) in the chip and on
+the flash at C00000h: programs 0, 1, 2, 3 and 4, 700 consecutive frames each,
+none differing from the simulation.  That build missed Vivado's timing by
+1.33 ns on six paths from the light engine to the color pins (the one before
+by 0.48 ns): it is a slow-corner figure, and the board at room temperature
+shows every frame right, but it is a poorer draw of the same design, not a
+margin to rely on.

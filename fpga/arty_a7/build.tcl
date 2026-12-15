@@ -40,7 +40,12 @@ route_design -directive [envor FANCY_ROUTE Explore]
 # out.  With AggressiveExplore Vivado 2024.1 died of a segmentation fault here on the build that
 # added the reset synchronizer; Explore is the default since.)
 set post_route [envor FANCY_POST_ROUTE Explore]
-if {$post_route ne "none"} { phys_opt_design -directive $post_route }
+if {$post_route ne "none"} {
+    phys_opt_design -directive $post_route
+    # That step can leave the nets it moved unrouted (four of them, on the build that added program
+    # 4, and write_bitstream refused the design).  Routing again routes only what is not routed.
+    route_design
+}
 write_checkpoint -force $out/post_route.dcp
 report_timing_summary -file $out/timing.rpt
 report_timing -max_paths 10 -nworst 1 -file $out/timing_paths.rpt
