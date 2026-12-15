@@ -5,6 +5,11 @@ Program 1 (a picture from the flash behind the prisms) is run from reset in fast
 the flash's answers 0, 1 and 2 fast clocks late, and whole frames are compared with the model
 drawing the same picture as its backdrop.  The first frames are left out: the flash is given
 2.6 ms after reset before the chip talks to it, and the program starts with the frame after.
+
+With --gates the same programs run on a hardened netlist (make check_player_gates NETLIST=...):
+the flow's final netlist with plain models of its cells, no delays.  That simulation is several
+times slower, so it compares fewer frames: one flash delay for program 1, and the frames of the
+first event of programs 2 and 3.
 """
 import os
 import pathlib
@@ -18,14 +23,16 @@ import fancy
 import flash_image
 
 build = here / "build"
+gates = "--gates" in sys.argv
+simulation = str(build / ("obj_player_gates" if gates else "obj_player") / "Vfp_player_tb")
 data, backdrop = flash_image.image()
 (build / "flash.hex").write_text("".join(f"{b:02x}\n" for b in data))
 frames = [2, 31, 68]
 bad = 0
-for delay in (0, 1, 2):
+for delay in ((1,) if gates else (0, 1, 2)):
     raw = build / f"player_{delay}.raw"
     env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="1", FP_FLASH=str(build / "flash.hex"), FP_DELAY=str(delay))
-    run = subprocess.run([str(build / "obj_player" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+    run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
     print(f"flash answers {delay} fast clocks late: {run.stdout.strip()}")
     bad += run.returncode != 0
     got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
@@ -42,10 +49,10 @@ for delay in (0, 1, 2):
 # Program 2: the directed show.  The model's sequencer follows the same script, and the scene of
 # frame f is the one script frame f - 1 names: the city, a fade to black from frame 300, Paris.
 blocks2, setups = flash_image.fireworks()
-frames = [2, 12, 186, 196, 215, 1010, 1040, 1160, 1161]
+frames = [2, 12, 186, 196, 215] if gates else [2, 12, 186, 196, 215, 1010, 1040, 1160, 1161]
 raw = build / "player_directed.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
-run = subprocess.run([str(build / "obj_player" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 2, the directed show: {run.stdout.strip()}")
 bad += run.returncode != 0
 got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
@@ -67,10 +74,10 @@ for i, f in enumerate(frames):
 # Program 3: the tunnel.
 blocks, setups = flash_image.tunnel_show()
 memory = flash_image.tunnel_memory()
-frames = [2, 20, 30, 60, 100, 140, 180]
+frames = [2, 20, 60, 100, 140] if gates else [2, 20, 30, 60, 100, 140, 180]
 raw = build / "player_tunnel.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
-run = subprocess.run([str(build / "obj_player" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 3, the tunnel: {run.stdout.strip()}")
 bad += run.returncode != 0
 got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
