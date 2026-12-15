@@ -18,7 +18,7 @@ read_xdc $here/fancy_arty.xdc
 
 # Trial knobs (environment): FANCY_SYNTH extra synth_design arguments, FANCY_PLACE / FANCY_ROUTE directives.
 proc envor {name fallback} { expr {[info exists ::env($name)] ? $::env($name) : $fallback} }
-synth_design -top fancy_arty -part $part -include_dirs $src {*}[envor FANCY_SYNTH "-directive PerformanceOptimized"]
+synth_design -top fancy_arty -part $part -include_dirs $src -verilog_define FP_SRAM_MODEL {*}[envor FANCY_SYNTH "-directive PerformanceOptimized"]
 write_checkpoint -force $out/post_synth.dcp
 report_utilization -file $out/util_synth.rpt
 report_utilization -hierarchical -hierarchical_depth 5 -file $out/util_synth_hier.rpt

@@ -29,7 +29,9 @@ module fp_top (
     input  wire       burst_request,        // make the next hit a starburst
     output reg        hsync,
     output reg        vsync,
-    output reg  [5:0] rgb
+    output reg  [5:0] rgb,
+    output wire [9:0] raster_x,             // the raster position, three clocks ahead of the pins
+    output wire [9:0] raster_y
 );
     // ==============================================================================================
     // The raster
@@ -42,6 +44,9 @@ module fp_top (
     wire        advance;                    // the animation moves on at the end of this frame
     wire        hsync_now;                  // the sync pulses for this raster position
     wire        vsync_now;
+
+    assign raster_x = pixel_x;
+    assign raster_y = pixel_y;
 
     fp_video video (
         .clk     (clk),

@@ -17,7 +17,12 @@
   "//": "h3 (3x4, density 88, hold margins 0.05 / 0.05): cells 347.4k um2 after repair (78.3% of the core), 19.1k of repair buffers,",
   "//": "1.09 m of wire; routed in 8 iterations; DRC, LVS, antenna clean; worst setup slack +5.54 ns, hold +0.070 ns; the same 8 slew",
   "//": "(one net at the slow corner: a nor4_1 driving 7 loads, 3.1 ns against a 2.5 ns limit, on paths with 28 ns of slack).",
-  "PL_TARGET_DENSITY_PCT": 88,
+  "//": "p1 (player trial, 4x4 with the SRAM): the macro and the routing obstruction over it take 79k of the 597k core.",
+  "//": "p2: synthesis 330.6k um2 with the stub, cells 355.9k after repair (73.0% of what the macro leaves), 1.20 m of wire;",
+  "//": "routed in 8 iterations; KLayout DRC 0, LVS clean (the macro is powered through the stripes), antenna 0; worst setup",
+  "//": "slack +5.50 ns, hold +0.068 ns; worst edge 2.43 ns.  (p1 stopped on a cell-padding pattern naming PRISM's own macros.)",
+  "//": "The 6,348 power-grid violations in the metrics are pdngen's check, which runs before the stripes reach the macro.",
+  "PL_TARGET_DENSITY_PCT": 72,
 
   "//": "h1: the flow's default strategy (DELAY 4) synthesizes to 848k um2, 152% of the 4x4 block's 597k core: placement refuses.",
   "//": "Area-driven mapping instead (it gave the smallest result on the 1x1 Flying Prisms too).",
@@ -33,6 +38,87 @@
   "//": "h5 (the same recipe on the sources split into one file per module): synthesis 326.0k um2, cells 347.9k (78.4%), 1.10 m of",
   "//": "wire, routed in 8 iterations; DRC, LVS, antenna clean; worst setup slack +4.39 ns, hold +0.053 ns; worst edge 2.08 ns.",
   "MAX_TRANSITION_CONSTRAINT": 1.5,
+
+  "//": "------------------------------------------------------------------------------------------------",
+  "//": "The player's 512 x 32 SRAM (fp_player_ram.v).  Everything in this block is the recipe of the PRISM",
+  "//": "project (ihp-um-janestreet-prism), which signed off with two of these macros on this process; the",
+  "//": "steps are its plugin's (librelane_plugin_prism_pdn.py and the odb_*.py beside it):",
+  "//": "  SramClassic            the Classic flow with the macro's LEF trimmed at its power-column break",
+  "//": "  ExtendPowerStripes     the block's Metal4 power stripes run across the macro, on its supply columns",
+  "//": "  DiodesOnSramPins       an antenna diode on each of the macro's input pins",
+  "//": "The macro sits flush left at the bottom, as PRISM's first one does, pins on its top edge (y 195).  The",
+  "//": "stripe pitch and offset put the stripes on its supply columns.  Magic knows nothing of the bit cells,",
+  "//": "so its DRC is off and KLayout's deck is on.",
+  "meta": {
+    "version": 1,
+    "flow": "SramClassic",
+    "substituting_steps": {
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "+OpenROAD.ResizerTimingPostCTS": "Project.DiodesOnSramPins"
+    }
+  },
+  "MACROS": {
+    "RM_IHPSG13_1P_512x32_c2_bm_bist": {
+      "gds": [
+        "pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_512x32_c2_bm_bist.gds"
+      ],
+      "lef": [
+        "pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_512x32_c2_bm_bist.lef"
+      ],
+      "nl": [],
+      "spef": {},
+      "spice": [
+        "pdk_dir::libs.ref/sg13cmos5l_sram/cdl/RM_IHPSG13_1P_512x32_c2_bm_bist.cdl"
+      ],
+      "lib": {
+        "nom_typ_1p20V_25C": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x32_c2_bm_bist_typ_1p20V_25C.lib"
+        ],
+        "nom_fast_1p32V_m40C": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x32_c2_bm_bist_fast_1p32V_m55C.lib"
+        ],
+        "nom_slow_1p08V_125C": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x32_c2_bm_bist_slow_1p08V_125C.lib"
+        ]
+      },
+      "instances": {
+        "player_ram.sram": {
+          "location": [
+            3.36,
+            3.78
+          ],
+          "orientation": "FS"
+        }
+      }
+    }
+  },
+  "PDN_MACRO_CONNECTIONS": [
+    "player_ram\\.sram VPWR VGND VDD! VSS!",
+    "player_ram\\.sram VPWR VGND VDDARRAY! VSS!"
+  ],
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+  "PDN_VSPACING": 3.52,
+  "PDN_VOFFSET": 6.15,
+  "EXTEND_STRIPES_SRAM_ALL_COLUMNS": false,
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "EXTEND_STRIPES_PIN_FACE_MARGIN": 0,
+  "ROUTING_OBSTRUCTIONS": [
+    "Metal2 3.36 3.78 420.0 192.5",
+    "Metal3 3.36 3.78 420.0 192.5",
+    "Metal4 3.36 3.78 420.0 192.5"
+  ],
+  "FP_MACRO_HORIZONTAL_HALO": 2.0,
+  "FP_MACRO_VERTICAL_HALO": 0.48,
+  "DIODE_CELL": "sg13cmos5l_antennanp/A",
+  "DIODE_PADDING": 2,
+  "DPL_CELL_PADDING": 2,
+  "CELL_PAD_EXCLUDE": ["RM*", "sg13cmos5l_a2*", "sg13cmos5l_and*", "sg13cmos5l_buf*", "sg13cmos5l_decap*", "sg13cmos5l_dfrbp*", "sg13cmos5l_dlhq*", "sg13cmos5l_dlhr*", "sg13cmos5l_dllr*", "sg13cmos5l_dlygate*", "sg13cmos5l_ebufn*", "sg13cmos5l_einvn*", "sg13cmos5l_fill*", "sg13cmos5l_inv*", "sg13cmos5l_lgcp*", "sg13cmos5l_mux*", "sg13cmos5l_nand*", "sg13cmos5l_nor*", "sg13cmos5l_o*", "sg13cmos5l_sdfbbp*", "sg13cmos5l_sdfrbp*", "sg13cmos5l_sighold*", "sg13cmos5l_slgcp*", "sg13cmos5l_tiehi*", "sg13cmos5l_tielo*", "sg13cmos5l_xnor*", "sg13cmos5l_xor*"],
+  "ERROR_ON_PDN_VIOLATIONS": 0,
+  "ERROR_ON_ILLEGAL_OVERLAPS": 0,
+  "RUN_MAGIC_DRC": 0,
+  "RUN_KLAYOUT_DRC": 1,
+  "KLAYOUT_DRC_RUNSET": "pdk_dir::libs.tech/klayout/tech/drc/ihp-sg13cmos5l.drc",
+  "//": "------------------------------------------------------------------------------------------------",
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
@@ -60,7 +146,6 @@
 
   "//": "Save some time",
   "RUN_KLAYOUT_XOR": 0,
-  "RUN_KLAYOUT_DRC": 0,
 
   "//": "Don't put clock buffers on the outputs",
   "DESIGN_REPAIR_BUFFER_OUTPUT_PORTS": 0,
@@ -79,7 +164,7 @@
   "IO_PIN_H_LENGTH": 2,
   "IO_PIN_V_LENGTH": 2,
 
-  "PDN_VPITCH": 50.0,
+  "PDN_VPITCH": 44.96,
   "PDN_VWIDTH": 2.1,
 
   "//": "Clock",

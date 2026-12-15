@@ -9,7 +9,7 @@ project:
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
   # Provisional: the design synthesizes to about 280,000 um2 of cells before place and route.
-  tiles: "3x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
+  tiles: "4x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
   top_module:  "tt_um_pettit_flying_prisms_fancy"
@@ -34,6 +34,8 @@ project:
     - "fp_bird_select.v"
     - "fp_wing_rom.v"
     - "fp_crystal_rom.v"
+    - "fp_player_ram.v"
+    - "fp_sram_512x32.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).

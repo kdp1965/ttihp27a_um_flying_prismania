@@ -32,11 +32,11 @@ synth bit:
 
 lint:
 	verilator --lint-only -Wall -Wno-fatal -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC \
-	    -Wno-PINCONNECTEMPTY --bbox-unsup -I$(SRC) --top-module fancy_arty $(CHIP) $(BOARD) lint_cells.v
+	    -Wno-PINCONNECTEMPTY --bbox-unsup -I$(SRC) -DFP_SRAM_MODEL --top-module fancy_arty $(CHIP) $(BOARD) lint_cells.v
 
 build/obj_board/Vfancy_board: $(CHIP) $(wildcard $(SRC)/*.vh) frame_check.v fancy_board.v tb_board.cpp Makefile
 	mkdir -p build
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(SRC) --top-module fancy_board --Mdir build/obj_board \
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(SRC) -DFP_SRAM_MODEL --top-module fancy_board --Mdir build/obj_board \
 	    $(CHIP) frame_check.v fancy_board.v tb_board.cpp > build/verilator_board.log 2>&1 || (tail -40 build/verilator_board.log; false)
 
 build/expected_frames.txt: build/obj_board/Vfancy_board

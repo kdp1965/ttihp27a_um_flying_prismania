@@ -63,8 +63,39 @@ module tt_um_pettit_flying_prisms_fancy (
         .burst_request (starburst_sync[1]),
         .hsync         (hsync),
         .vsync         (vsync),
-        .rgb           (rgb)
+        .rgb           (rgb),
+        .raster_x      (raster_x),
+        .raster_y      (raster_y)
     );
+
+    // ==============================================================================================
+    // The player's memory (a fit trial: see fp_player_ram.v)
+    // ==============================================================================================
+    //
+    //   ui_in[7]   load: take nibbles from the flash data pins into the memory
+    //   ui_in[6]   show: draw the memory in place of the picture
+    //
+    // The flash's four data lines on the Tiny Tapeout QSPI Pmod are uio[1], [2], [4] and [5].
+
+    wire [9:0] raster_x;
+    wire [9:0] raster_y;
+    wire       texel_valid;
+    wire [3:0] texel;
+
+    fp_player_ram player_ram (
+        .clk         (clk),
+        .rst_n       (rst_n),
+        .load        (ui_in[7]),
+        .nibble_in   ({uio_in[5], uio_in[4], uio_in[2], uio_in[1]}),
+        .show        (ui_in[6]),
+        .raster_x    (raster_x),
+        .raster_y    (raster_y),
+        .texel_valid (texel_valid),
+        .texel       (texel)
+    );
+
+    // A texel as a color: its top two bits as red, its middle two as green, its low two as blue.
+    wire [5:0] shown = texel_valid ? {texel[3:2], texel[2:1], texel[1:0]} : rgb;
 
     // ==============================================================================================
     // The pins
@@ -78,13 +109,13 @@ module tt_um_pettit_flying_prisms_fancy (
     //   uo_out[5]  green[0]   uo_out[1]  green[1]
     //   uo_out[4]  red[0]     uo_out[0]  red[1]
 
-    assign uo_out  = {hsync, rgb[0], rgb[2], rgb[4], vsync, rgb[1], rgb[3], rgb[5]};
+    assign uo_out  = {hsync, shown[0], shown[2], shown[4], vsync, shown[1], shown[3], shown[5]};
 
     // The bidirectional pins are left as inputs, and what they would drive is 0.
     assign uio_out = 8'd0;
     assign uio_oe  = 8'd0;
 
     // Inputs this design does not use, gathered so the tools do not warn about them.
-    wire _unused = &{ena, uio_in, ui_in[7:2], 1'b0};
+    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], ui_in[5:2], 1'b0};
 
 endmodule
