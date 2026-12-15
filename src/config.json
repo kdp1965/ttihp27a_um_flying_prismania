@@ -38,7 +38,11 @@
   "//": "h5 (the same recipe on the sources split into one file per module): synthesis 326.0k um2, cells 347.9k (78.4%), 1.10 m of",
   "//": "wire, routed in 8 iterations; DRC, LVS, antenna clean; worst setup slack +4.39 ns, hold +0.053 ns; worst edge 2.08 ns.",
   "//": "p4: 1.2 ns, after p3 left four nets over the library's limit at the slow corner with 1.5.",
+  "//": "p4 (1.2 ns): no better.  DRC, LVS, antenna clean, setup +2.95 ns, hold +0.074 ns, but 14 pins on a handful of nets are still",
+  "//": "over the library's limit at the slow corner (worst 2.81 ns).  The repair step works on placement estimates of the wires;",
+  "//": "these nets are slower once routed.  p5: a second repair after global routing, on its better estimates.",
   "MAX_TRANSITION_CONSTRAINT": 1.2,
+  "RUN_POST_GRT_DESIGN_REPAIR": 1,
 
   "//": "------------------------------------------------------------------------------------------------",
   "//": "The player's 512 x 32 SRAM (fp_player_ram.v).  Everything in this block is the recipe of the PRISM",

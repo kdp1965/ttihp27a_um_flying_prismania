@@ -56,6 +56,13 @@ check_tt: build/obj_tt/Vtt_um_pettit_flying_prisms_fancy
 	$(PYTHON) check_core.py --tt 0 31 68 350 390
 	$(PYTHON) check_buttons.py --tt
 
+# The flash reader alone, against a model of the flash, at every read latency.
+build/obj_flash/Vfp_flash_tb: $(S)/fp_flash.v flash_model.v fp_flash_tb.v tb_flash.cpp Makefile
+	mkdir -p build
+	verilator --cc --exe --build -O2 -Wno-fatal -Wno-WIDTH -Wno-UNUSED --top-module fp_flash_tb --Mdir build/obj_flash $(S)/fp_flash.v flash_model.v fp_flash_tb.v tb_flash.cpp > build/verilator_flash.log 2>&1 || (tail -40 build/verilator_flash.log; false)
+check_flash: build/obj_flash/Vfp_flash_tb
+	build/obj_flash/Vfp_flash_tb
+
 # The same checks on a hardened netlist: the flow's final netlist with plain models of its cells
 # (gen_gate_cells.py), no delays.  make check_gates NETLIST=../runs/<run>/final/nl/<top>.nl.v
 PDK_ROOT ?= $(HOME)/projects/fossi
@@ -69,7 +76,7 @@ check_gates: build/obj_gates/Vtt_um_pettit_flying_prisms_fancy
 	$(PYTHON) check_core.py --gates 0 31 68 350 390
 	$(PYTHON) check_buttons.py --gates
 
-.PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates
+.PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates check_flash
 
 area:
 	./area.sh polar fp_polar & ./area.sh impact fp_impact & \
