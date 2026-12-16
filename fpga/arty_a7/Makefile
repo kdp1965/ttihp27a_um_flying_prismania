@@ -43,7 +43,7 @@ lint:
 	    -Wno-PINCONNECTEMPTY --bbox-unsup -I$(SRC) -DFP_SRAM_MODEL -DFP_XILINX --top-module fancy_arty $(CHIP) $(BOARD) lint_cells.v
 
 # The flash image, from the model.
-build/flash.bin build/flash.hex: ../../model/flash_image.py ../../model/fancy.py
+build/flash.bin build/flash.hex: ../../model/flash_image.py ../../model/fancy.py $(wildcard ../../model/sprites/*.txt)
 	mkdir -p build
 	$(PYTHON) ../../model/flash_image.py build/flash.bin build/flash.hex
 flash-image: build/flash.bin
