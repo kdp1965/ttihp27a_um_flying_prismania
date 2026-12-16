@@ -14,6 +14,10 @@ bird's body is its number's low two bits.
     3   a pig drawn here, seen head-on
 
     draw_bodies.py OUT.txt [PREVIEW.png]
+
+This made the bodies bodies.txt began with.  bodies.txt has been edited by hand since and is the
+thing to edit now (see bodies_tool.py): this script will not write over it, and what it writes
+has none of that file's comments.  Give it another name to see what it draws.
 """
 import pathlib, sys
 import numpy as np
@@ -79,6 +83,7 @@ def logo():
     return sheet
 
 
+assert pathlib.Path(sys.argv[1]).resolve() != (here / "bodies.txt").resolve(), "bodies.txt is edited by hand now: write to another file"
 bodies = [felt_pig(), logo(), felt_pig()[:, ::-1], front_pig()]
 assert all(body.shape == (SIDE, SIDE) for body in bodies)
 text = "\n\n".join("\n".join("".join(".123456789abcdef"[v] for v in row) for row in body) for body in bodies) + "\n"

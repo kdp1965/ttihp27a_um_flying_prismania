@@ -533,10 +533,17 @@ SPRITE_KINDS = ".123456789abcdef"    # a body's characters: nothing, and the fif
 
 def sprite_sheet(name):
     """The birds' bodies from model/sprites/NAME.txt: four of them, each 32 rows of 32 characters,
-    with a blank line between bodies.  Returns the texels, 4 x 32 x 32, each 0..15."""
+    with a blank line between bodies; lines that begin with '#' are comments.  Returns the
+    texels, 4 x 32 x 32, each 0..15."""
     text = (pathlib.Path(__file__).resolve().parent / "sprites" / f"{name}.txt").read_text()
-    bodies = [block.split("\n") for block in text.strip().split("\n\n")]
-    assert len(bodies) == 4 and all(len(body) == 32 and all(len(row) == 32 for row in body) for body in bodies), "four bodies of 32 rows of 32"
+    rows = [line.rstrip() for line in text.splitlines() if not line.startswith("#")]        # '#' lines are comments
+    bodies = [block.split("\n") for block in "\n".join(rows).strip().split("\n\n") if block.strip()]
+    assert len(bodies) == 4, f"{name}.txt: four bodies with a blank line between them, not {len(bodies)}"
+    for n, body in enumerate(bodies):
+        assert len(body) == 32, f"{name}.txt: body {n} has {len(body)} rows, not 32"
+        for r, row in enumerate(body):
+            assert len(row) == 32, f"{name}.txt: body {n}, row {r} has {len(row)} characters, not 32"
+            assert all(c in SPRITE_KINDS for c in row), f"{name}.txt: body {n}, row {r}: only '.' and the digits 1..9, a..f"
     return np.array([[[SPRITE_KINDS.index(texel) for texel in row] for row in body] for body in bodies], dtype=np.int64)
 
 
