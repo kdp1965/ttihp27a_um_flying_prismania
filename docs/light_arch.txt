@@ -1,0 +1,40 @@
+
+                                                                        +--------------------------------------+        +--------------------------+
+                                                                        | {pb}                                 |        | {py}                     |
+                                                                  +---->|                 Ray                  +------->|                          |
+                                                                  |     |   a streak in, then a fading line    |        |                          |
+                                                                  |     +--------------------------------------+        |                          |
+                                                                  |                                                     |                          |
+                                                                  |     +--------------------------------------+        |                          |
+                                                                  |     | {pb}                                 |        |                          |
+                                                                  *---->|                Spray                 +------->|                          |
+                                                                  |     |     8 spectral bands in a wedge      |        |                          |
+                          +--------------------------------+      |     +--------------------------------------+        |                          |
+                          | {pw}                           |      |                                                     |                          |
+                          |                                |      |     +--------------------------------------+        |           Mix            |
+  x, y (Video Timing) --->|        Polar Converter         |      |     | {pb}                                 |        |                          |
+                          |       2 pipeline stages        +------*---->|           Glows and Flares           +------->|     one white level:     | light
+  center (Sequencer) ---->|    angle around the center,    |      |     |      on the prism, four-pointed      |        |    the brightest wins    +------> Compositor
+                          |      log2 of the distance      |      |     +--------------------------------------+        |                          |
+                          |                                |      |                                                     |       colors add,        |
+                          +----------------+---------------+      |     +--------------------------------------+        |     saturating at 63     |
+                                           |                      |     | {pb}                                 |        |                          |
+                                           |                      *---->|                Sparks                +------->|                          |
+                                           v                      |     |        thrown out at the hit         |        |                          |
+                             angle, log distance (Player)         |     +--------------------------------------+        |                          |
+                                                                  |                                                     |                          |
+                                                                  |     +--------------------------------------+        |                          |
+                                                                  |     | {pr}                                 |        |                          |
+                                                                  |     |              Starburst               |        |                          |
+                                                                  +---->|         64 spokes, 8 rings,          +------->|                          |
+                                                                        |     256 particles in perspective     |        |                          |
+                                                                        |                                      |        |                          |
+                                                                        +--------------------------------------+        +--------------------------+
+
+
+      Each effect is a function of the pixel's angle and log distance and of the Sequencer's setup for the frame.
+      What looks random is a hash of where the pixel is and of the event's seed.
+
+                                            <h4>Figure 5: The Light Engine</h4>
+{:FILE scale 0.7 theme light font-size 10}
+

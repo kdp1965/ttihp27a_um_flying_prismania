@@ -1,0 +1,34 @@
+
+                                                                   the watched prism is here (Sequencer)
+                                                                                     ^
+                                                                                     |
+                            +--------------------------------+      +----------------+---------------+      +--------------------------------+
+                            | {pw}                           |      | {pb}                           |      | {pb}                           |
+                            |             Scroll             |      |          Bird Select           |      |           Bird Space           | u, v, bird
+  x, y, frame ------------->|    the plane's world slides    +----->|       the bird whose box       +----->|     less sway, over size,      +------> body address (Player)
+  (Video Timing)            |    left and down, and wraps    |      |       covers this place        |      |    turned by the tilt: u, v    |
+                            |                                |      |                                |      |                                |
+                            +--------------------------------+      +--------------------------------+      +----------------+---------------+
+                                                                                                                             |
+                                                                                        u, v, beat, turn                     |
+                                             +---------------------------------------*---------------------------------------+
+                                             |                                       |
+                                             |                                       |
+                                             v                                       v
+                            +--------------------------------+      +--------------------------------+      +--------------------------------+
+                            | {py}                           |      | {pr}                           |      | {pt}                           |
+                            |             Wings              |      |            Pyramid             |      |             Paint              |
+                            |     wing ROM: 5 pictures,      |      |       4 edge equations,        +----->|         opaque, color,         +------> Compositor
+                            |    played forward and back     |      |     crystal ROM, 2 glints      |      |         glints to add          |
+                            |                                |      |                                |      |                                |
+                            +----------------+---------------+      +--------------------------------+      +--------------------------------+
+                                             |                                       ^                                       ^
+                                             |                                       |                                       |
+                                             +---------------------------------------|---------------------------------------+
+                                                                                     |
+                                                                                     |
+                                                                                     |
+                                                               wings only: the pyramid is left out (Player)
+
+                                                        <h4>Figure 4: One Bird Plane</h4>
+{:FILE scale 0.7 theme light font-size 10}

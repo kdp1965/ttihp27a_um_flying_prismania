@@ -22,12 +22,14 @@ and a 512 x 32 bit memory on the chip.
 (`ui[0]` freezes the animation, `ui[1]` makes the next hit a starburst.  The playground has no
 flash, so it shows program 0.)
 
+![The top-level block diagram](docs/block_diag.png)
+
 ## Documentation
 
 | | |
 |---|---|
-| [docs/info.md](docs/info.md) | What the chip does, how to test it, the pins.  This is the page of the Tiny Tapeout datasheet. |
-| [docs/player.md](docs/player.md) | The player's reference: the programs, the flash layout, the formats of pictures, tunnel walls and bodies, every bit of the script, how the sequencer reads its number, the tools that build the flash image and import and export the bodies, and the checks. |
+| [docs/info.md](docs/info.md) | Everything in one page, which is also the page of the Tiny Tapeout datasheet: what the chip does, the architecture with block diagrams, the programs, the flash layout, the formats of pictures, tunnel walls and bodies, every bit of the script, how the sequencer reads its number, the tools that build the flash image and import and export the bodies, the checks, and how to test. |
+| `docs/*.txt` | The diagrams' sources, drawn as text for AscEE; `make -C docs` renders them to the PNGs beside them. |
 | [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
 | `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
 
@@ -60,7 +62,7 @@ Everything the player shows is data on the flash, made by `model/flash_image.py`
 - **The pictures and walls** are drawn by functions of the same file (`skyline()`, `paris()`,
   `panel_wall()`, `logo_wall()`).
 
-[docs/player.md](docs/player.md) has the formats and the tools in full.
+[docs/info.md](docs/info.md) has the formats and the tools in full.
 
 ## Layout
 

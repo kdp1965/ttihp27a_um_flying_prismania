@@ -1,0 +1,26 @@
+
+  +------------------------------------------------------------------------------+    +--------------------------------------------------+
+  | {pt}                                                                         |    | {pr}                                             |
+  |                         The Frame's Number, 16 bits                          +--->|           Shooting Stars, in any phase           +-------> star ages and paths (Picture)
+  |          a shift register stepped 16 times a frame, or the script's          |    |   bits 15..10 zero and a slot free: one enters   |
+  +-----------+---------------------------+---------------------------+----------+    +--------------------------------------------------+
+              |                           |                           |
+              |                           |                           |                     +----------+   the next prism
+              v                           v                           v                     |          v
+  /----------------------\    /----------------------\    /----------------------\    /-----+----------------\    /----------------------\        +--------------------------+
+  | {pb}                 |    | {pb}                 |    | {pb}                 |    | {pb}                 |    | {pb}                 |        | {py}                     |
+  |       CHOOSE A       |    |       CHOOSE B       |    |       CHOOSE C       |    |        SEARCH        |    |         RUN          |        |   Tables over the Age    |
+  |       the seed       +--->|    the ray's side    +--->|    length, speeds    +--->|  one prism a frame   +--->|  the ray, 26 frames  +------->|  levels, lengths, logs   |
+  |  starburst or spray  |    |   the spray's bend   |    |     first prism      |    |  until one is away   |    |  the hit, the light  |        |      no multiplier       |
+  |                      |    |                      |    |                      |    |    from the edge     |    |  until age = length  |        |                          |
+  \----------------------/    \----------------------/    \----------------------/    \----------------------/    \-----------+----------/        +-------------+------------+
+        ^                                                                                         ^                           |                                 |
+        |                                                                                         |                           |                                 |
+        +-----------------------------------------------------------------------------------------|---------------------------+                                 v
+                                                  the next event                                  |                                                the per-frame setup (Picture)
+                                                                                                  |
+                                                                                                  |
+                                                                                    where the watched prism is (Picture)
+
+                                                                  <h4>Figure 9: The Event Sequencer</h4>
+{:FILE scale 0.7 theme light font-size 10}

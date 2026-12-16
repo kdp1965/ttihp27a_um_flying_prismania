@@ -40,7 +40,7 @@ segmentation fault there on some builds.
 ## The flash
 
 `model/flash_image.py` writes the player's image (5.5 MB): each program has
-its own megabyte ([docs/player.md](../docs/player.md) has the layout and the
+its own megabyte ([docs/info.md](../docs/info.md) has the layout and the
 formats).  The board's chip looks for it at `FLASH_BASE`, a parameter
 of the chip's top level that is 0 on the real chip and 800000h here, the upper
 half of the Pmod's 16 MB flash, so that whatever sits in the lower half is

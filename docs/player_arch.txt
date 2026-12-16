@@ -1,0 +1,46 @@
+
+                                +---------------------------------+
+                                | {pt}                            |   start, address, take: the load at reset, then a script row and a picture every frame
+  flash present, program ------>|          Program State          +---------------------------------------------------------------------------------------------------------> Flash Reader
+                                |      wait, ask, load, show      |
+                                +---------------------------------+
+
+                                +---------------------------------+   number, center, center on, half-speed stars
+                                | {py}                            +---------------------------------------------------------------------------------------------------------> Sequencer
+                           +--->|       Script Row, 64 bits       |   prisms off, light off
+                           |    |   16 nibbles in the blanking    +---------------------------------------------------------------------------------------------------------> Picture
+                           |    +---------------------------------+   (the color set, picture, turn and bolts are used here)
+                           |                                                                  the tunnel's texel is slot B's address
+                           |                                                               +--------------------------------------------------------+
+                           |                                                               v                                                        |
+                           |    +---------------------------------+            +----------------------+        +------------+        +--------------+--------------+
+  nibble                   |    | {pw}                            | write data | {pt}                 |        | {pr}       |  word  | {pb}                        | body texels
+  (Flash Reader) ----------*--->|          Word Assembly          +----------->|                      |        |            +------->|         Texel Pick          +--------> Picture
+                           |    |      8 nibbles to 32 bits       |            |                      |        |            |        |    4 or 2 bits, by place    |
+                           |    +---------------------------------+            |                      |        |            |        +-----------------------------+
+                           |                                                   |                      |        |            |
+                           |    +---------------------------------+            |                      |        |            |
+                           |    | {pb}                            | slot B     |     Memory Port      |        |            |
+                           +--->|          Color Address          +----------->|                      |        |            |
+                                |     color set, flash nibble     |            |       slot A:        |        |   Memory   |
+                                +---------------------------------+            |  write, wall word,   | address|  512 x 32  |
+                                                                               |    near body word    +------->|            |
+                                +---------------------------------+            |                      | data   |  two uses  |
+                                | {pb}                            | slot A     |       slot B:        |        |  a pixel   |
+  angle, log (Picture) -------->|          Wall Address           +----------->|    picture color,    |        |            |        +-----------------------------+
+  frame (Video Timing) -------->|  angle + turn, log - 2 x frame  |            |    tunnel color,     |        |            |        | {pb}                        |
+                                +---------------------------------+            |   middle body word   |        |            |  color |       Backdrop Color        | backdrop
+                                                                               |                      |        |            +------->|      picture: as read       +--------> Picture
+                                +---------------------------------+            |                      |        |            |        | tunnel: dimmed by distance, |
+                                | {pb}                            | A and B    |                      |        |            |        |      bolts drawn over       |
+  body address (Picture) ------>|          Body Address           +----------->|                      |        |            |        +-----------------------------+
+                                |    near held a pixel, middle    |            |                      |        |            |
+                                +---------------------------------+            +----------------------+        +------------+
+
+
+                                                                      <h4>Figure 7: The Player</h4>
+{:FILE scale 0.7 theme light font-size 10}
+
+
+
+
