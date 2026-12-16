@@ -13,7 +13,7 @@
 #include <cstdlib>
 // Built with -DTT_TOP it drives the Tiny Tapeout wrapper instead, through ui_in and uo_out.
 // Built with -DPLAYER_TB as well, the wrapper has a model of the flash on its pins (fp_player_tb.v):
-// FP_PROGRAM chooses the program (ui_in[4:2]), FP_FLASH names the flash's contents (a hex file),
+// FP_PROGRAM chooses the program (ui_in[4:2]), FP_CYCLE=1 sets ui_in[5], FP_FLASH names the flash's contents (a hex file),
 // FP_DELAY the fast clocks its answers are late by.
 #ifdef TT_TOP
 #include "verilated.h"
@@ -24,8 +24,8 @@ typedef Vfp_player_tb Top;
 #include "Vtt_um_pettit_flying_prisms_fancy.h"
 typedef Vtt_um_pettit_flying_prisms_fancy Top;
 #endif
-static int double_rate = 0, program_select = 0;
-static void buttons(Top* t, bool freeze, bool burst) { t->ui_in = (freeze ? 1 : 0) | (burst ? 2 : 0) | (program_select << 2) | (double_rate ? 0x80 : 0); t->ena = 1; t->uio_in = 0; }
+static int double_rate = 0, program_select = 0, cycle = 0;
+static void buttons(Top* t, bool freeze, bool burst) { t->ui_in = (freeze ? 1 : 0) | (burst ? 2 : 0) | (program_select << 2) | (cycle ? 0x20 : 0) | (double_rate ? 0x80 : 0); t->ena = 1; t->uio_in = 0; }
 static int hsync_pin(Top* t) { return (t->uo_out >> 7) & 1; }
 static int vsync_pin(Top* t) { return (t->uo_out >> 3) & 1; }
 static int rgb_pins(Top* t) {       // Tiny VGA Pmod order back to 00rrggbb
@@ -51,6 +51,7 @@ int main(int argc, char** argv) {
 #ifdef TT_TOP
     double_rate = getenv("FP_DOUBLE") && atoi(getenv("FP_DOUBLE"));
     program_select = getenv("FP_PROGRAM") ? atoi(getenv("FP_PROGRAM")) & 7 : 0;
+    cycle = getenv("FP_CYCLE") && atoi(getenv("FP_CYCLE"));        // ui_in[5]: play each program in turn
     static char flash_arg[600];
     snprintf(flash_arg, sizeof flash_arg, "+flash=%s", getenv("FP_FLASH") ? getenv("FP_FLASH") : "");
     const char* args[] = {argv[0], flash_arg};

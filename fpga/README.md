@@ -7,11 +7,12 @@
 |---|---|
 | JB | `uo_out`: the Tiny VGA Pmod |
 | JC | `uio`: the QSPI Pmod.  The chip drives chip select, clock and the four data lines; the Pmod's two RAM selects are held high |
-| SW1, SW3, SW2 | the program (`ui_in[4:2]`), SW1 the high bit: all down 0 the chip's own show; SW2 up 1 a picture; SW3 up 2 the directed show (fireworks over the city, a meteor shower over Paris); SW3 and SW2 up 3 the tunnel; SW1 up 4 the tunnel with the finer wall (the Tiny Tapeout logo); SW1 and SW2 up 5 the winged bodies.  Moving any of the three resets the chip, which starts the new program, and takes the choice back from the host |
+| SW1, SW3, SW2 | the program (`ui_in[4:2]`), SW1 the high bit: all down 0 the chip's own show; SW2 up 1 a picture; SW3 up 2 the directed show (fireworks over the city, a meteor shower over Paris); SW3 and SW2 up 3 the tunnel; SW1 up 4 the tunnel with the finer wall (the Tiny Tapeout logo); SW1 and SW2 up 5 the winged bodies; SW1 and SW3 up 6 the second flock; all up 7 the second directed show.  Moving any of the three resets the chip, which starts the new program, and takes the choice back from the host |
+| BTN2 | cycle (`ui_in[5]`): each press turns cycling through the programs on or off (34 seconds each, starting with the one on the switches) and resets the chip.  Off at power-up |
 | SW0, BTN0 | freeze (`ui_in[0]`) |
 | BTN1 | starburst (`ui_in[1]`) |
 | RESET | reset |
-| USB serial | 115200 baud.  Out: one line per frame from the frame checker.  In: a byte A0h..A7h chooses program 0..7 in place of the switches and resets the chip (until a program switch moves, or RESET); a break holds freeze and starburst at 0 |
+| USB serial | 115200 baud.  Out: one line per frame from the frame checker.  In: a byte A0h..A7h chooses program 0..7 in place of the switches and resets the chip (until a program switch moves, or RESET); a break holds freeze and starburst at 0.  A byte B0h or B1h turns cycling off or on, and resets the chip |
 | LD4 | the clock is locked |
 | LD5 | the chip is in reset |
 | LD6 | freeze |
@@ -39,7 +40,7 @@ segmentation fault there on some builds.
 
 ## The flash
 
-`model/flash_image.py` writes the player's image (5.5 MB): each program has
+`model/flash_image.py` writes the player's image (7.8 MB: it reaches the last megabyte of the Pmod's 16 MB flash, F65FFFh): each program has
 its own megabyte ([docs/info.md](../docs/info.md) has the layout and the
 formats).  The board's chip looks for it at `FLASH_BASE`, a parameter
 of the chip's top level that is 0 on the real chip and 800000h here, the upper
@@ -61,17 +62,18 @@ A30000h) and takes two seconds.  Program `n`'s memory contents are the block at
 
 ### The birds' bodies
 
-Program 5's bodies are data on the flash, so changing them needs no new
-bitstream.  Edit `model/sprites/bodies.txt` (by hand, or as pictures with
-`model/sprites/bodies_tool.py`), then:
+The bodies of programs 5 and 6 are data on the flash, so changing them needs no
+new bitstream.  Edit `model/sprites/bodies.txt` (program 5's) or `bodies6.txt`
+(program 6's), by hand or as pictures with `model/sprites/bodies_tool.py`, then:
 
     fpga/arty_a7/load_bodies.sh
 
-It draws the preview (`out/bodies.png`), builds the image, and if program 5's
-bodies or script differ from what it last wrote, loads the PRISM bitstream,
-writes those blocks (D00000h and D30000h), and loads this design again.  The
+It draws the previews (`out/bodies.png`, `out/bodies6.png`), builds the image,
+and if the bodies or the script of program 5 or 6 differ from what it last
+wrote, loads the PRISM bitstream, writes those blocks (D00000h and D30000h for
+program 5, E00000h and E30000h for program 6), and loads this design again.  The
 board shows nothing for about half a minute.  What it wrote is kept in
-`build/on_board_p5_*.bin`, which is how it knows the next time.  `PRISM` and
+`build/on_board_p*.bin`, which is how it knows the next time.  `PRISM` and
 `BASE` in the environment say where the PRISM project is and where the image
 begins, if not the defaults at the head of the script.
 

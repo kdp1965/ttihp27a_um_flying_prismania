@@ -6,7 +6,9 @@
  */
 `default_nettype none
 
-module fp_player_tb (
+module fp_player_tb #(
+    parameter CYCLE_BITS = 11               // the chip's own: a program's turn is 2 ** CYCLE_BITS frames
+) (
     input  wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input  wire [7:0] uio_in,               // not used: the flash model is on these pins
@@ -27,7 +29,7 @@ module fp_player_tb (
     end
     wire [3:0] sd_back = (delay == 2'd0) ? sd_seen : (delay == 2'd1) ? late_1 : (delay == 2'd2) ? late_2 : late_3;
 
-    tt_um_pettit_flying_prisms_fancy chip (
+    tt_um_pettit_flying_prisms_fancy #(.CYCLE_BITS(CYCLE_BITS)) chip (
         .ui_in   (ui_in),
         .uo_out  (uo_out),
         .uio_in  ({2'b11, sd_back[3], sd_back[2], 1'b0, sd_back[1], sd_back[0], 1'b1}),

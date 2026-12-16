@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Work on the birds' bodies (bodies.txt): look at them, edit them as pictures, mirror one.
 
+    bodies_tool.py --sheet bodies6 ...   the same on program 6's bodies (bodies6.txt); without it,
+                                         program 5's (bodies.txt).  It goes before the command.
+
     bodies_tool.py preview [OUT.png]     the four bodies side by side, ten times enlarged, on the sky's
-                                         dark blue (default: out/bodies.png in the project)
+                                         dark blue (default: out/bodies.png in the project, or out/<sheet>.png)
     bodies_tool.py export DIR            each body as DIR/body0.png .. body3.png: 32 x 32 pixels in the
                                          palette's colors, see-through (and black) where nothing is, for a
                                          drawing program
@@ -26,7 +29,11 @@ sys.path.insert(0, str(here.parent))
 import fancy, flash_image
 
 KINDS = flash_image.SPRITE_KINDS
-FILE = here / "bodies.txt"
+SHEET = "bodies"                    # which file: bodies.txt (program 5); --sheet bodies6 for program 6's
+if len(sys.argv) > 2 and sys.argv[1] == "--sheet":
+    SHEET = sys.argv[2]
+    del sys.argv[1:3]
+FILE = here / f"{SHEET}.txt"
 SHOWN = (fancy.SPRITE_PALETTE * 255 // 63).astype(np.uint8)        # the colors as a screen's 0..255
 
 
@@ -46,10 +53,10 @@ def write(bodies):
 
 def main():
     command = sys.argv[1] if len(sys.argv) > 1 else "check"
-    bodies = flash_image.sprite_sheet("bodies")
+    bodies = flash_image.sprite_sheet(SHEET)
     from PIL import Image
     if command == "preview":
-        out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here.parent.parent / "out" / "bodies.png"
+        out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here.parent.parent / "out" / f"{SHEET}.png"
         out.parent.mkdir(parents=True, exist_ok=True)
         colors = SHOWN.copy()
         colors[0] = (10, 12, 40)

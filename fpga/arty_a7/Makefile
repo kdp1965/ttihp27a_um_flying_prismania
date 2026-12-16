@@ -9,6 +9,7 @@
 #   make remote-bit                ... and place, route and fetch build/fancy_arty.bit and the reports
 #   make fpga                      load $(BIT) into the Arty with OpenOCD (volatile: a power cycle clears it)
 #   make check PROGRAM=n           choose program n over the serial port and compare the board's frames
+#   make check-cycle PROGRAM=n     the same with cycling on: program n, and the one that follows it 34 seconds later
 # On a machine with Vivado on the PATH (source $(SETTINGS) first):
 #   make synth | bit
 #
@@ -84,6 +85,14 @@ remote-reports:
 
 fpga:
 	openocd -f arty_openocd.cfg -f cpld/xilinx-xc7.cfg -c "init; pld load 0 $(BIT); shutdown"
+
+# Cycling on the board: PROGRAM for 2,048 frames, then the next, each against its own simulation.
+NEXT_PROGRAM = $(shell expr \( $(PROGRAM) + 1 \) % 8)
+check-cycle:
+	$(MAKE) expected PROGRAM=$(PROGRAM)
+	$(MAKE) expected PROGRAM=$(NEXT_PROGRAM)
+	@test -n "$(PORT)" || { echo "no /dev/cu.usbserial-* port: is the Arty plugged in? (or PORT=...)"; exit 1; }
+	$(PYTHON) check_board.py $(PORT) 45 $(PROGRAM) cycle
 
 check: build/expected_p$(PROGRAM).txt
 	@test -n "$(PORT)" || { echo "no /dev/cu.usbserial-* port: is the Arty plugged in? (or PORT=...)"; exit 1; }

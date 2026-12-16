@@ -1,8 +1,9 @@
 #!/bin/sh
-# load_bodies.sh : put the birds' bodies as they are in model/sprites/bodies.txt onto the board.
+# load_bodies.sh : put the birds' bodies as they are in model/sprites/bodies.txt (program 5) and
+# bodies6.txt (program 6) onto the board.
 #
-# Program 5's megabyte of the Pmod's flash holds the bodies (its first 2 KB) and its script.  This
-# builds the flash image from the model, and if program 5's part differs from what this script
+# A sprite program's megabyte of the Pmod's flash holds its bodies (the first 2 KB) and its script.
+# This builds the flash image from the model, and if program 5's or 6's part differs from what this script
 # last wrote, writes that part and starts the board again.  Nothing else on the flash is touched,
 # and the board's bitstream is the one already built (build/fancy_arty.bit): bodies are data.
 #
@@ -18,30 +19,34 @@ PYTHON=${PYTHON:-../../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/python}
 BASE=${BASE:-800000}
 
 $PYTHON ../../model/sprites/bodies_tool.py preview
+$PYTHON ../../model/sprites/bodies_tool.py --sheet bodies6 preview
 make flash-image
-# Program 5 is at 500000h of the image: its memory in the first 64 KB block, its script at +30000h.
+# Program 5 is at 500000h of the image and program 6 at 600000h: the memory (the bodies) in the
+# megabyte's first 64 KB block, the script at +30000h.
 $PYTHON - "$BASE" <<'PY'
 import pathlib, sys
 image = pathlib.Path("build/flash.bin").read_bytes()
 base = int(sys.argv[1], 16)
 todo = []
-for name, start, length in (("bodies", 0x500000, 0x10000), ("script", 0x530000, 0x8000)):
-    part = image[start:start + length]
-    kept = pathlib.Path(f"build/on_board_p5_{name}.bin")
-    if not kept.exists() or kept.read_bytes() != part:
-        pathlib.Path(f"build/to_write_p5_{name}.bin").write_bytes(part)
-        todo.append(f"{name} {base + start:06x}")
-pathlib.Path("build/to_write_p5.txt").write_text("\n".join(todo) + ("\n" if todo else ""))
-print("to write:", ", ".join(todo) if todo else "nothing (the board has these bodies and this script already)")
+for program in (5, 6):
+    for what, offset, length in (("bodies", 0, 0x10000), ("script", 0x30000, 0x8000)):
+        name, start = f"p{program}_{what}", program * 0x100000 + offset
+        part = image[start:start + length]
+        kept = pathlib.Path(f"build/on_board_{name}.bin")
+        if not kept.exists() or kept.read_bytes() != part:
+            pathlib.Path(f"build/to_write_{name}.bin").write_bytes(part)
+            todo.append(f"{name} {base + start:06x}")
+pathlib.Path("build/to_write_bodies.txt").write_text("\n".join(todo) + ("\n" if todo else ""))
+print("to write:", ", ".join(todo) if todo else "nothing (the board has these bodies and these scripts already)")
 PY
-if [ ! -s build/to_write_p5.txt ]; then exit 0; fi
+if [ ! -s build/to_write_bodies.txt ]; then exit 0; fi
 
 here=$(pwd)
 (cd "$PRISM" && openocd -f arty_openocd.cfg -f cpld/xilinx-xc7.cfg -c "init; pld load 0 bitstreams/prism_arty_rewind60c.bit; shutdown" 2>&1 | tail -1)
 sleep 3
 while read -r name address; do
-    (cd "$PRISM" && python3 prism_eth.py flash write "$here/build/to_write_p5_$name.bin" "$address" 2>&1 | tail -2)
-    mv "build/to_write_p5_$name.bin" "build/on_board_p5_$name.bin"
-done < build/to_write_p5.txt
+    (cd "$PRISM" && python3 prism_eth.py flash write "$here/build/to_write_$name.bin" "$address" 2>&1 | tail -2)
+    mv "build/to_write_$name.bin" "build/on_board_$name.bin"
+done < build/to_write_bodies.txt
 make fpga 2>&1 | tail -1
-echo "The board is running again.  Program 5 is SW1 up, SW3 down, SW2 up."
+echo "The board is running again.  Program 5 is SW1 and SW2 up; program 6 is SW1 and SW3 up."

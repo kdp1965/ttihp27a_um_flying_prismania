@@ -149,18 +149,24 @@ def paris():
 FADE = [1.0, 0.82, 0.66, 0.50, 0.36, 0.22, 0.10, 0.0]      # a scene's eight sets of colors, full to black
 
 
-def scenes():
+def scenes(other=False):
     """Program 2's pictures and its memory: for each scene eight sets of its 16 colors, from full
-    brightness to black.  Sets 0..7 are the city's, 8..15 Paris's."""
+    brightness to black.  Sets 0..7 are the city's, 8..15 Paris's.
+
+    With 'other' it is program 7's, the second directed show: the same two pictures the other way
+    about, so that the one script (fireworks(), which names pictures and sets by number) gives
+    fireworks over Paris and then a shower of shooting stars over the city."""
     city, city_palette = skyline()
     tower, tower_palette = paris()
-    sets = [np.floor(palette * f + 0.5).astype(np.int32) for palette in (city_palette, tower_palette) for f in FADE]
-    return [city, tower], sets
+    pictures = [(tower, tower_palette), (city, city_palette)] if other else [(city, city_palette), (tower, tower_palette)]
+    sets = [np.floor(palette * f + 0.5).astype(np.int32) for _, palette in pictures for f in FADE]
+    return [picture for picture, _ in pictures], sets
 
 
-def scene_colors(picture, colors):
-    """A scene as the chip shows it: picture 'picture' in the set of colors 'colors'."""
-    pictures, sets = scenes()
+def scene_colors(picture, colors, other=False):
+    """A scene as the chip shows it: picture 'picture' in the set of colors 'colors' (of program 2,
+    or with 'other' of program 7)."""
+    pictures, sets = scenes(other)
     return sets[colors][pictures[picture]]
 
 
@@ -563,6 +569,11 @@ def pig_memory():
     return sprite_memory(sprite_sheet("bodies"))
 
 
+def second_flock_memory():
+    """Program 6's memory: the second flock's four bodies (model/sprites/bodies6.txt)."""
+    return sprite_memory(sprite_sheet("bodies6"))
+
+
 def tunnel_show():
     """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
     tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
@@ -626,8 +637,12 @@ def tunnel_show():
     return blocks, setups
 
 
-def pig_show():
+def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False):
     """Program 5's script: the birds fly through a shower of shooting stars, and that is all.
+
+    (The arguments make other showers of the same kind, for program 6: another seed for the
+    dice, the stars at half speed or at their own, how often they come, and whether the fast
+    kind of star is sent too.)
 
     The sequencer aims its light at prisms, and under sprites the far plane's are not in the
     picture: a ray would now and then strike empty sky.  So the events' light is left out for
@@ -644,12 +659,13 @@ def pig_show():
 
     Returns the script, and the setup for every frame of a run that follows it."""
     machine = fancy.Sequencer()
-    state = 0x0F1E57
+    state = seed
     def rand(n):
         nonlocal state
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF
         return (state >> 12) % n
-    flags = 1 | 4 | 8                   # the center is the script's (it is not seen), the light is left out, the stars at half speed
+    flags = 1 | 4 | (8 if half else 0)  # the center is the script's (it is not seen), the light is left out, the stars at half speed
+    every, at, every_second, second_at = when
     blocks, setups, event, star_due = [], [], -1, False
     for k in range(SCRIPT_FRAMES):
         s = machine.s
@@ -677,16 +693,24 @@ def pig_show():
             number = (six << 10) | rest | (start ^ (six & 31))
         # The shower.  Bits 15..10 zero send a star in on the path in bits 8..0: leftward or
         # rightward, always falling, from the upper half of the screen.
-        if k < SCRIPT_FRAMES - 80 and (k % 60 == 30 or k % 240 == 40):
+        if k < SCRIPT_FRAMES - 80 and (k % every == at or k % every_second == second_at):
             star_due = True
         if star_due and not choosing:
             number, star_due = (rand(2) << 7) | (rand(8) << 2) | rand(4), False
+            number |= (rand(2) << 8) if fast else 0                     # bit 8: the fast kind of star
         blocks.append((number, flags, 320, 240, 0))
-        machine.tick(k % fancy.PERIOD, script=(number, (320, 240), True))
+        machine.tick(k % fancy.PERIOD, script=(number, (320, 240), half))
     end = machine.s
     assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
     assert end["star_a_age"] == fancy.STAR_IDLE and end["star_b_age"] == fancy.STAR_IDLE, "a shooting star is in flight at the script's end"
     return blocks, setups
+
+
+def second_flock_show():
+    """Program 6's script: a livelier shower than program 5's.  The stars fly at their own speed,
+    slow ones and fast ones, one every three quarters of a second and a second one close behind
+    every third second."""
+    return pig_show(seed=0x6B0D1E, half=False, when=(45, 20, 180, 30), fast=True)
 
 
 def program_tunnel(words, blocks):
@@ -711,6 +735,10 @@ def image():
     data += program_tunnel(fine_tunnel_memory(), tunnel_show()[0])      # program 4: the same flight, the finer wall
     data += bytes(0x500000 - len(data))
     data += program_tunnel(pig_memory(), pig_show()[0])                 # program 5: sprites, and their script
+    data += bytes(0x600000 - len(data))
+    data += program_tunnel(second_flock_memory(), second_flock_show()[0])   # program 6: the second flock
+    data += bytes(0x700000 - len(data))
+    data += program_directed(*scenes(other=True), fireworks()[0])       # program 7: the second directed show
     return bytes(data), palette[indices]
 
 

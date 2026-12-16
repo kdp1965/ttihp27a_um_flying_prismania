@@ -8,6 +8,7 @@
  *   ui_in[0]     freeze: hold the animation still (the picture stays on screen)
  *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit)
  *   ui_in[4:2]   program, read at reset: 0 is the show above; 1..7 are read from the flash of a QSPI Pmod
+ *   ui_in[5]     cycle, read at reset: play each program for 2,048 frames (34 seconds), then the next
  *   ui_in[7]     clock: low for a 25.175 MHz clock, high for 50.35 MHz (needed for the flash)
  *
  *   uo_out       the Tiny VGA Pmod:  [0] R1  [1] G1  [2] B1  [3] vsync  [4] R0  [5] G0  [6] B0  [7] hsync
@@ -22,7 +23,11 @@
 module tt_um_pettit_flying_prisms_fancy #(
     // Where in the flash the player's image begins: 0 on the chip.  (An FPGA build can share a
     // flash with something else by putting the image in its upper half, at 800000h.)
-    parameter [23:0] FLASH_BASE = 24'h000000
+    parameter [23:0] FLASH_BASE = 24'h000000,
+    // How long a program plays when the chip cycles through them (ui_in[5]): 2 ** CYCLE_BITS frames.
+    // 11 is 2,048 frames, 34 seconds: the time the flock's motion takes to repeat.  (A bench can
+    // set it lower to see a change of program without waiting for it.)
+    parameter        CYCLE_BITS = 11
 ) (
     input  wire [7:0] ui_in,    // dedicated inputs
     output wire [7:0] uo_out,   // dedicated outputs
@@ -55,9 +60,21 @@ module tt_um_pettit_flying_prisms_fancy #(
     // 'reset_n' rises, 'phase' is 0: the next fast clock is not passed, the one after it is, and
     // by then 'reset_n' has been steady for two clocks.
 
+    //
+    // Restart.  When the chip cycles through its programs (below), a change of program is a reset
+    // the chip gives itself: 'reset_n' also goes low for a few clocks at a 'restart_due'.  The
+    // program that follows then starts exactly as it does from the reset pin, which is the one
+    // way of starting a program that all the checks know.  Only the registers that say which
+    // program it is are spared: they are reset by the pin alone ('pin_reset_n').
+
+    localparam [2:0] RESTART_CLOCKS = 3'd5;     // fast clocks 'reset_n' is low in a restart (see "Cycling")
+
     wire      double_rate = ui_in[7];       // a strap: set before reset, then left alone
     reg [1:0] reset_sync;
-    wire      reset_n     = reset_sync[1];
+    wire      pin_reset_n = reset_sync[1];              // the reset pin, in step with the clock
+    reg [2:0] restart_left;                             // fast clocks of a restart still to come
+    wire      reset_n     = pin_reset_n && restart_left == 3'd0;
+    reg       restart_due;                              // the picture's side asks for a restart (one pixel long)
     reg       phase;
     wire      pixel_clk;
 
@@ -67,6 +84,15 @@ module tt_um_pettit_flying_prisms_fancy #(
             phase <= 1'b0;
         else
             phase <= !phase;
+
+        // The request comes from the picture's clock, so it is looked at on the edge the
+        // picture does not get, half a pixel after it changed.
+        if (!pin_reset_n)
+            restart_left <= 3'd0;
+        else if (restart_left != 3'd0)
+            restart_left <= restart_left - 3'd1;
+        else if (restart_due && !phase)
+            restart_left <= RESTART_CLOCKS;
     end
 
     fp_clock_gate pixel_gate (
@@ -205,11 +231,46 @@ module tt_um_pettit_flying_prisms_fancy #(
     // so a pin that moved later could only spoil the one that is running; and the held copy
     // keeps the pins' own delay out of the picture's logic, which the choice of program reaches
     // all the way to the output register.
+    //
+    // Cycling.  With ui_in[5] high at reset the chip plays each program for 2 ** CYCLE_BITS
+    // frames and then the next, 7 followed by 0, starting with the one on the pins.  A change is
+    // a restart (see "Restart" above): the program number counts up and the chip resets itself.
+    //
+    // It is done where a monitor cannot see it.  Reset parks the scan at pixel 640 of line 524,
+    // the last line of a frame, which is blank (fp_video.v).  So the restart is asked for while
+    // the scan is on that very line, at pixel 636 of the cycle's last frame, and 'reset_n' is low
+    // for just so many clocks that the scan leaves its parking place at the moment it would
+    // have left pixel 640 anyway: the sync pulses come when they always do.  In fast clocks,
+    // counted from the pixel clock edge that sets 'restart_due':
+    //
+    //   +1        the fast clock's side sees the request (a half edge)
+    //   +2 .. +6  RESTART_CLOCKS edges with 'reset_n' low; the first is a pixel clock edge, on
+    //             which the program number counts and everything of the picture is reset
+    //   +7        'reset_n' is high again and 'phase' 0: no pixel clock, as after any reset
+    //   +8        the first pixel clock: the scan goes from 640 to 641
+    //
+    // and the request was set as the scan went from 636 to 637, four pixels (eight fast clocks)
+    // before that.  The bench checks the sync pulses on every clock across a change.
+    //
+    // Without a flash of ours there is nothing to cycle through, and the chip's own show plays on
+    // without a break.  Freeze holds the frame number, and so the change too.
     reg  [2:0]  program_held;
+    reg         cycle_held;
+
+    wire        cycle_ends = frame_number[CYCLE_BITS-1:0] == {CYCLE_BITS{1'b1}}
+                          && raster_y == 10'd524 && raster_x == 10'd636;
 
     always @(posedge pixel_clk) begin
-        if (!reset_n)
+        if (!pin_reset_n) begin
             program_held <= ui_in[4:2];
+            cycle_held   <= ui_in[5];
+        end else if (restart_due)
+            program_held <= program_held + 3'd1;
+
+        if (!reset_n)
+            restart_due <= 1'b0;
+        else
+            restart_due <= cycle_held && flash_present && !freeze_sync[1] && cycle_ends;
     end
 
     fp_player #(.FLASH_BASE(FLASH_BASE)) player (
@@ -279,6 +340,6 @@ module tt_um_pettit_flying_prisms_fancy #(
                                  : 8'd0;
 
     // Inputs this design does not use, gathered so the tools do not warn about them.
-    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], ui_in[6:5], 1'b0};
+    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], ui_in[6], 1'b0};
 
 endmodule

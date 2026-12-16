@@ -7,15 +7,19 @@
  *   SW0, BTN0     freeze     (ui_in[0]): hold the animation still
  *   BTN1          starburst  (ui_in[1]): make the next hit a flash toward the viewer
  *   SW1, SW3, SW2 the program (ui_in[4:2]).  SW3 and SW2 count 0..3: 0 the chip's own show, 1 a
- *                 picture, 2 fireworks, 3 the tunnel.  SW1 adds four: with SW3 and SW2 down it
- *                 is program 4, the tunnel with the finer wall.  Moving any of the three resets
- *                 the chip, which starts the new program, and takes the choice back from the host.
+ *                 picture, 2 fireworks, 3 the tunnel.  SW1 adds four: 4 the tunnel with the finer
+ *                 wall, 5 and 6 the two flocks with bodies, 7 the second directed show.  Moving
+ *                 any of the three resets the chip, which starts the new program, and takes the
+ *                 choice back from the host.
+ *   BTN2          cycle (ui_in[5]): each press turns cycling through the programs on or off and
+ *                 resets the chip, which starts on the program the switches name.  Off at power-up.
  *   RESET button  reset, held 65536 clocks after its release and after the clock locks
  *   USB serial    115200 baud.
  *                 Out: one line per frame from the frame checker (frame_uart.v).
  *                 In:  a byte A0h..A7h chooses program 0..7 in place of the switches and resets
  *                      the chip (until a program switch moves, or the RESET button, which the
  *                      port's DTR line also works).
+ *                      A byte B0h or B1h turns cycling off or on, and resets the chip.
  *                      While the line is held low (a serial "break") freeze and starburst are
  *                      held at 0: check_board.py does both, to compare a known run.
  *   LD4           the clock is locked
@@ -54,6 +58,7 @@ module fancy_arty #(
     wire        byte_received;
     wire [7:0]  byte_value;
     wire        program_chosen  = byte_received && byte_value[7:3] == 5'b10100;
+    wire        cycle_chosen    = byte_received && byte_value[7:1] == 7'b1011000;
 
     always @(posedge clk) begin
         host_line_sync <= {host_line_sync[0], uart_txd_in};
@@ -82,6 +87,30 @@ module fancy_arty #(
         switches_were  <= switches_now;
     end
 
+    // Cycling: BTN2 turns it on and off.  A button bounces for a few milliseconds, so it is
+    // looked at only every 2 ** 18 clocks (5 ms), and a press is a look that finds it down after
+    // one that found it up.
+    reg  [17:0] look_count   = 18'd0;
+    reg  [1:0]  cycle_button = 2'b00;                   // BTN2 at the last two looks
+    reg         cycle        = 1'b0;
+    reg         cycle_moved  = 1'b0;                    // it changed on this clock: the chip is reset
+
+    always @(posedge clk) begin
+        look_count  <= look_count + 18'd1;
+        cycle_moved <= 1'b0;
+        if (look_count == 18'd0) begin
+            cycle_button <= {cycle_button[0], btn[2]};
+            if (cycle_button == 2'b01) begin
+                cycle       <= !cycle;
+                cycle_moved <= 1'b1;
+            end
+        end
+        if (cycle_chosen) begin
+            cycle       <= byte_value[0];
+            cycle_moved <= 1'b1;
+        end
+    end
+
     reg  [2:0]  reset_sync  = 3'b000;
     reg  [16:0] reset_count = 17'd0;
     wire        board_up    = reset_sync[2];            // the RESET button is up and the clock locked
@@ -89,7 +118,7 @@ module fancy_arty #(
 
     always @(posedge clk) begin
         reset_sync <= {reset_sync[1:0], ck_rst & locked};
-        if (!board_up || program_chosen || switches_moved)
+        if (!board_up || program_chosen || switches_moved || cycle_moved)
             reset_count <= 17'd0;
         else if (!reset_count[16])
             reset_count <= reset_count + 17'd1;
@@ -123,7 +152,7 @@ module fancy_arty #(
     wire        freeze         = (sw[0] | btn[0]) & !hands_off;
     wire        starburst      = btn[1] & !hands_off;
     wire [2:0]  program_select = host_chose ? host_program : switches_now;
-    wire [7:0]  ui_in          = {1'b1, 2'b00, program_select, starburst, freeze};       // bit 7: the fast clock
+    wire [7:0]  ui_in          = {1'b1, 1'b0, cycle, program_select, starburst, freeze}; // bit 7: the fast clock
 
     wire [7:0]  uo_out;
     wire [7:0]  uio_out;
@@ -186,6 +215,6 @@ module fancy_arty #(
 
     assign led = {frame_number[5], inputs_seen[0], !rst_n, locked};
 
-    wire _unused = &{btn[3:2], 1'b0};
+    wire _unused = &{btn[3], 1'b0};
 
 endmodule

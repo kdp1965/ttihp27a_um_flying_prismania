@@ -70,6 +70,13 @@ build/obj_player/Vfp_player_tb: $(PLAYER) $(HEADERS) tb_top.cpp Makefile
 check_player: build/obj_player/Vfp_player_tb
 	$(PYTHON) check_player.py
 
+# Cycling through the programs (ui_in[5]): the same bench with a program's turn cut from 2,048
+# frames to 8, so that four changes of program can be watched in a minute.
+build/obj_cycle/Vfp_player_tb: $(PLAYER) $(HEADERS) tb_top.cpp Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL -GCYCLE_BITS=3 --top-module fp_player_tb --Mdir build/obj_cycle $(PLAYER) tb_top.cpp -CFLAGS "-DTT_TOP -DPLAYER_TB" > build/verilator_cycle.log 2>&1 || (tail -40 build/verilator_cycle.log; false)
+check_cycle: build/obj_cycle/Vfp_player_tb
+	$(PYTHON) check_cycle.py
+
 # The same checks on a hardened netlist: the flow's final netlist with plain models of its cells
 # (gen_gate_cells.py), no delays.  make check_gates NETLIST=../runs/<run>/final/nl/<top>.nl.v
 PDK_ROOT ?= $(HOME)/projects/fossi
@@ -91,7 +98,7 @@ build/obj_player_gates/Vfp_player_tb: $(NETLIST) build/gate_cells.v fp_player_tb
 check_player_gates: build/obj_player_gates/Vfp_player_tb
 	$(PYTHON) check_player.py --gates
 
-.PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates check_player_gates check_flash check_player
+.PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates check_player_gates check_flash check_player check_cycle
 
 area:
 	./area.sh polar fp_polar & ./area.sh impact fp_impact & \

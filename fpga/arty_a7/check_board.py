@@ -5,7 +5,14 @@ Chooses a program over the serial port, then listens to the port (one line per f
 frame_uart.v) and compares every frame with build/expected_p<PROGRAM>.txt (make expected
 PROGRAM=n), which the same checker wrote in the simulation with a model of the flash.
 
-    check_board.py PORT [SECONDS [PROGRAM]]
+    check_board.py PORT [SECONDS [PROGRAM [cycle]]]
+
+With 'cycle' the board is told to cycle through its programs (the byte B1h, ui_in[5]): PROGRAM
+plays for 2,048 frames and then the next one, and so on.  The chip resets itself at each
+change, so frame n of the run is frame n mod 2,048 of program PROGRAM + n div 2,048, and that is
+what it is compared with (both programs' expected files must be there).  The frame checker
+does not restart with the chip, and it times every line: a change that moved the sync pulses
+would show as a frame with the wrong timing.  45 seconds reaches 650 frames into the second.
 
 Opening the port resets the Arty (its JP2 jumper ties the port's DTR line to RESET).  The
 script then sends the byte A0h + PROGRAM, which makes the board take that program in place of
@@ -20,13 +27,30 @@ import serial
 port     = sys.argv[1]
 seconds  = float(sys.argv[2]) if len(sys.argv) > 2 else 12.0
 program  = int(sys.argv[3]) if len(sys.argv) > 3 else 0
-expected = {}
-for line in open(f'build/expected_p{program}.txt'):
-    fields = line.split()
-    expected[int(fields[0], 16)] = fields
+cycle    = len(sys.argv) > 4 and sys.argv[4] == 'cycle'
+TURN     = 2048                                                           # frames a program plays when cycling
+
+def simulated(which):
+    """A program's frames from the simulation: frame number -> the fields of its line."""
+    frames = {}
+    for line in open(f'build/expected_p{which}.txt'):
+        fields = line.split()
+        frames[int(fields[0], 16)] = fields
+    return frames
+
+turns = 1 + int(seconds * 60) // TURN if cycle else 1                    # programs the run reaches
+shows = [simulated((program + n) % 8) for n in range(turns)]
+expected = {}                                                             # frame of the run -> what it should be
+for n, show in enumerate(shows):
+    for number, fields in show.items():
+        if number < TURN or not cycle:
+            expected[n * TURN + number] = fields
 
 link = serial.Serial(port, 115200, timeout=0.5)
 time.sleep(0.5)                                                           # the board comes out of the port's reset
+link.write(bytes([0xB1 if cycle else 0xB0]))                              # cycling on or off (a board without it takes no notice)
+link.flush()
+time.sleep(0.05)
 link.write(bytes([0xA0 | program]))                                       # the program; the chip restarts
 link.flush()
 time.sleep(0.05)
@@ -65,7 +89,7 @@ for line in lines:
     board_inputs = int(fields[5], 16)
     if number not in expected:
         beyond += 1
-    elif fields[:5] != expected[number][:5]:
+    elif fields[1:5] != expected[number][1:5]:                             # signature, lines, shortest and longest line
         wrong.append((line, ' '.join(expected[number])))
 
 if not frames:
@@ -83,9 +107,15 @@ if not board_inputs & 16:
     print("DISTURBED: a program switch (SW1, SW3, SW2) was moved during the check, or the board did not take the program byte; run it again")
     sys.exit(2)
 print(f"  frames compared with the simulation: {compared} ({beyond} were past the {len(expected)} simulated)")
+if cycle:
+    for n in range(turns):
+        here = [f for f in frames if n * TURN <= f < (n + 1) * TURN and f in expected]
+        print(f"      program {(program + n) % 8}: {len(here)} frames compared" + (f", frames {here[0]} to {here[-1]} of the run" if here else ""))
 print(f"  frames that differ from the simulation: {len(wrong)}")
 for got, want in wrong[:5]:
     print(f"      board {got}    simulation {want}")
 good = compared >= 100 and not wrong and not bad_timing and not missing and not bad_format and not bad_buttons
+if cycle:
+    good = good and turns > 1 and all(any(n * TURN <= f < (n + 1) * TURN and f in expected for f in frames) for n in range(turns))
 print("PASS: the board's frames are the simulation's" if good else "FAIL")
 sys.exit(0 if good else 1)

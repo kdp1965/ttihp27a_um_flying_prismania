@@ -25,12 +25,14 @@ import flash_image
 build = here / "build"
 gates = "--gates" in sys.argv
 simulation = str(build / ("obj_player_gates" if gates else "obj_player") / "Vfp_player_tb")
+raws = build / ("raw_gates" if gates else "raw")           # each kind of run keeps its own frames: the two can run at once
+raws.mkdir(parents=True, exist_ok=True)
 data, backdrop = flash_image.image()
 (build / "flash.hex").write_text("".join(f"{b:02x}\n" for b in data))
 frames = [2, 31, 68]
 bad = 0
 for delay in ((1,) if gates else (0, 1, 2)):
-    raw = build / f"player_{delay}.raw"
+    raw = raws / f"player_{delay}.raw"
     env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="1", FP_FLASH=str(build / "flash.hex"), FP_DELAY=str(delay))
     run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
     print(f"flash answers {delay} fast clocks late: {run.stdout.strip()}")
@@ -50,7 +52,7 @@ for delay in ((1,) if gates else (0, 1, 2)):
 # frame f is the one script frame f - 1 names: the city, a fade to black from frame 300, Paris.
 blocks2, setups = flash_image.fireworks()
 frames = [2, 12, 186, 196, 215] if gates else [2, 12, 186, 196, 215, 1010, 1040, 1160, 1161]
-raw = build / "player_directed.raw"
+raw = raws / "player_directed.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 2, the directed show: {run.stdout.strip()}")
@@ -75,7 +77,7 @@ for i, f in enumerate(frames):
 blocks, setups = flash_image.tunnel_show()
 memory = flash_image.tunnel_memory()
 frames = [2, 20, 60, 100, 140] if gates else [2, 20, 30, 60, 100, 140, 180]
-raw = build / "player_tunnel.raw"
+raw = raws / "player_tunnel.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 3, the tunnel: {run.stdout.strip()}")
@@ -95,7 +97,7 @@ for i, f in enumerate(frames):
 # Program 4: the same flight, down the wall of twice the detail in four colors.
 memory = flash_image.fine_tunnel_memory()
 frames = [2, 20, 100] if gates else [2, 20, 60, 100, 180]
-raw = build / "player_fine_tunnel.raw"
+raw = raws / "player_fine_tunnel.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="4", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 4, the tunnel with the finer wall: {run.stdout.strip()}")
@@ -117,7 +119,7 @@ for i, f in enumerate(frames):
 memory = flash_image.pig_memory()
 blocks, setups = flash_image.pig_show()
 frames = [2, 45, 100] if gates else [2, 3, 45, 100, 110, 200, 290]
-raw = build / "player_sprites.raw"
+raw = raws / "player_sprites.raw"
 env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="5", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 5, sprites in place of the prisms: {run.stdout.strip()}")
@@ -134,5 +136,21 @@ for i, f in enumerate(frames):
         y, x = np.argwhere(got[i] != want)[0]
         print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
     bad += wrong
+# Programs 6 and 7: the second of each kind, with its own megabyte.  Program 6 is bodies between
+# the wings again (another four, another shower); program 7 a directed show again (the two
+# pictures the other way about under the same script: fireworks over Paris, a shower over the city).
+import player_expected
+for program, name, some, more in ((6, "the second flock", [2, 45, 100], [3, 110, 200, 290]),
+                                  (7, "the second directed show", [2, 12, 196], [186, 215, 1010, 1040, 1160])):
+    frames = sorted(some if gates else some + more)
+    raw = raws / f"player_{program}.raw"
+    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+    run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+    print(f"program {program}, {name}: {run.stdout.strip()}")
+    bad += run.returncode != 0
+    got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+    for i, f in enumerate(frames):
+        bad += player_expected.compare(got[i], program, f)
+
 print("PASS: the programs from the flash match the model on every pixel" if bad == 0 else "FAIL")
 sys.exit(bad != 0)

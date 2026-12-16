@@ -12,7 +12,7 @@ Laying this page out for the datasheet (pandoc to Typst, A4):
 
 A screen saver for a VGA monitor, 640 x 480 at 60 Hz in 64 colors, drawn with no frame buffer:
 every pixel is computed from its position and the frame number as the beam passes.  On its own
-the chip plays one show.  With a QSPI flash on the bidirectional pins it becomes a player: five
+the chip plays one show.  With a QSPI flash on the bidirectional pins it becomes a player: seven
 more programs draw from the flash and from a 512 x 32 bit memory on the chip.
 
 ### The chip's own show (program 0)
@@ -32,7 +32,7 @@ one rectangular-to-polar converter, with distances handled as logarithms so that
 motion needs no divider. An event sequencer with a 16-bit shift register for randomness decides
 what happens; it has no multiplier either, only tables indexed by the frames since the hit.
 
-### The player (programs 1 to 5)
+### The player (programs 1 to 7)
 
 The program is chosen with three pins at reset.  Each program owns one megabyte of the flash:
 2 KB that is copied into the memory when the program starts, a stream of pictures, and a script
@@ -46,6 +46,8 @@ of 64 bits a frame for 4,096 frames (68 seconds), which then repeats.
 | 3 | A flight down a tunnel whose wall is a 64 x 32 texture in 16 colors, with the light at its far end and bolts fired down it. |
 | 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. |
 | 5 | "Fly anything": the flock with bodies from the flash between the prisms' wings (four bodies of 32 x 32 texels in 15 fixed colors), through a shower of shooting stars.  On the flash: pigs, the logo and a cube. |
+| 6 | A second flock with four bodies of its own and its own script.  On the flash: a heart, a star, a face and a ring, through a livelier shower. |
+| 7 | A second directed show.  On the flash: fireworks over Paris, then a meteor shower over the city. |
 
 How the pieces work:
 
@@ -67,6 +69,9 @@ How the pieces work:
 - **The bodies** ride the planes that fly the prisms: the plane paints its wings, and the body
   is looked up at the pixel's place in the bird's own space, so it is scaled and tilted with
   the bird for nothing.
+- **Cycling.**  With `ui[5]` high the chip plays every program in turn, 2,048 frames (34
+  seconds) each.  A change of program is a reset the chip gives itself on a blank line of the
+  scan, timed so that the sync pulses do not move: the monitor sees no break.
 
 The rest of this page is the reference: the architecture, then the programs, the flash layout,
 the formats of pictures, walls and bodies, every bit of the script, how the sequencer reads its
@@ -79,7 +84,8 @@ same way is `model/fancy.py`, and `model/flash_image.py` builds the flash image.
 ![](block_diag.png)
 
 The wrapper (`src/project.v`) holds the reset synchronizer, the register that keeps the program
-pins as they were at reset, and the clock gate.  Everything else is one module each:
+pins as they were at reset (and counts through the programs when the chip is cycling), and the
+clock gate.  Everything else is one module each:
 
 | Block | File | What it does |
 |:---------------------------|:------------------------|:-----------------------------------|
@@ -185,15 +191,18 @@ the picture can use.  Each program uses some of them:
 
 | Program | Slot A reads | Slot B reads | Gives the picture |
 |:----------|:-------------------|:-----------------------|:------------------------|
-| 1, 2 | nothing | the color of the flash's nibble | the backdrop |
+| 1, 2, 7 | nothing | the color of the flash's nibble | the backdrop |
 | 3, 4 | the wall word the pixel falls in | the color of the texel picked from that word | the backdrop, dimmed by distance, bolts over it |
-| 5 | the near plane's body word | the middle plane's body word | a body texel for each plane |
+| 5, 6 | the near plane's body word | the middle plane's body word | a body texel for each plane |
 
 ![](player_arch.png)
 
 ## Programs in detail
 
-The program is the number on `ui_in[4:2]`, read once, as the chip comes out of reset.
+The program is the number on `ui_in[4:2]`, read once, as the chip comes out of reset.  There
+are two of each kind that needs a script: two directed shows (2 and 7), two tunnels (3 and 4)
+and two flocks with bodies (5 and 6).  Each has its own megabyte of the flash, so its own
+pictures, colors, bodies and script.
 
 | Program | What it shows | Memory holds | Flash stream | Script |
 |:-------------|:----------------------------------|:-------------------|:-------------------|:-----------|
@@ -203,7 +212,8 @@ The program is the number on `ui_in[4:2]`, read once, as the chip comes out of r
 | 3 | A flight down a tunnel with a textured wall, the light at its far end, and bolts fired down it | 16 colors and a 64 x 32 wall | none | yes |
 | 4 | The same flight with a finer wall in four colors (the Tiny Tapeout logo) | 4 colors and a 64 x 64 wall | none | yes |
 | 5 | The flock with bodies of its own between the prisms' wings (pigs, the logo, a cube), over the sky, with a shower of shooting stars | four 32 x 32 bodies | none | yes |
-| 6, 7 | Not used: nothing is defined for them | | | |
+| 6 | A second flock with bodies: as program 5, from its own megabyte (a heart, a star, a face, a ring; a livelier shower) | four 32 x 32 bodies | none | yes |
+| 7 | A second directed show: as program 2, from its own megabyte (fireworks over Paris, a meteor shower over the city) | up to 32 sets of 16 colors | up to four pictures | yes |
 
 A program other than 0 needs the flash.  Until the flash has answered and the memory is loaded
 (a few milliseconds), and for good if there is no flash of ours, the chip's own show plays.
@@ -215,6 +225,7 @@ A program other than 0 needs the flash.  Until the flash has answered and the me
 | `ui_in[0]` | Freeze: hold the animation still while high |
 | `ui_in[1]` | Starburst: make the next hit a flash toward the viewer |
 | `ui_in[4:2]` | The program, 0 to 7, read at reset |
+| `ui_in[5]` | Cycle: play each program for 2,048 frames, then the next.  Read at reset |
 | `ui_in[7]` | The clock's rate: low for 25.175 MHz, high for 50.35 MHz.  A strap: set before reset |
 | `uo_out` | The Tiny VGA Pmod: `[0]` R1, `[1]` G1, `[2]` B1, `[3]` vsync, `[4]` R0, `[5]` G0, `[6]` B0, `[7]` hsync |
 | `uio[0]` | Flash chip select (out) |
@@ -231,6 +242,24 @@ the chip is run twice as fast.
 | low | 25.175 MHz | Program 0 only.  The bidirectional pins are all inputs. |
 | high | 50.35 MHz | All programs.  A clock gate passes every other pulse to the picture's logic; the flash reader and the memory run on the fast clock. |
 
+### Cycling through the programs
+
+With `ui_in[5]` high at reset the chip plays the program on `ui_in[4:2]` for 2,048 frames (34
+seconds, the time the flock's motion takes to repeat), then the next, and after 7 comes 0: all
+eight in four and a half minutes.
+
+A change of program is a reset the chip gives itself, so that each program starts exactly as
+it does from the reset pin.  It is done where a monitor cannot see it.  Reset parks the scan at
+pixel 640 of the frame's last line, which is blank.  So the chip resets itself while the scan
+is on that line, four pixels before that place, for just so many clocks that the scan leaves
+its parking place at the moment it would have passed it anyway.  The sync pulses come when
+they always do; the first frame of the new program is the chip's own show, while the memory
+loads, and the program plays from the second.
+
+Only the program number and the cycle bit are spared by that reset: the pin alone resets
+those.  Without a flash of ours there is nothing to cycle through, and the chip's own show
+plays on without a break.  Freeze holds the frame number, and with it the change.
+
 ## The flash
 
 ![](flash_map.png)
@@ -246,8 +275,10 @@ fast read, quad I/O command (EBh), one nibble a pixel.
 | `300000h` | Program 3's |
 | `400000h` | Program 4's |
 | `500000h` | Program 5's |
+| `600000h` | Program 6's |
+| `700000h` | Program 7's |
 
-The image `model/flash_image.py` writes is 5,472,256 bytes (to `537FFFh`).
+The image `model/flash_image.py` writes is 7,757,824 bytes (to `765FFFh`): it fills an 8 MB flash.
 
 **MAGIC and the read latency.**  The flash's answer takes about one fast clock to come back
 through the pins, more or less by the board.  After reset the reader waits 2.6 ms for the flash
@@ -261,7 +292,7 @@ stays low and the chip shows its own show.
 |:----------------------|:------------------------|:--------------------------------|
 | `+000000h` | 2 KB | The memory's contents: 512 words of 32 bits, each most significant byte first |
 | `+000800h` | 153,600 bytes | The stream: program 1's picture, program 2's first picture |
-| `+030000h` | 32 KB | The script: 8 bytes for each of 4,096 frames (programs 2 to 5) |
+| `+030000h` | 32 KB | The script: 8 bytes for each of 4,096 frames (programs 2 to 7) |
 | `+040800h`, `+080800h`, `+0C0800h` | 153,600 bytes each | Program 2's second, third and fourth pictures |
 
 (Program 2's first picture is 153,600 bytes from `+000800h`, which ends below the script.)
@@ -304,7 +335,7 @@ it as in the chip's own show.  There is no script: the sequencer throws its own 
 One read of the flash serves a whole frame: it is begun in the blanking before the first line,
 and the reader's four-nibble queue holds the stream still between lines.
 
-## Program 2: a directed show
+## Programs 2 and 7: a directed show
 
 | | |
 |:---------|:-----------------------------------------------------------------------|
@@ -331,6 +362,10 @@ light is centered.
 
 Sets 0 to 7 are the city's colors from full brightness to black, 8 to 15 Paris's.  The other 16
 sets are free.  The prisms are left out for the whole show.
+
+**Program 7** is the same kind of program with its own megabyte.  On the flash it has the same
+two pictures the other way about (`scenes(other=True)`) under the same script, which names
+pictures and sets by number: so it is fireworks over Paris, then the shower over the city.
 
 ## Programs 3 and 4: the tunnel
 
@@ -377,7 +412,7 @@ script places it frame by frame (the last 12 bits of a script row).
 frames and takes 124 to reach the far end.  Program 3's wall is panels with lights and a
 striped strip (`panel_wall()`); program 4's is the logo (`logo_wall()`).
 
-## Program 5: bodies between the wings
+## Programs 5 and 6: bodies between the wings
 
 The near and the middle plane paint their wings as in the chip's own show and leave the pyramid
 and its glints out; a body from the memory is laid over the wings where the pyramid was.  The
@@ -427,11 +462,17 @@ sends a shooting star a second, with a second one close behind every fourth seco
 speed, falling to the left or to the right.
 
 **Limits.**  Bodies cannot fly over a stored picture or through the tunnel: those need the same
-memory and the same two reads.  Only program number 5 turns the bodies on.
+memory and the same two reads.  Only programs 5 and 6 turn the bodies on.
+
+**Program 6** is the same kind of program with its own megabyte: four more bodies
+(`model/sprites/bodies6.txt`: a heart, a star, a smiling face and a ring with icing, drawn by
+a few lines of arithmetic as something to start from) and its own script
+(`second_flock_show()`: the stars at their own speed, slow and fast, one every three quarters
+of a second).
 
 ## The script
 
-Programs 2 to 5 have a script at `+030000h` of their megabyte: 8 bytes, one row, for each of
+Programs 2 to 7 have a script at `+030000h` of their megabyte: 8 bytes, one row, for each of
 4,096 frames (68.3 seconds).  After the last row the script begins again.
 
 The row of frame `f` is read in the blanking after `f`'s last line.
@@ -548,14 +589,14 @@ benches' flash model reads.  Everything in the image is made by a function of th
 is the place to change a show:
 
 | Function | Makes |
-|:------------------------------------|:-------------------------------------------|
+|:-----------------------------------|:--------------------------------------------|
 | `skyline()`, `paris()` | The two pictures, drawn by the code: 640 x 480 color numbers and a palette |
-| `scenes()` | Program 2's pictures and its sets of colors (the fades) |
-| `fireworks()` | Program 2's script |
+| `scenes()` | The pictures and sets of colors (the fades) of program 2, and with `other=True` of program 7 |
+| `fireworks()` | The script of programs 2 and 7 |
 | `panel_wall()`, `logo_wall()` | The two tunnels' walls and colors.  The logo is the character picture `LOGO_TEXELS` |
 | `tunnel_show()` | The tunnels' script (the same for both) |
-| `sprite_sheet()`, `sprite_memory()` | Program 5's bodies, from `model/sprites/bodies.txt` |
-| `pig_show()` | Program 5's script |
+| `sprite_sheet()`, `sprite_memory()` | The bodies of programs 5 and 6, from `model/sprites/bodies.txt` and `bodies6.txt` |
+| `pig_show()`, `second_flock_show()` | The scripts of programs 5 and 6 |
 | `stream_bytes()`, `memory_bytes()`, `script_bytes()` | A picture, sets of colors and a script as the flash holds them |
 | `image()` | The whole image |
 
@@ -566,11 +607,14 @@ what the model draws with.
 
 ![](bodies.png)
 
-`model/sprites/bodies.txt` is the source of program 5's bodies and is edited by hand: four
+`model/sprites/bodies.txt` is the source of program 5's bodies (the picture above) and
+`bodies6.txt` of program 6's.  Each is edited by hand: four
 bodies of 32 rows of 32 characters, a blank line between them, `#` for a comment line.  `.` is
-nothing; `1` to `9` and `a` to `f` are the colors of the table under "Program 5: bodies between the wings".
+nothing; `1` to `9` and `a` to `f` are the colors of the table under "Programs 5 and 6: bodies between the wings".
 
-    python model/sprites/bodies_tool.py COMMAND ...
+    python model/sprites/bodies_tool.py [--sheet bodies6] COMMAND ...
+
+(`--sheet bodies6` works on program 6's file; without it, on program 5's.)
 
 | Command | What it does |
 |:----------------------------|:---------------------------------------------------|
@@ -616,26 +660,27 @@ Multiply the levels by 85 for an 8-bit picture.
 In `fpga/arty_a7/` (see `fpga/README.md` for the board, the build and the frame checker):
 
 | Command | What |
-|:------------------------|:---------------------------------------------------------|
+|:------------------------|:----------------------------------------------------------|
 | `make flash-image` | `build/flash.bin` and `build/flash.hex` from the model |
 | `make expected PROGRAM=n` | Simulate program `n` with a model of the flash: what the board should report |
 | `make check PROGRAM=n` | Choose program `n` over the serial port and compare the board's frames with that |
 | `make fpga` | Load the bitstream |
-| `./load_bodies.sh` | The bodies as they are in `bodies.txt`, onto the board: builds the image, writes program 5's part of the flash if it has changed, starts the board again.  No new bitstream: bodies are data. |
+| `./load_bodies.sh` | The bodies as they are in `bodies.txt` and `bodies6.txt`, onto the board: builds the image, writes the parts of programs 5 and 6 on the flash that have changed, starts the board again.  No new bitstream: bodies are data. |
 
 ## Checks
 
 In `rtl/`.  Each compares the Verilog with the model, pixel for pixel or frame for frame.
 
 | Command | What it compares |
-|:---------------------------|:----------------------------------------------------|
+|:---------------------------|:-----------------------------------------------------|
 | `make check` | Every pixel of the picture and of each block, for a dozen frames |
 | `make check_seq` | Every output of the sequencer, frame by frame, for 4,200 frames from reset |
 | `make check_top` | Whole frames through the top level's pins from reset, and the sync timing on every clock |
 | `make check_buttons` | The freeze and starburst pins |
 | `make check_tt` | The same through the Tiny Tapeout wrapper's pins |
 | `make check_flash` | The flash reader alone against a model of the flash, at every read latency |
-| `make check_player` | Programs 1 to 5 through the wrapper's pins in fast-clock mode, with the flash model on them: whole frames against the model, at three read latencies for program 1 |
+| `make check_player` | Programs 1 to 7 through the wrapper's pins in fast-clock mode, with the flash model on them: whole frames against the model, at three read latencies for program 1 |
+| `make check_cycle` | Cycling (`ui[5]`), with a program's turn cut to 8 frames: four changes of program, each program's frames against the model's from reset, and the sync pulses on every clock across the changes |
 | `make check_gates NETLIST=...` | `check_top` and `check_buttons` on a hardened netlist, with plain models of its cells |
 | `make check_player_gates NETLIST=...` | `check_player` on a hardened netlist (fewer frames: it is slow) |
 
@@ -653,7 +698,7 @@ and a reset.  The flock appears at once; the first ray arrives within a second a
 starburst about six seconds after reset.
 
 **With the flash.**  Add a Tiny Tapeout QSPI Pmod to the bidirectional port, with the image
-from `model/flash_image.py` written at address 0 of its flash (5.5 MB).  Set `ui[7]` high, give
+from `model/flash_image.py` written at address 0 of its flash (7.8 MB).  Set `ui[7]` high, give
 the chip a 50.35 MHz clock (50.4 MHz also works), set the program on `ui[4:2]`, and reset.  The
 program starts within a few milliseconds.  To change the program, change the pins and reset
 again.
@@ -662,7 +707,8 @@ again.
 |:-------------|:-------------------------------------------------------------------|
 | `ui[0]` | Freeze the animation while high (the picture stays on screen). |
 | `ui[1]` | Make the next hit a starburst. Held high, every hit is one. |
-| `ui[4:2]` | The program, 0 to 5, read at reset. |
+| `ui[4:2]` | The program, 0 to 7, read at reset. |
+| `ui[5]` | Cycle: play every program in turn, 34 seconds each, starting with the one on `ui[4:2]`. Read at reset. |
 | `ui[7]` | The clock: low for 25.175 MHz (program 0 only), high for 50.35 MHz (all programs). Set it before reset. |
 
 With `ui[7]` high and no flash, or a flash without the image, the chip plays its own show
@@ -671,5 +717,5 @@ whatever the program pins say.
 ## External hardware
 
 - [Tiny VGA Pmod](https://github.com/mole99/tiny-vga) on the output port.
-- For programs 1 to 5: the [Tiny Tapeout QSPI Pmod](https://github.com/mole99/qspi-pmod) on the
+- For programs 1 to 7: the [Tiny Tapeout QSPI Pmod](https://github.com/mole99/qspi-pmod) on the
   bidirectional port.  Only its flash is used; its two RAMs are held deselected.

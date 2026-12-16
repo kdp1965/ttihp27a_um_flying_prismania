@@ -19,7 +19,8 @@
  *   The picture takes the place of the sky and the stars; the prisms and the light are drawn
  *   over it as ever, and the dither turns its 18-bit colors into the pins' six bits.
  *
- * Program 2, a directed show: pictures, sets of colors, and a script.
+ * Programs 2 and 7, a directed show: pictures, sets of colors, and a script.  (Two programs of
+ * the one kind, each with its own megabyte.)
  *   memory   up to 32 sets of 16 colors, set s in words 16 s .. 16 s + 15
  *   stream   up to four pictures like program 1's, at +000800h, +040800h, +080800h and +0C0800h
  *   +030000h the script: eight bytes for every frame, 4,096 frames (68 seconds), which then repeat.
@@ -57,7 +58,8 @@
  *   The two lookups take two clocks more than the light engine did, so the tunnel at a pixel is
  *   the one worked out for the raster position two clocks before (two pixels to the left).
  *
- * Program 5, sprites as the birds' bodies: a script as in program 2, and no stream.
+ * Programs 5 and 6, sprites as the birds' bodies: a script as in program 2, and no stream.  (Two
+ * programs of the one kind, each with its own megabyte: its own four bodies and its own script.)
  *   memory   all of it four bodies, each 32 texels square, four bits a texel (0: nothing here;
  *            1 to 15: a color of the PICO-8 palette, which is fixed in fp_frame.v), eight to a
  *            word, the first in the top nibble: word {body, row, the column's top two bits}.
@@ -123,7 +125,7 @@ module fp_player #(
     output wire [8:0]  script_center_y,
     output wire        star_half,           // the script slows the shooting stars to half speed
 
-    // ---- sprites (program 5)
+    // ---- sprites (programs 5 and 6)
     input  wire        near_sprite_there,   // the near plane has a texel for the pixel of a clock ago ...
     input  wire [8:0]  near_sprite_word,    // ... in this word of the memory ...
     input  wire [2:0]  near_sprite_place,   // ... this far into it
@@ -180,9 +182,10 @@ module fp_player #(
 
     wire        tunnel_fine   = program_select == 3'd4;       // the tunnel with the 64 x 64 wall in four colors
     wire        tunnel        = program_select == 3'd3 || tunnel_fine;
-    wire        sprites       = program_select == 3'd5;       // sprites in place of the prisms
-    wire        pictured      = program_select == 3'd1 || program_select == 3'd2;
-    wire        scripted      = program_select == 3'd2 || tunnel || sprites;
+    wire        sprites       = program_select == 3'd5 || program_select == 3'd6;     // bodies between the prisms' wings
+    wire        directed      = program_select == 3'd2 || program_select == 3'd7;     // pictures, sets of colors, a script
+    wire        pictured      = program_select == 3'd1 || directed;
+    wire        scripted      = directed || tunnel || sprites;
     wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
     reg  [63:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare, turn[11:0], bolts[11:0]}
     reg  [4:0]  script_left;                // nibbles of the block still to come
