@@ -43,7 +43,11 @@ shows = [simulated((program + n) % 8) for n in range(turns)]
 expected = {}                                                             # frame of the run -> what it should be
 for n, show in enumerate(shows):
     for number, fields in show.items():
-        if number < TURN or not cycle:
+        # The checker's frame 0 after the reset pin is a short one (reset parks the scan on the
+        # frame's last line, and the checker begins there).  After a change of program the
+        # checker has not been reset: the program's first frame is a whole one to it, and has
+        # no like in the simulation.  So a later program is compared from its frame 1.
+        if (number < TURN or not cycle) and not (n > 0 and number == 0):
             expected[n * TURN + number] = fields
 
 link = serial.Serial(port, 115200, timeout=0.5)

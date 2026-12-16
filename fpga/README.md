@@ -135,3 +135,13 @@ the simulation.  Vivado's timing missed by 0.65 ns at the slow corner on the
 same kind of path.  The bodies on the flash were then changed three times
 with `load_bodies.sh`, and the board's frames matched the simulation's after
 each.
+
+2026-12-16, with programs 6 and 7 and cycling in the chip (10,972 LUTs; Vivado's
+timing missed by 0.36 ns) and their megabytes on the flash at E00000h and
+F00000h: programs 6 and 7, 700 consecutive frames each, none differing from the
+simulation.  Cycling from program 6 (`make check-cycle PROGRAM=6`): 2,705
+consecutive frames with the sync timing right in every one, across the change
+of program at frame 2,048; program 6's first 700 frames and program 7's frames
+1 to 656 after the change, none differing.  (A later program's frame 0 is not
+compared: the checker has not been reset with the chip, so that frame is a
+whole one to it where the simulation's from reset is a short one.)
