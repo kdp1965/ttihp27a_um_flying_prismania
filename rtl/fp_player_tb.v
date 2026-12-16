@@ -29,7 +29,12 @@ module fp_player_tb #(
     end
     wire [3:0] sd_back = (delay == 2'd0) ? sd_seen : (delay == 2'd1) ? late_1 : (delay == 2'd2) ? late_2 : late_3;
 
+    // A hardened netlist has no parameters left to set: its turn is the chip's own 2,048 frames.
+`ifdef FP_GATES
+    tt_um_pettit_flying_prisms_fancy chip (
+`else
     tt_um_pettit_flying_prisms_fancy #(.CYCLE_BITS(CYCLE_BITS)) chip (
+`endif
         .ui_in   (ui_in),
         .uo_out  (uo_out),
         .uio_in  ({2'b11, sd_back[3], sd_back[2], 1'b0, sd_back[1], sd_back[0], 1'b1}),

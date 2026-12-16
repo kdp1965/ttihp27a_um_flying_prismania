@@ -94,7 +94,7 @@ check_gates: build/obj_gates/Vtt_um_pettit_flying_prisms_fancy
 # the part of the netlist the checks above do not reach (the flash reader, the SRAM, the gated
 # picture clock).  make check_player_gates NETLIST=../runs/<run>/final/nl/<top>.nl.v
 build/obj_player_gates/Vfp_player_tb: $(NETLIST) build/gate_cells.v fp_player_tb.v flash_model.v tb_top.cpp Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -Wno-PINMISSING -DFP_SRAM_MODEL --top-module fp_player_tb --Mdir build/obj_player_gates fp_player_tb.v flash_model.v $(NETLIST) build/gate_cells.v $(S)/fp_sram_512x32.v tb_top.cpp -CFLAGS "-DTT_TOP -DPLAYER_TB" > build/verilator_player_gates.log 2>&1 || (tail -40 build/verilator_player_gates.log; false)
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -Wno-PINMISSING -DFP_SRAM_MODEL -DFP_GATES --top-module fp_player_tb --Mdir build/obj_player_gates fp_player_tb.v flash_model.v $(NETLIST) build/gate_cells.v $(S)/fp_sram_512x32.v tb_top.cpp -CFLAGS "-DTT_TOP -DPLAYER_TB" > build/verilator_player_gates.log 2>&1 || (tail -40 build/verilator_player_gates.log; false)
 check_player_gates: build/obj_player_gates/Vfp_player_tb
 	$(PYTHON) check_player.py --gates
 
