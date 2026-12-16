@@ -71,6 +71,25 @@ from librelane.steps.step import CompositeStep  # noqa: E402
 from librelane.steps.openroad import DetailedPlacement  # noqa: E402
 
 
+# --- global placement with a cap on how tightly its routability mode may pack
+# the block (gpl_capped.tcl, which says why).  In place of the flow's own step:
+# meta.substituting_steps "OpenROAD.GlobalPlacement": "Project.CappedGlobalPlacement".
+from librelane.steps.openroad import GlobalPlacement  # noqa: E402
+
+
+@Step.factory.register()
+class CappedGlobalPlacement(GlobalPlacement):
+    id = "Project.CappedGlobalPlacement"
+    name = "Global Placement (routability mode held to a density)"
+
+    config_vars = GlobalPlacement.config_vars + [
+        Variable("PL_ROUTABILITY_MAX_DENSITY_PCT", Optional[Decimal], "The highest density the placer's routability mode may raise its target to; unset leaves OpenROAD's own 99%.", units="%"),
+    ]
+
+    def get_script_path(self):
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "gpl_capped.tcl")
+
+
 # --- placement keep-outs at the CFGMEM mouths (odb_keepouts.py): the rows just
 # outside each column's tile-facing edge, at the height of the gap between the
 # two macros of a pair, capped to a low cell density (or blocked) before global
