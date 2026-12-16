@@ -461,12 +461,22 @@ stands one pixel to the right of where its wings have it.
 sends a shooting star a second, with a second one close behind every fourth second, at half
 speed, falling to the left or to the right.
 
+**What a bird shows of its body.**  A bird is drawn only inside its box, and the boxes were
+made for prisms: one reaches less far down than a body does, and where two birds fly close
+together their boxes are cut back to a line between them.  So the lowest five or six rows of a
+body go missing whenever its bird sways downward, and body 1 loses its top three rows as well.
+`model/sprites/safe_area.txt` has, for each body, the texels that are always shown: about
+rows 0 to 25 (rows 3 to 26 for body 1), a little less toward one side because the birds tilt.
+`bodies_tool.py safe` works it out from the model's flock, and `bodies_tool.py check` says how
+much of a body lies outside it.  A shape that is to be seen whole is drawn 25 texels high, not
+32, and above the body's middle.
+
 **Limits.**  Bodies cannot fly over a stored picture or through the tunnel: those need the same
 memory and the same two reads.  Only programs 5 and 6 turn the bodies on.
 
 **Program 6** is the same kind of program with its own megabyte: four more bodies
 (`model/sprites/bodies6.txt`: a heart, a star, a smiling face and a ring with icing, drawn by
-a few lines of arithmetic as something to start from) and its own script
+a few lines of arithmetic as something to start from, inside what the birds always show) and its own script
 (`second_flock_show()`: the stars at their own speed, slow and fast, one every three quarters
 of a second).
 
@@ -617,8 +627,9 @@ nothing; `1` to `9` and `a` to `f` are the colors of the table under "Programs 5
 (`--sheet bodies6` works on program 6's file; without it, on program 5's.)
 
 | Command | What it does |
-|:----------------------------|:---------------------------------------------------|
-| `check` | Read the file and say what is in it |
+|:---------------------|:----------------------------------------------------------|
+| `check` | Read the file and say what is in it, and how much of each body lies where a bird's box cuts it at times |
+| `safe [OUT.png]` | Work out from the model's flock which texels of each body are always shown, and write `safe_area.txt` (a minute; it changes only if the flock does) |
 | `preview [OUT.png]` | The four bodies side by side, enlarged (default `out/bodies.png`) |
 | `export DIR` | Write `body0.png` to `body3.png`, 32 x 32, for a drawing program |
 | `import DIR` | Read them back into `bodies.txt` |

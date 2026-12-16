@@ -16,7 +16,15 @@
                                          paint with: the darkest color is 1, dark blue.  A body with no
                                          file there is left as it is.
     bodies_tool.py mirror FROM TO        make body TO the mirror image of body FROM (0..3)
-    bodies_tool.py check                 read bodies.txt and say what is in it
+    bodies_tool.py check                 read bodies.txt and say what is in it, and how much of each body lies
+                                         where a bird's box cuts it at times (see 'safe')
+    bodies_tool.py safe [OUT.png]        work out, from the model's flock, which texels of each body are always
+                                         shown, and write that to safe_area.txt (a minute).  A bird is drawn
+                                         only inside its box, which was made for a prism: it reaches less far
+                                         down than a body does, and where two birds fly close together their
+                                         boxes are cut back to a line between them.  A body's texels beyond its
+                                         birds' boxes go missing when the bird sways that way.  The file changes
+                                         only if the flock does.
 
 bodies.txt is 32 rows of 32 characters a body ('.' and the digits 1..9, a..f), which is as easy to edit
 in a text editor.  Its comment lines are kept by import and mirror.
@@ -51,10 +59,61 @@ def write(bodies):
     FILE.write_text("\n".join(out) + "\n")
 
 
+SAFE = here / "safe_area.txt"
+
+
+def always_shown(step=2):
+    """For each of the four bodies, the texels that are on the screen in every frame, on every bird
+    that wears the body: 4 x 32 x 32, True where always shown.
+
+    The model's own first stage says which bird has each pixel and where the pixel is in that bird's
+    space, sway and tilt and box and all; this looks at every 'step'th frame of the flock's 2,048."""
+    shown = np.ones((len(fancy.BIRDS), 32, 32), dtype=bool)
+    for frame in range(0, fancy.PERIOD, step):
+        for speed in (2, 3):                                        # the planes that wear bodies
+            hit, u, v, _, _, _, which = fancy.bird_space(speed, frame)
+            u, v = ((u + 256) & 511) - 256, ((v + 256) & 511) - 256
+            there = hit & (u >= -64) & (u < 64) & (v >= -64) & (v < 64)
+            seen = np.zeros_like(shown)
+            seen[which[there], (v[there] + 64) >> 2, (u[there] + 64) >> 2] = True
+            for index, b in enumerate(fancy.BIRDS):
+                if b["speed"] == speed:
+                    shown[index] &= seen[index]
+    wearers = [[i for i, b in enumerate(fancy.BIRDS) if b["speed"] in (2, 3) and i & 3 == body] for body in range(4)]
+    return np.array([np.logical_and.reduce([shown[i] for i in birds]) for birds in wearers]), wearers
+
+
+def read_safe():
+    """safe_area.txt as 4 x 32 x 32 booleans, or None if it has not been made."""
+    if not SAFE.exists():
+        return None
+    rows = [line for line in SAFE.read_text().splitlines() if line and not line.startswith("#")]
+    assert len(rows) == 128 and all(len(r) == 32 for r in rows), "safe_area.txt: four masks of 32 rows of 32"
+    return np.array([[c == "+" for c in row] for row in rows]).reshape(4, 32, 32)
+
+
 def main():
     command = sys.argv[1] if len(sys.argv) > 1 else "check"
     bodies = flash_image.sprite_sheet(SHEET)
     from PIL import Image
+    if command == "safe":
+        safe, wearers = always_shown()
+        text = ("# Which texels of each body are always shown ('+') and which a bird's box cuts off at times ('.').\n"
+                "# Made by  bodies_tool.py safe  from the model's flock; it is the same for bodies.txt and bodies6.txt,\n"
+                "# since a body is worn by the birds whose number's low two bits are the body's.\n")
+        for body in range(4):
+            rows = np.flatnonzero(safe[body].any(axis=1))
+            text += f"#\n# Body {body}, worn by birds {', '.join(map(str, wearers[body]))}: rows {rows[0]} to {rows[-1]} are shown in full or in part\n"
+            text += "\n".join("".join("+" if s else "." for s in row) for row in safe[body]) + "\n\n"
+        SAFE.write_text(text.rstrip("\n") + "\n")
+        print("written:", SAFE)
+        out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here.parent.parent / "out" / "safe_area.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        picture = np.zeros((32, 4 * 32 + 6, 3), np.uint8) + 60
+        for n in range(4):
+            picture[:, n * 34:n * 34 + 32] = np.where(safe[n][..., None], (200, 200, 200), (40, 20, 20))
+        Image.fromarray(picture).resize((picture.shape[1] * 10, 320), Image.NEAREST).save(out)
+        print("picture written to", out)
     if command == "preview":
         out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here.parent.parent / "out" / f"{SHEET}.png"
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -93,9 +152,15 @@ def main():
         bodies[target] = bodies[source][:, ::-1]
         write(bodies)
         print(f"body {target} is now the mirror image of body {source}")
+    safe = read_safe()
     for n in range(4):
         used = sorted(set(bodies[n].reshape(-1).tolist()) - {0})
         print(f"   body {n}: {int((bodies[n] > 0).sum())} of 1024 texels painted, in colors {' '.join(KINDS[c] for c in used)}")
+        if safe is not None:
+            cut = (bodies[n] > 0) & ~safe[n]
+            if cut.any():
+                rows = np.flatnonzero(cut.any(axis=1))
+                print(f"      {int(cut.sum())} of them where a bird's box cuts the body at times: in rows {rows[0]} to {rows[-1]} (safe_area.txt)")
 
 
 if __name__ == "__main__":
