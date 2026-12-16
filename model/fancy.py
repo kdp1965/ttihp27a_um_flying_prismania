@@ -243,6 +243,29 @@ def separate_boxes(birds):
                 changed = True
 separate_boxes(BIRDS)
 
+def body_squares(birds):
+    """Where a player's bodies are worn (planes 2 and 3), each bird has a second box: the square its
+    body can reach around its resting place.  A body is 64 bird-space pixels each way from the
+    bird's center, more than a prism's box allows below it, and more than a box cut back toward a
+    close neighbor allows at all.  A pixel in a body square is that bird's whatever the boxes say
+    (bird_space), so a body is whole wherever no other body square is in its way.
+
+    The square is 64 times the bird's size each way, the plane's sway, and what the tilt's shear
+    can add at the square's edge (3/16 of the reach).  Two squares of a plane must not overlap any
+    more than two boxes may: they are pulled back to a line between the birds in the same way."""
+    squares = []
+    for b in birds:
+        plane = PLANES[b["speed"]]
+        size = 64 / (b["inverse"] << plane["inverse_shift"])
+        sway_x = (64 >> plane["sway_x"]) + 2
+        sway_y = (64 >> plane["sway_flap"]) + (64 >> plane["sway_y"]) + 2
+        tilt = int(np.ceil(64 * size * 3 / 16))
+        half_x, half_y = int(np.ceil(64 * size)) + sway_x + tilt, int(np.ceil(64 * size)) + sway_y + tilt
+        squares.append(dict(b, left=half_x, right=half_x, top=half_y, bottom=half_y))
+    separate_boxes(squares)
+    return squares
+BODY_SQUARES = body_squares(BIRDS)
+
 def scroll(speed, frame):
     return ((5 * speed * frame) >> 4) % W, ((15 * speed * frame) >> 6) % H
 
@@ -297,21 +320,25 @@ def plus(du, dv, arm):
     """A small four-point glint: horizontal arm 'arm', vertical arm a little longer."""
     return ((dv == 0) & (np.abs(du) <= arm)) | ((du == 0) & (np.abs(dv) <= arm + (arm >> 2) + 1))
 
-def bird_space(speed, frame):
+def bird_space(speed, frame, bodies=False):
     """The first stage of a depth plane: for every pixel, whether one of the plane's birds has it
     in its box (hit), where the pixel is in that bird's space (u, v), where the bird is in its
     wing beat and in its pyramid's rocking (flap, spin), the bird's constants (sel), and its
-    number in the flock (which: -1 where there is none)."""
+    number in the flock (which: -1 where there is none).
+
+    With bodies (a player's sprites between the wings) a pixel goes first to the bird whose body
+    square covers it, and only then to the bird whose box does: body squares first."""
     plane = PLANES[speed]
     sx, sy = scroll(speed, frame)
     wx, wy = (X + sx) % W, (Y - sy) % H
     which = np.full((H, W), -1, dtype=np.int32)
-    for index, b in enumerate(BIRDS):                                   # box comparators on constants
-        if b["speed"] != speed:
-            continue
-        ddx = (wx - b["x0"] + W // 2) % W - W // 2
-        ddy = (wy - b["y0"] + H // 2) % H - H // 2
-        which = np.where((ddx >= -b["left"]) & (ddx <= b["right"]) & (ddy >= -b["top"]) & (ddy <= b["bottom"]), index, which)
+    for boxes in ((BIRDS, BODY_SQUARES) if bodies else (BIRDS,)):       # the later test has the pixel
+        for index, b in enumerate(boxes):                               # box comparators on constants
+            if b["speed"] != speed:
+                continue
+            ddx = (wx - b["x0"] + W // 2) % W - W // 2
+            ddy = (wy - b["y0"] + H // 2) % H - H // 2
+            which = np.where((ddx >= -b["left"]) & (ddx <= b["right"]) & (ddy >= -b["top"]) & (ddy <= b["bottom"]), index, which)
     hit = which >= 0
     first = next(i for i, b in enumerate(BIRDS) if b["speed"] == speed)
     sel = {k: np.array([b[k] for b in BIRDS], dtype=np.int32)[np.where(hit, which, first)] for k in BIRDS[0]}
@@ -334,9 +361,10 @@ def bird_plane(speed, frame, wings_only=False):
     This is what rtl/fp_bird_plane.v computes, operation for operation.
 
     With wings_only the pyramid and its glints are left out: the plane paints its wings alone,
-    for a player's sprite to be the body between them (composite_winged_sprites)."""
+    for a player's sprite to be the body between them (composite_sprites), and a pixel goes to
+    the bird whose body square covers it before the bird whose box does."""
     plane = PLANES[speed]
-    hit, u, v, flap, spin, sel, _ = bird_space(speed, frame)
+    hit, u, v, flap, spin, sel, _ = bird_space(speed, frame, bodies=wings_only)
 
     # Wings, mirrored about the bird's center line.
     if plane.get("wing_turns"):
@@ -415,10 +443,11 @@ def composite(speed, frame, color):
     blended = (color >> 2) + paint - (paint >> 2) if speed == 1 else paint
     color[...] = np.minimum(np.where(opaque[..., None], blended, color) + light, 63)
 
-# The colors of a player's bodies (program 5): the PICO-8 palette, a set made for small sprites
-# that drawing programs know.  As in PICO-8, color 0 is "nothing here".
+# The colors of a player's bodies (programs 5 and 6): the PICO-8 palette, a set made for small
+# sprites that drawing programs know, with one change.  As in PICO-8, color 0 is "nothing here",
+# which leaves PICO-8 no black to paint with; here color 5, its dark gray (#5f574f), is black.
 SPRITE_PALETTE = np.array([[0, 0, 0]] + [list(c6(c)) for c in
-    ['#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8',     #  1 dark blue, 2 dark purple, 3 dark green, 4 brown, 5 dark gray, 6 light gray, 7 white
+    ['#1d2b53', '#7e2553', '#008751', '#ab5236', '#000000', '#c2c3c7', '#fff1e8',     #  1 dark blue, 2 dark purple, 3 dark green, 4 brown, 5 black, 6 light gray, 7 white
      '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa']],   #  8 red, 9 orange, 10 yellow, 11 green, 12 blue, 13 lavender, 14 pink, 15 peach
     dtype=np.int32)
 
@@ -432,7 +461,7 @@ def sprite_texels(speed, frame, memory):
     A bird wears the body its number's low two bits name.
 
     The chip keeps nine bits of u and v, sign included, which is all a bird's box can hold."""
-    hit, u, v, _, _, _, which = bird_space(speed, frame)
+    hit, u, v, _, _, _, which = bird_space(speed, frame, bodies=True)
     u, v = ((u + 256) & 511) - 256, ((v + 256) & 511) - 256
     there = hit & (u >= -64) & (u < 64) & (v >= -64) & (v < 64)
     column, row = ((u + 64) >> 2) & 31, ((v + 64) >> 2) & 31

@@ -61,8 +61,8 @@
  * Programs 5 and 6, sprites as the birds' bodies: a script as in program 2, and no stream.  (Two
  * programs of the one kind, each with its own megabyte: its own four bodies and its own script.)
  *   memory   all of it four bodies, each 32 texels square, four bits a texel (0: nothing here;
- *            1 to 15: a color of the PICO-8 palette, which is fixed in fp_frame.v), eight to a
- *            word, the first in the top nibble: word {body, row, the column's top two bits}.
+ *            1 to 15: a color fixed in fp_frame.v, the PICO-8 palette with 5 made black), eight
+ *            to a word, the first in the top nibble: word {body, row, the column's top two bits}.
  *   The near and the middle plane paint their wings and leave the pyramid out, and a body is
  *   laid over the wings where the pyramid was (fp_frame.v says how a pixel finds its texel),
  *   each bird in the body its number's low two bits name; the far plane is left out.  The memory's two reads a pixel are one for each plane, so there is none left

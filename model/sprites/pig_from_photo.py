@@ -3,7 +3,7 @@
     pig_from_photo.py PHOTO OUT.txt [PREVIEW.png]
 
 The body is written as 32 rows of 32 characters: '.' nothing, and a hexadecimal digit 1..f for a
-color of the palette (fancy.SPRITE_PALETTE: the PICO-8 colors).
+color of the palette (fancy.SPRITE_PALETTE: the PICO-8 colors, but for 5, which is black).
 
 A photo's colors alone do not part the pig from the finger it stands on and the room behind it,
 so where the pig is, and where its snout, legs and tail are, is read off the picture as ellipses.

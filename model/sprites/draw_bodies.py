@@ -1,7 +1,8 @@
 """Put together the four bodies the birds wear in program 5, each 32 x 32 texels, as text.
 
-    '.' nothing, and a hexadecimal digit 1..f for a color of the PICO-8 palette (fancy.SPRITE_PALETTE):
-    1 dark blue   2 dark purple   3 dark green   4 brown    5 dark gray   6 light gray   7 white   8 red
+    '.' nothing, and a hexadecimal digit 1..f for a color of the palette (fancy.SPRITE_PALETTE: PICO-8's,
+    but for 5, which is black here):
+    1 dark blue   2 dark purple   3 dark green   4 brown    5 black       6 light gray   7 white   8 red
     9 orange      a yellow        b green        c blue     d lavender    e pink         f peach
 
 A body goes between a prism's own wings, which are a mirrored pair seen from the front.  A texel

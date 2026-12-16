@@ -9,7 +9,8 @@
  * screen and wraps around.  Nothing is stored per frame.  For the pixel being drawn the module
  *
  *   1. finds the pixel's place in the world                           (the scroll)
- *   2. finds the bird whose box covers that place, if any             (fp_bird_select_N)
+ *   2. finds the bird whose box covers that place, if any             (fp_bird_select_N);
+ *      when the birds wear a player's bodies, the bird whose body square does, first
  *   3. moves into that bird's own coordinates, "bird space": the offset from the bird's
  *      center, less its sway, divided by its size, turned by a few degrees of tilt
  *   4. paints the wings from a wing picture and the pyramid from four edge equations.
@@ -138,7 +139,8 @@ module fp_bird_plane #(
     // wings, its tilt and its sway.  The boxes of one plane do not overlap (the model trims them
     // where two birds are close), so a world position belongs to at most one bird.  The select
     // module is a set of comparators against constants: it says whether a box covers this
-    // position ('hit') and hands over that bird's constants:
+    // position ('hit') and hands over that bird's constants (all 0 where there is no hit, which
+    // nothing below uses: whatever is drawn or flagged is gated by the hit):
     //
     //   number     its place in the flock, 0..17
     //   x0, y0     the center of the bird at rest, in the world
@@ -149,6 +151,10 @@ module fp_bird_plane #(
     //   turn       how fast its pyramid rocks: one of four rates
     //
     // There is one select module per plane because each plane has its own birds.
+    //
+    // A plane whose birds wear a player's bodies (wings_only) gives a position first to the bird
+    // whose body square covers it: a body reaches farther below a bird than its prism does, and
+    // the boxes were made for prisms (see fp_bird_select.v).  The far plane wears none.
     wire       hit_now;                     // a bird's box covers this pixel
     wire [4:0] bird_number;
     wire [9:0] bird_x0;
@@ -178,6 +184,7 @@ module fp_bird_plane #(
             fp_bird_select_2 select (
                 .world_x (world_x),
                 .world_y (world_y),
+                .bodies  (wings_only),
                 .hit     (hit_now),
                 .number  (bird_number),
                 .x0      (bird_x0),
@@ -192,6 +199,7 @@ module fp_bird_plane #(
             fp_bird_select_3 select (
                 .world_x (world_x),
                 .world_y (world_y),
+                .bodies  (wings_only),
                 .hit     (hit_now),
                 .number  (bird_number),
                 .x0      (bird_x0),

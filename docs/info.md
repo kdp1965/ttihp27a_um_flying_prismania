@@ -148,7 +148,8 @@ delayed alike, which a monitor cannot see.
 
 All the birds of one depth live in a 640 x 480 world that slides left and down under the screen
 and wraps around.  For the pixel being drawn the plane finds its place in that world, finds the
-bird whose box covers the place, and moves into that bird's own coordinates ("bird space"): the
+bird whose box covers the place (or, where the birds wear a player's bodies, whose body square
+does), and moves into that bird's own coordinates ("bird space"): the
 offset from the bird's center, less its sway, divided by its size, turned by a few degrees of
 tilt.  There the wings are a lookup in one of five wing pictures and the pyramid is four edge
 equations.
@@ -438,7 +439,8 @@ The flock has 18 birds: numbers 0 to 6 are the far plane (not drawn), 7 to 12 th
 
 **The colors are fixed.**  A texel's four bits name a color directly (the table is
 `body_color` in `src/fp_frame.v`): the PICO-8 palette, with color 0 "nothing here" as it is for
-a sprite in PICO-8.  There is no black to paint with; the darkest color is 1.
+a sprite in PICO-8, and one change.  PICO-8's black is its color 0, which leaves a sprite no
+black to paint with; so here color 5, PICO-8's dark gray (`#5f574f`), is black.
 
 | Texel | Color | Hex | Texel | Color | Hex |
 |:--------|:-----------------|:-------------|:---------|:------------|:-------------|
@@ -447,14 +449,13 @@ a sprite in PICO-8.  There is no black to paint with; the darkest color is 1.
 | 2 | dark purple | `#7e2553` | 10 (`a`) | yellow | `#ffec27` |
 | 3 | dark green | `#008751` | 11 (`b`) | green | `#00e436` |
 | 4 | brown | `#ab5236` | 12 (`c`) | blue | `#29adff` |
-| 5 | dark gray | `#5f574f` | 13 (`d`) | lavender | `#83769c` |
+| 5 | black | `#000000` | 13 (`d`) | lavender | `#83769c` |
 | 6 | light gray | `#c2c3c7` | 14 (`e`) | pink | `#ff77a8` |
 | 7 | white | `#fff1e8` | 15 (`f`) | peach | `#ffccaa` |
 
 (Each is rounded to six bits a channel and dithered to the pins like every other color, so what
-the screen shows is close to the PICO-8 color and not it: dark gray comes out as a flat
-`#555555`, white as `#fffff4`.  `model/sprites/bodies.gpl` is a GIMP palette of the sixteen as
-displayed.)
+the screen shows is close to the PICO-8 color and not it: dark blue comes out as `#103055`,
+white as `#fffff4`.  `model/sprites/bodies.gpl` is a GIMP palette of the colors as displayed.)
 
 **Timing.**  The lookups take a pixel clock more than the wings' painting does, so a body
 stands one pixel to the right of where its wings have it.
@@ -464,15 +465,26 @@ stands one pixel to the right of where its wings have it.
 sends a shooting star a second, with a second one close behind every fourth second, at half
 speed, falling to the left or to the right.
 
-**What a bird shows of its body.**  A bird is drawn only inside its box, and the boxes were
-made for prisms: one reaches less far down than a body does, and where two birds fly close
-together their boxes are cut back to a line between them.  So the lowest five or six rows of a
-body go missing whenever its bird sways downward, and body 1 loses its top three rows as well.
-`model/sprites/safe_area.txt` has, for each body, the texels that are always shown: about
-rows 0 to 25 (rows 3 to 26 for body 1), a little less toward one side because the birds tilt.
-`bodies_tool.py safe` works it out from the model's flock, and `bodies_tool.py check` says how
-much of a body lies outside it.  A shape that is to be seen whole is drawn 25 texels high, not
-32, and above the body's middle.
+**Body squares first.**  A plane gives each pixel to one bird, by a box test, and the boxes
+were made for prisms: a box reaches 52 bird-space pixels below its bird where a body reaches
+64, and where two birds fly close together their boxes are cut back to a line between them.
+Drawn by the boxes alone, a body would lose its lowest rows whenever its bird swayed downward.
+So a bird of the middle or the near plane has a second box, its *body square*: 64 pixels at
+its size each way from its resting place, with room for its sway and its tilt.  While the birds
+wear bodies, a pixel inside a body square is that bird's, whatever the boxes say; only a pixel
+in no body square goes to the bird whose box covers it.  The square tests are constants in
+`src/fp_bird_select.v` like the box tests (`body_squares()` in the model), looked at only in
+programs 5 and 6: the prisms' own picture is not changed by them.
+
+What it means on the screen: a body is whole wherever no other body of its plane is in the way,
+and it lies over a neighbor's wing tip where the two are close (the neighbor's wing ends at the
+square's edge).  Two body squares of one plane may not overlap either, and where two would,
+they are cut back to a line between the birds.  That happens only between near-plane birds,
+and costs a body a few texels in its corners at the times its bird sways that way.
+`model/sprites/safe_area.txt` has, for each body, the texels that are shown in every frame on
+every bird that wears it: all 1,024 of body 2, all but 6 and 9 corner texels of bodies 0 and 3,
+and all but 61 of body 1, in its four corners.  `bodies_tool.py safe` works that out from the
+model's flock, and `bodies_tool.py check` says how much of what is painted lies outside it.
 
 **Limits.**  Bodies cannot fly over a stored picture or through the tunnel: those need the same
 memory and the same two reads.  Only programs 5 and 6 turn the bodies on.
@@ -631,20 +643,23 @@ nothing; `1` to `9` and `a` to `f` are the colors of the table under "Programs 5
 
 | Command | What it does |
 |:-------------------|:------------------------------------------------------------|
-| `check` | Read the file and say what is in it, and how much of each body lies where a bird's box cuts it at times |
+| `check` | Read the file and say what is in it, and how much of each body lies where a neighbor's body square cuts it at times |
 | `safe [OUT.png]` | Work out from the model's flock which texels of each body are always shown, and write `safe_area.txt` (a minute; it changes only if the flock does) |
-| `palette [OUT.gpl]` | Write the sixteen colors as a GIMP palette, each as the screen shows it after the dither (default `model/sprites/bodies.gpl`).  A picture painted with it imports as the same sixteen numbers |
+| `palette [OUT.gpl]` | Write the colors as a GIMP palette, each as the screen shows it after the dither (default `model/sprites/bodies.gpl`).  Sixteen entries, an entry's place its color's number; entry 0 is black like entry 5 and imports as color 5.  A picture turned to indexed color with it imports as the same numbers |
 | `preview [OUT.png]` | The four bodies side by side, enlarged (default `out/bodies.png`) |
 | `export DIR` | Write `body0.png` to `body3.png`, 32 x 32, for a drawing program |
 | `import DIR` | Read them back into `bodies.txt` |
 | `mirror FROM TO` | Make body `TO` the mirror image of body `FROM` |
 
 **Export** writes each body in the palette's colors, see-through where there is nothing.
-**Import** takes each pixel to the nearest of PICO-8's sixteen colors; black (color 0) and any
-pixel more than half see-through become "nothing here".  So a picture can be saved with a
-see-through background or a black one.  A very dark pixel, nearer black than dark blue, comes
-in as nothing: use dark blue itself for a dark line.  A body with no file in the directory is
-left as it is, and the file's comment lines are kept.
+**Import** goes by each pixel's color and its alpha, whether the PNG is saved as RGB or as
+indexed color: a pixel more than half see-through becomes "nothing here", and any other the
+nearest of the fifteen colors.  Black is one of them (color 5), so a picture's background has
+to be see-through, not black: a black pixel is painted black.  In GIMP, give the layer an alpha
+channel, erase where nothing is to be, and (if wanted) turn the picture to indexed color with
+`bodies.gpl` as the palette; its entry 0 is black too, so nothing is pushed toward another
+dark color, and both blacks come in as color 5.  A body with no file in the directory is left
+as it is, and the file's comment lines are kept.
 
 A row of the wrong length or a character that is not in the legend is reported by body and row.
 

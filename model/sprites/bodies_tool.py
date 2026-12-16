@@ -4,33 +4,37 @@
     bodies_tool.py --sheet bodies6 ...   the same on program 6's bodies (bodies6.txt); without it,
                                          program 5's (bodies.txt).  It goes before the command.
 
-    bodies_tool.py preview [OUT.png]     the four bodies side by side, ten times enlarged, on the sky's
-                                         dark blue (default: out/bodies.png in the project, or out/<sheet>.png)
+    bodies_tool.py preview [OUT.png]     the four bodies side by side, ten times enlarged, on gray checks where
+                                         nothing is, as a drawing program shows see-through (default:
+                                         out/bodies.png in the project, or out/<sheet>.png)
     bodies_tool.py export DIR            each body as DIR/body0.png .. body3.png: 32 x 32 pixels in the
-                                         palette's colors, see-through (and black) where nothing is, for a
-                                         drawing program
+                                         palette's colors, see-through where nothing is, for a drawing program
     bodies_tool.py import DIR            the other way: read DIR/body0.png .. body3.png back into bodies.txt.
-                                         A pixel becomes the nearest of PICO-8's sixteen colors, and its
-                                         color 0, black, is "nothing here", as it is for a sprite in PICO-8;
-                                         so is a pixel more than half see-through.  There is no black to
-                                         paint with: the darkest color is 1, dark blue.  A body with no
-                                         file there is left as it is.
+                                         A pixel more than half see-through is "nothing here"; any other
+                                         becomes the nearest of the fifteen colors.  Black is one of them
+                                         (color 5), so a picture's background must be see-through, not
+                                         black: a black pixel is painted black.  A body with no file there
+                                         is left as it is.
     bodies_tool.py mirror FROM TO        make body TO the mirror image of body FROM (0..3)
     bodies_tool.py check                 read bodies.txt and say what is in it, and how much of each body lies
-                                         where a bird's box cuts it at times (see 'safe')
-    bodies_tool.py palette [OUT.gpl]     write the sixteen colors as a GIMP palette (default: bodies.gpl beside this
+                                         where a neighbor's body cuts it at times (see 'safe')
+    bodies_tool.py palette [OUT.gpl]     write the colors as a GIMP palette (default: bodies.gpl beside this
                                          file): each as the screen shows it, which is not quite the PICO-8 color.
                                          The pins have four levels a channel, and the chip's dither mixes two of
                                          them over a 4 x 4 pattern; the palette's color is that pattern's mean.
-                                         Painted with these, a picture comes back through 'import' as the same
-                                         sixteen numbers.
+                                         Sixteen entries, so that an entry's place is its color's number; entry 0
+                                         is black like entry 5 and comes back as color 5.  "Nothing here" is not
+                                         a color of the palette: it is the picture's see-through (alpha).  A
+                                         picture turned to indexed color with this palette comes back through
+                                         'import' as the same numbers.
     bodies_tool.py safe [OUT.png]        work out, from the model's flock, which texels of each body are always
-                                         shown, and write that to safe_area.txt (a minute).  A bird is drawn
-                                         only inside its box, which was made for a prism: it reaches less far
-                                         down than a body does, and where two birds fly close together their
-                                         boxes are cut back to a line between them.  A body's texels beyond its
-                                         birds' boxes go missing when the bird sways that way.  The file changes
-                                         only if the flock does.
+                                         shown, and write that to safe_area.txt (a minute).  Where the birds wear
+                                         bodies, a pixel goes first to the bird whose body square covers it, so a
+                                         body is whole wherever no other body of its plane is in the way; where
+                                         two birds of a plane fly so close that their body squares would overlap,
+                                         the squares are cut back to a line between them, and a body's texels
+                                         beyond that line go missing when the bird sways that way.  The file
+                                         changes only if the flock does.
 
 bodies.txt is 32 rows of 32 characters a body ('.' and the digits 1..9, a..f), which is as easy to edit
 in a text editor.  Its comment lines are kept by import and mirror.
@@ -66,8 +70,15 @@ def write(bodies):
 
 
 SAFE = here / "safe_area.txt"
-flash_hex = [None, "1d2b53", "7e2553", "008751", "ab5236", "5f574f", "c2c3c7", "fff1e8",       # the PICO-8 palette itself
-             "ff004d", "ffa300", "ffec27", "00e436", "29adff", "83769c", "ff77a8", "ffccaa"]
+flash_hex = [None, "1d2b53", "7e2553", "008751", "ab5236", "000000", "c2c3c7", "fff1e8",       # the PICO-8 palette itself, but for 5:
+             "ff004d", "ffa300", "ffec27", "00e436", "29adff", "83769c", "ff77a8", "ffccaa"]       # black, where PICO-8 has a dark gray (#5f574f)
+
+
+def nearest_color(rgb):
+    """The number, 1..15, of the color nearest each pixel of rgb (..., 3) on a screen's 0..255.
+    Never 0: "nothing here" is not a color (its black is color 5's)."""
+    apart = ((np.asarray(rgb, dtype=np.int32)[..., None, :] - SHOWN[1:].astype(np.int32)) ** 2).sum(axis=-1)
+    return 1 + np.argmin(apart, axis=-1)
 
 
 def always_shown(step=2):
@@ -75,11 +86,11 @@ def always_shown(step=2):
     that wears the body: 4 x 32 x 32, True where always shown.
 
     The model's own first stage says which bird has each pixel and where the pixel is in that bird's
-    space, sway and tilt and box and all; this looks at every 'step'th frame of the flock's 2,048."""
+    space, sway and tilt and body square and all; this looks at every 'step'th frame of the flock's 2,048."""
     shown = np.ones((len(fancy.BIRDS), 32, 32), dtype=bool)
     for frame in range(0, fancy.PERIOD, step):
         for speed in (2, 3):                                        # the planes that wear bodies
-            hit, u, v, _, _, _, which = fancy.bird_space(speed, frame)
+            hit, u, v, _, _, _, which = fancy.bird_space(speed, frame, bodies=True)
             u, v = ((u + 256) & 511) - 256, ((v + 256) & 511) - 256
             there = hit & (u >= -64) & (u < 64) & (v >= -64) & (v < 64)
             seen = np.zeros_like(shown)
@@ -106,14 +117,19 @@ def main():
     from PIL import Image
     if command == "palette":
         out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here / "bodies.gpl"
-        names = ["nothing here (see-through)", "dark blue", "dark purple", "dark green", "brown", "dark gray", "light gray", "white",
+        names = ["black too: it is color 5 (nothing here is see-through, not a color)", "dark blue", "dark purple", "dark green", "brown", "black", "light gray", "white",
                  "red", "orange", "yellow", "green", "blue", "lavender", "pink", "peach"]
         lines = ["GIMP Palette", "Name: Flying Prisms bodies, as displayed", "Columns: 8",
-                 "# The sixteen colors of the birds' bodies as the chip shows them on a VGA monitor.",
-                 "# The chip holds each PICO-8 color at six bits a channel; the pins have two bits a channel, and an",
-                 "# ordered 4 x 4 dither mixes the two nearest of the four levels (0, 85, 170, 255).  Each entry is the",
-                 "# mean of that pattern, which is what the eye sees.  Entry 0 is not a color: a texel 0 shows the",
-                 "# wings and the sky.  Made by  bodies_tool.py palette  from model/fancy.py.",
+                 "# The fifteen colors of the birds' bodies as the chip shows them on a VGA monitor: the PICO-8",
+                 "# palette, but for 5, which is black here (PICO-8 has a dark gray there, #5f574f, and no black to",
+                 "# paint with).  The chip holds each color at six bits a channel; the pins have two bits a channel,",
+                 "# and an ordered 4 x 4 dither mixes the two nearest of the four levels (0, 85, 170, 255).  Each",
+                 "# entry is the mean of that pattern, which is what the eye sees.",
+                 "#",
+                 "# Sixteen entries, so that an entry's place is its color's number.  Entry 0 is black, the same as",
+                 "# entry 5, and bodies_tool.py import reads either as color 5.  Texel 0, \"nothing here\" (the wings",
+                 "# and the sky show), is not a color: it is where the picture is see-through (its alpha), so erase",
+                 "# for it.  Made by  bodies_tool.py palette  from model/fancy.py.",
                  "#"]
         nominal = fancy.SPRITE_PALETTE * 255 // 63
         colors, notes = [], []
@@ -122,16 +138,16 @@ def main():
             r, g, b = (int(round(v)) for v in levels.mean(axis=0) * 85)
             mix = " ".join("/".join(str(85 * v) for v in sorted(set(levels[:, c].tolist()))) for c in range(3))
             colors.append(f"{r:3d} {g:3d} {b:3d}\t{n:2d} {KINDS[n]} {names[n]}")
-            notes.append(f"#   {n:2d}  PICO-8 #{flash_hex[n] or '000000'}  held as #{''.join('%02x' % int(v) for v in nominal[n])}  shown as #{r:02x}{g:02x}{b:02x}  (red, green, blue levels: {mix})")
-            if n:
-                assert ((nominal.astype(int) - np.array([r, g, b])) ** 2).sum(axis=1).argmin() == n, f"color {n} as displayed is nearer another color"
+            notes.append(f"#   {n:2d}  meant as #{flash_hex[n] or '000000'}  held as #{''.join('%02x' % int(v) for v in nominal[n])}  shown as #{r:02x}{g:02x}{b:02x}  (red, green, blue levels: {mix})")
+            assert nearest_color(np.array([r, g, b])) == (n or 5), f"color {n} as displayed is nearer another color"
         lines += notes + ["#"] + colors                     # every comment before the first color: some readers want that
         out.write_text("\n".join(lines) + "\n")
         print("palette written to", out)
         return
     if command == "safe":
         safe, wearers = always_shown()
-        text = ("# Which texels of each body are always shown ('+') and which a bird's box cuts off at times ('.').\n"
+        text = ("# Which texels of each body are always shown ('+') and which are cut off at times ('.'), where two birds\n"
+                "# of a plane fly so close that their body squares meet (fancy.body_squares).\n"
                 "# Made by  bodies_tool.py safe  from the model's flock; it is the same for bodies.txt and bodies6.txt,\n"
                 "# since a body is worn by the birds whose number's low two bits are the body's.\n")
         for body in range(4):
@@ -150,11 +166,13 @@ def main():
     if command == "preview":
         out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here.parent.parent / "out" / f"{SHEET}.png"
         out.parent.mkdir(parents=True, exist_ok=True)
-        colors = SHOWN.copy()
-        colors[0] = (10, 12, 40)
+        # Nothing here: gray checks, two texels to a check, as a drawing program shows see-through.
+        # (Black is a color now, and so is dark blue: a dark plain background would hide both.)
+        rows, columns = np.mgrid[0:32, 0:32]
+        checks = np.where((((rows >> 1) + (columns >> 1)) & 1)[..., None], (118, 118, 118), (96, 96, 96)).astype(np.uint8)
         picture = np.zeros((32, 4 * 32 + 6, 3), np.uint8) + 60
         for n in range(4):
-            picture[:, n * 34:n * 34 + 32] = colors[bodies[n]]
+            picture[:, n * 34:n * 34 + 32] = np.where((bodies[n] > 0)[..., None], SHOWN[bodies[n]], checks)
         Image.fromarray(picture).resize((picture.shape[1] * 10, 320), Image.NEAREST).save(out)
         print("preview written to", out)
     elif command == "export":
@@ -175,9 +193,8 @@ def main():
             image = Image.open(path).convert("RGBA")
             assert image.size == (32, 32), f"{path}: {image.size[0]} x {image.size[1]} pixels, not 32 x 32"
             rgba = np.array(image).astype(np.int32)
-            # SHOWN[0] is black, PICO-8's color 0: the nearest of all sixteen, and 0 is "nothing here".
-            apart = ((rgba[:, :, None, :3] - SHOWN[None, None, :, :].astype(np.int32)) ** 2).sum(axis=-1)
-            bodies[n] = np.where(rgba[..., 3] < 128, 0, np.argmin(apart, axis=-1))
+            # See-through is "nothing here"; everything else is a color, black among them (color 5).
+            bodies[n] = np.where(rgba[..., 3] < 128, 0, nearest_color(rgba[..., :3]))
             print(f"body {n} read from {path}")
         write(bodies)
     elif command == "mirror":
@@ -193,7 +210,7 @@ def main():
             cut = (bodies[n] > 0) & ~safe[n]
             if cut.any():
                 rows = np.flatnonzero(cut.any(axis=1))
-                print(f"      {int(cut.sum())} of them where a bird's box cuts the body at times: in rows {rows[0]} to {rows[-1]} (safe_area.txt)")
+                print(f"      {int(cut.sum())} of them where a neighbor's body cuts this one at times: in rows {rows[0]} to {rows[-1]} (safe_area.txt)")
 
 
 if __name__ == "__main__":

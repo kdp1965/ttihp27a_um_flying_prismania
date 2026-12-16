@@ -56,7 +56,9 @@ Everything the player shows is data on the flash, made by `model/flash_image.py`
 
 - **The birds' bodies** (programs 5 and 6) are `model/sprites/bodies.txt` and `bodies6.txt`, each four pictures of 32 x 32
   characters that can be edited in a text editor, or as PNGs with
-  `model/sprites/bodies_tool.py export` and `import`.
+  `model/sprites/bodies_tool.py export` and `import`.  A body has fifteen fixed colors, black
+  among them, and is see-through (alpha) where there is nothing; `model/sprites/bodies.gpl` is
+  the palette for GIMP.
 
   ![The four bodies](docs/bodies.png)
 

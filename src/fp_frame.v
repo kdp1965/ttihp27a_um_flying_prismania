@@ -285,6 +285,8 @@ module fp_frame (
 
     // A texel's color.  The fifteen are the PICO-8 palette's (a set made for small sprites,
     // which drawing programs know), six bits a channel; as in PICO-8, color 0 is "nothing here".
+    // That leaves PICO-8 no black to paint with, so one color is changed: 5, its dark gray
+    // (#5f574f), is black here.
     function automatic [17:0] body_color(input [3:0] texel);
         begin
             case (texel)
@@ -292,7 +294,7 @@ module fp_frame (
                 4'd2:    body_color = 18'h1f255;      // dark purple  #7e2553
                 4'd3:    body_color = 18'h00854;      // dark green   #008751
                 4'd4:    body_color = 18'h2a50d;      // brown        #ab5236
-                4'd5:    body_color = 18'h17554;      // dark gray    #5f574f
+                4'd5:    body_color = 18'h00000;      // black        #000000 (PICO-8: dark gray)
                 4'd6:    body_color = 18'h30c31;      // light gray   #c2c3c7
                 4'd7:    body_color = 18'h3ff39;      // white        #fff1e8
                 4'd8:    body_color = 18'h3f013;      // red          #ff004d
