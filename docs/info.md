@@ -451,7 +451,10 @@ a sprite in PICO-8.  There is no black to paint with; the darkest color is 1.
 | 6 | light gray | `#c2c3c7` | 14 (`e`) | pink | `#ff77a8` |
 | 7 | white | `#fff1e8` | 15 (`f`) | peach | `#ffccaa` |
 
-(Each is rounded to six bits a channel and dithered to the pins like every other color.)
+(Each is rounded to six bits a channel and dithered to the pins like every other color, so what
+the screen shows is close to the PICO-8 color and not it: dark gray comes out as a flat
+`#555555`, white as `#fffff4`.  `model/sprites/bodies.gpl` is a GIMP palette of the sixteen as
+displayed.)
 
 **Timing.**  The lookups take a pixel clock more than the wings' painting does, so a body
 stands one pixel to the right of where its wings have it.
@@ -627,9 +630,10 @@ nothing; `1` to `9` and `a` to `f` are the colors of the table under "Programs 5
 (`--sheet bodies6` works on program 6's file; without it, on program 5's.)
 
 | Command | What it does |
-|:---------------------|:----------------------------------------------------------|
+|:-------------------|:------------------------------------------------------------|
 | `check` | Read the file and say what is in it, and how much of each body lies where a bird's box cuts it at times |
 | `safe [OUT.png]` | Work out from the model's flock which texels of each body are always shown, and write `safe_area.txt` (a minute; it changes only if the flock does) |
+| `palette [OUT.gpl]` | Write the sixteen colors as a GIMP palette, each as the screen shows it after the dither (default `model/sprites/bodies.gpl`).  A picture painted with it imports as the same sixteen numbers |
 | `preview [OUT.png]` | The four bodies side by side, enlarged (default `out/bodies.png`) |
 | `export DIR` | Write `body0.png` to `body3.png`, 32 x 32, for a drawing program |
 | `import DIR` | Read them back into `bodies.txt` |

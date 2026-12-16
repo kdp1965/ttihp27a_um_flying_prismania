@@ -1,0 +1,42 @@
+GIMP Palette
+Name: Flying Prisms bodies, as displayed
+Columns: 8
+# The sixteen colors of the birds' bodies as the chip shows them on a VGA monitor.
+# The chip holds each PICO-8 color at six bits a channel; the pins have two bits a channel, and an
+# ordered 4 x 4 dither mixes the two nearest of the four levels (0, 85, 170, 255).  Each entry is the
+# mean of that pattern, which is what the eye sees.  Entry 0 is not a color: a texel 0 shows the
+# wings and the sky.  Made by  bodies_tool.py palette  from model/fancy.py.
+#
+#    0  PICO-8 #000000  held as #000000  shown as #000000  (red, green, blue levels: 0 0 0)
+#    1  PICO-8 #1d2b53  held as #1c2c55  shown as #103055  (red, green, blue levels: 0/85 0/85 85)
+#    2  PICO-8 #7e2553  held as #7d2455  shown as #7a2055  (red, green, blue levels: 85/170 0/85 85)
+#    3  PICO-8 #008751  held as #008550  shown as #008a55  (red, green, blue levels: 0 85/170 85)
+#    4  PICO-8 #ab5236  held as #aa5034  shown as #aa553a  (red, green, blue levels: 170 85 0/85)
+#    5  PICO-8 #5f574f  held as #5d5550  shown as #555555  (red, green, blue levels: 85 85 85)
+#    6  PICO-8 #c2c3c7  held as #c2c2c6  shown as #b5b5ba  (red, green, blue levels: 170/255 170/255 170/255)
+#    7  PICO-8 #fff1e8  held as #fff2e6  shown as #fffff4  (red, green, blue levels: 255 255 170/255)
+#    8  PICO-8 #ff004d  held as #ff004c  shown as #ff0055  (red, green, blue levels: 255 0 85)
+#    9  PICO-8 #ffa300  held as #ffa100  shown as #ffaa00  (red, green, blue levels: 255 170 0)
+#   10  PICO-8 #ffec27  held as #ffea28  shown as #fffa25  (red, green, blue levels: 255 170/255 0/85)
+#   11  PICO-8 #00e436  held as #00e234  shown as #00ef3a  (red, green, blue levels: 0 170/255 0/85)
+#   12  PICO-8 #29adff  held as #28aeff  shown as #25aaff  (red, green, blue levels: 0/85 170 255)
+#   13  PICO-8 #83769c  held as #81759d  shown as #8570aa  (red, green, blue levels: 85/170 85/170 170)
+#   14  PICO-8 #ff77a8  held as #ff75aa  shown as #ff70aa  (red, green, blue levels: 255 85/170 170)
+#   15  PICO-8 #ffccaa  held as #ffcaaa  shown as #ffc5aa  (red, green, blue levels: 255 170/255 170)
+#
+  0   0   0	 0 . nothing here (see-through)
+ 16  48  85	 1 1 dark blue
+122  32  85	 2 2 dark purple
+  0 138  85	 3 3 dark green
+170  85  58	 4 4 brown
+ 85  85  85	 5 5 dark gray
+181 181 186	 6 6 light gray
+255 255 244	 7 7 white
+255   0  85	 8 8 red
+255 170   0	 9 9 orange
+255 250  37	10 a yellow
+  0 239  58	11 b green
+ 37 170 255	12 c blue
+133 112 170	13 d lavender
+255 112 170	14 e pink
+255 197 170	15 f peach

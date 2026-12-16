@@ -18,6 +18,12 @@
     bodies_tool.py mirror FROM TO        make body TO the mirror image of body FROM (0..3)
     bodies_tool.py check                 read bodies.txt and say what is in it, and how much of each body lies
                                          where a bird's box cuts it at times (see 'safe')
+    bodies_tool.py palette [OUT.gpl]     write the sixteen colors as a GIMP palette (default: bodies.gpl beside this
+                                         file): each as the screen shows it, which is not quite the PICO-8 color.
+                                         The pins have four levels a channel, and the chip's dither mixes two of
+                                         them over a 4 x 4 pattern; the palette's color is that pattern's mean.
+                                         Painted with these, a picture comes back through 'import' as the same
+                                         sixteen numbers.
     bodies_tool.py safe [OUT.png]        work out, from the model's flock, which texels of each body are always
                                          shown, and write that to safe_area.txt (a minute).  A bird is drawn
                                          only inside its box, which was made for a prism: it reaches less far
@@ -60,6 +66,8 @@ def write(bodies):
 
 
 SAFE = here / "safe_area.txt"
+flash_hex = [None, "1d2b53", "7e2553", "008751", "ab5236", "5f574f", "c2c3c7", "fff1e8",       # the PICO-8 palette itself
+             "ff004d", "ffa300", "ffec27", "00e436", "29adff", "83769c", "ff77a8", "ffccaa"]
 
 
 def always_shown(step=2):
@@ -96,6 +104,31 @@ def main():
     command = sys.argv[1] if len(sys.argv) > 1 else "check"
     bodies = flash_image.sprite_sheet(SHEET)
     from PIL import Image
+    if command == "palette":
+        out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here / "bodies.gpl"
+        names = ["nothing here (see-through)", "dark blue", "dark purple", "dark green", "brown", "dark gray", "light gray", "white",
+                 "red", "orange", "yellow", "green", "blue", "lavender", "pink", "peach"]
+        lines = ["GIMP Palette", "Name: Flying Prisms bodies, as displayed", "Columns: 8",
+                 "# The sixteen colors of the birds' bodies as the chip shows them on a VGA monitor.",
+                 "# The chip holds each PICO-8 color at six bits a channel; the pins have two bits a channel, and an",
+                 "# ordered 4 x 4 dither mixes the two nearest of the four levels (0, 85, 170, 255).  Each entry is the",
+                 "# mean of that pattern, which is what the eye sees.  Entry 0 is not a color: a texel 0 shows the",
+                 "# wings and the sky.  Made by  bodies_tool.py palette  from model/fancy.py.",
+                 "#"]
+        nominal = fancy.SPRITE_PALETTE * 255 // 63
+        colors, notes = [], []
+        for n in range(16):
+            levels = fancy.dither_rgb222(np.broadcast_to(fancy.SPRITE_PALETTE[n], (fancy.H, fancy.W, 3)).copy())[:4, :4].reshape(16, 3)
+            r, g, b = (int(round(v)) for v in levels.mean(axis=0) * 85)
+            mix = " ".join("/".join(str(85 * v) for v in sorted(set(levels[:, c].tolist()))) for c in range(3))
+            colors.append(f"{r:3d} {g:3d} {b:3d}\t{n:2d} {KINDS[n]} {names[n]}")
+            notes.append(f"#   {n:2d}  PICO-8 #{flash_hex[n] or '000000'}  held as #{''.join('%02x' % int(v) for v in nominal[n])}  shown as #{r:02x}{g:02x}{b:02x}  (red, green, blue levels: {mix})")
+            if n:
+                assert ((nominal.astype(int) - np.array([r, g, b])) ** 2).sum(axis=1).argmin() == n, f"color {n} as displayed is nearer another color"
+        lines += notes + ["#"] + colors                     # every comment before the first color: some readers want that
+        out.write_text("\n".join(lines) + "\n")
+        print("palette written to", out)
+        return
     if command == "safe":
         safe, wearers = always_shown()
         text = ("# Which texels of each body are always shown ('+') and which a bird's box cuts off at times ('.').\n"
