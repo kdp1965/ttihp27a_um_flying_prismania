@@ -1,0 +1,470 @@
+# The player: programs, the flash, the script and the tools
+
+The chip is the Flying Prisms screen saver with a player added to it: a QSPI flash on the
+bidirectional pins, a 512 x 32 bit memory on the chip, and six programs that draw from them.
+With no flash, or with program 0 chosen, the chip is the screen saver it always was.
+
+This page is the reference for everything the player reads: where things are in the flash, how
+each program's pictures and textures are packed, what the script's 64 bits mean, how the
+sequencer uses the number a script gives it, and the tools that make all of it.  The Verilog
+says the same things where they are done (`src/fp_player.v`, `src/fp_flash.v`,
+`src/fp_sequencer.v`, `src/fp_frame.v`); the model that computes every pixel the same way is
+`model/fancy.py`, and `model/flash_image.py` builds the flash image.
+
+## Contents
+
+1. [Programs](#1-programs)
+2. [Pins and the two clock rates](#2-pins-and-the-two-clock-rates)
+3. [The flash](#3-the-flash)
+4. [The memory](#4-the-memory)
+5. [Program 1: a picture](#5-program-1-a-picture)
+6. [Program 2: a directed show](#6-program-2-a-directed-show)
+7. [Programs 3 and 4: the tunnel](#7-programs-3-and-4-the-tunnel)
+8. [Program 5: bodies between the wings](#8-program-5-bodies-between-the-wings)
+9. [The script](#9-the-script)
+10. [The sequencer, and how a script directs it](#10-the-sequencer-and-how-a-script-directs-it)
+11. [Tools](#11-tools)
+12. [Checks](#12-checks)
+
+## 1. Programs
+
+The program is the number on `ui_in[4:2]`, read once, as the chip comes out of reset.
+
+| Program | What it shows | Memory holds | Flash stream | Script |
+|---|---|---|---|---|
+| 0 | The chip's own show: the flock, the sky, rays, sprays, starbursts, shooting stars | nothing | none | none |
+| 1 | The same flock and light over a stored picture | 16 colors | one picture | none |
+| 2 | A directed show: pictures behind the light, scenes, fades (fireworks over a city, a meteor shower over Paris) | up to 32 sets of 16 colors | up to four pictures | yes |
+| 3 | A flight down a tunnel with a textured wall, the light at its far end, and bolts fired down it | 16 colors and a 64 x 32 wall | none | yes |
+| 4 | The same flight with a finer wall in four colors (the Tiny Tapeout logo) | 4 colors and a 64 x 64 wall | none | yes |
+| 5 | The flock with bodies of its own between the prisms' wings (pigs, the logo, a cube), over the sky, with a shower of shooting stars | four 32 x 32 bodies | none | yes |
+| 6, 7 | Not used: nothing is defined for them | | | |
+
+A program other than 0 needs the flash.  Until the flash has answered and the memory is loaded
+(a few milliseconds), and for good if there is no flash of ours, the chip's own show plays.
+
+## 2. Pins and the two clock rates
+
+| Pin | Use |
+|---|---|
+| `ui_in[0]` | Freeze: hold the animation still while high |
+| `ui_in[1]` | Starburst: make the next hit a flash toward the viewer |
+| `ui_in[4:2]` | The program, 0 to 7, read at reset |
+| `ui_in[7]` | The clock's rate: low for 25.175 MHz, high for 50.35 MHz.  A strap: set before reset |
+| `uo_out` | The Tiny VGA Pmod: `[0]` R1, `[1]` G1, `[2]` B1, `[3]` vsync, `[4]` R0, `[5]` G0, `[6]` B0, `[7]` hsync |
+| `uio[0]` | Flash chip select (out) |
+| `uio[1]`, `uio[2]`, `uio[4]`, `uio[5]` | Flash data 0, 1, 2, 3 (both ways) |
+| `uio[3]` | Flash clock (out) |
+| `uio[6]`, `uio[7]` | The QSPI Pmod's two RAM selects, held high (out) |
+
+The picture needs one clock a pixel, 25.175 MHz.  The flash controller's SPI clock is a flop
+that toggles, so it delivers a nibble for every two clocks of the chip: to get a nibble a pixel
+the chip is run twice as fast.
+
+| `ui_in[7]` | Clock | What works |
+|---|---|---|
+| low | 25.175 MHz | Program 0 only.  The bidirectional pins are all inputs. |
+| high | 50.35 MHz | All programs.  A clock gate passes every other pulse to the picture's logic; the flash reader and the memory run on the fast clock. |
+
+## 3. The flash
+
+A QSPI NOR flash of the Winbond W25Q kind, on the Tiny Tapeout QSPI Pmod.  It is read with the
+fast read, quad I/O command (EBh), one nibble a pixel.
+
+| Address | What |
+|---|---|
+| `000000h` | `MAGIC`: the eight bytes `5A A5 3C C3 0F F0 69 96` |
+| `100000h` | Program 1's megabyte |
+| `200000h` | Program 2's |
+| `300000h` | Program 3's |
+| `400000h` | Program 4's |
+| `500000h` | Program 5's |
+
+The image `model/flash_image.py` writes is 5,472,256 bytes (to `537FFFh`).
+
+**MAGIC and the read latency.**  The flash's answer takes about one fast clock to come back
+through the pins, more or less by the board.  After reset the reader waits 2.6 ms for the flash
+to power up, then reads the first 16 nibbles sampling 1, 2 and 3 fast clocks late in turn, until
+they are MAGIC.  That setting is kept.  If none gives MAGIC there is no flash of ours: `present`
+stays low and the chip shows its own show.
+
+**A program's megabyte** is laid out the same way for every program:
+
+| Offset | Size | What |
+|---|---|---|
+| `+000000h` | 2 KB | The memory's contents: 512 words of 32 bits, each most significant byte first |
+| `+000800h` | | The stream: program 1's picture, program 2's first picture |
+| `+030000h` | 32 KB | The script: 8 bytes for each of 4,096 frames (programs 2 to 5) |
+| `+040800h`, `+080800h`, `+0C0800h` | | Program 2's second, third and fourth pictures |
+
+(Program 2's first picture is 153,600 bytes from `+000800h`, which ends below the script.)
+
+**`FLASH_BASE`** is a parameter of the chip's top level: where the image begins.  It is 0 on the
+chip.  The Arty build sets it to `800000h`, so the image sits in the upper half of the Pmod's
+16 MB flash and whatever is in the lower half is left alone.
+
+## 4. The memory
+
+The IHP macro `RM_IHPSG13_1P_512x32_c2_bm_bist`: 512 words of 32 bits, one port.  When a
+program starts the player copies its megabyte's first 2 KB into it, which takes 4,096 pixel
+clocks, and from the next whole frame the program draws.
+
+The memory runs on the fast clock, so it can be used twice in every pixel:
+
+| Slot | When | Used for |
+|---|---|---|
+| A | the fast clock the picture does not get | loading; the tunnel's wall word; the near plane's body word |
+| B | the fast clock the picture gets too | a picture's color; the tunnel's color; the middle plane's body word |
+
+Two uses a pixel is what limits the programs: a tunnel needs a texel and then its color; bodies
+need a texel for each of two planes, which leaves no read for a color (hence a fixed palette)
+and none for a third plane or a backdrop.
+
+**A color** in the memory is 18 bits in the low end of a word: `{red[5:0], green[5:0],
+blue[5:0]}`.  The pins have two bits a channel; an ordered 4 x 4 dither makes up the difference,
+for every pixel of every program.
+
+## 5. Program 1: a picture
+
+| | |
+|---|---|
+| Memory | words 0 to 15: the picture's 16 colors |
+| Stream | 480 rows of 640 pixels, a nibble each: which of the 16 colors.  Two pixels to a byte, the first in the high nibble.  153,600 bytes. |
+
+The picture takes the place of the sky and the stars.  The flock and the light are drawn over
+it as in the chip's own show.  There is no script: the sequencer throws its own dice.
+
+One read of the flash serves a whole frame: it is begun in the blanking before the first line,
+and the reader's four-nibble queue holds the stream still between lines.
+
+## 6. Program 2: a directed show
+
+| | |
+|---|---|
+| Memory | up to 32 sets of 16 colors: set `s` is words `16 s` to `16 s + 15` |
+| Stream | up to four pictures like program 1's, at `+000800h`, `+040800h`, `+080800h`, `+0C0800h` |
+| Script | at `+030000h` (see [The script](#9-the-script)) |
+
+Each frame the script names a picture and a set of colors.  A change of picture is a change of
+scene; stepping through sets of the same colors made dimmer is a fade.  The script can also
+leave the prisms out, leave the events' light out, slow the shooting stars, and say where the
+light is centered.
+
+**The show on the flash** (`fireworks()` in `model/flash_image.py`): a round of 2,048 frames
+(34 seconds), twice in the script.
+
+| Frames of the round | Scene |
+|---|---|
+| 0 to 23 | the city comes up from black (sets 7 to 0, three frames each) |
+| 24 to 999 | the city; every event is a starburst at a spot in the sky the script names, its ray coming up from below like a rocket's trail, and a fast shooting star crosses upward a little after each |
+| 1000 to 1023 | the city goes down to black |
+| 1024 to 1047 | Paris comes up (sets 15 to 8) |
+| 1048 to 2023 | Paris; no fireworks (the events run unseen), and a shooting star a second at half speed, with a second one close behind every fourth second |
+| 2024 to 2047 | Paris goes down to black |
+
+Sets 0 to 7 are the city's colors from full brightness to black, 8 to 15 Paris's.  The other 16
+sets are free.  The prisms are left out for the whole show.
+
+## 7. Programs 3 and 4: the tunnel
+
+The light engine works out, for every pixel, its angle around the light's center (4,096 to a
+turn) and the logarithm of its distance from it (128 to an octave).  Around a tunnel's axis
+those are the wall's two coordinates, so the wall needs no arithmetic of its own:
+
+    turned = angle + the script's turn                     (12 bits, wraps)
+    flown  = log distance - 2 x frame number               (11 bits, wraps)
+
+`turned` is the way around and `flown` the way along; subtracting the frame number is the
+flight (an octave in 64 frames).  The axis is the light's center, which the script moves.
+
+| | Program 3 | Program 4 |
+|---|---|---|
+| Colors | 16, in words 0 to 15 | 4, in words 0 to 3 |
+| Wall | 32 rows along by 64 texels around | 64 rows along by 64 texels around |
+| A texel | 4 bits; 32 angle units by 8 log units | 2 bits; 16 angle units by 4 log units |
+| The wall covers | half a turn (it goes around twice) by two octaves | a quarter turn (four times around) by two octaves |
+| A word holds | 8 texels, the first in the top nibble | 16 texels, the first in the top two bits |
+| Word of a texel | `256 + 8 row + column / 8` | `256 + 4 row + column / 16` |
+| Row, column | `flown[7:3]`, `turned[10:5]` | `flown[7:2]`, `turned[9:4]` |
+
+Both walls are words 256 to 511.  Program 4 spends the same 256 words on detail in place of
+colors: a picture 64 texels square takes the place on the screen that one 32 square takes in
+program 3.
+
+**Shading.**  Outside a radius of 256 pixels (log distance 1,024) the wall is at full
+brightness; inside, it is one brightness level dimmer (about 0.71 times) for every 64 log
+units, half an octave, down to black at the far end.
+
+**Timing.**  The two lookups take two clocks more than the light engine, so the tunnel at a
+pixel is the one worked out for the position two pixels to its left.
+
+**Bolts.**  A pair of bolts flies down the tunnel, mirror images either side of straight down
+(angle 1,024).  A pixel is on a bolt if its angle is within 14 units of the bolt's (the white
+core) or 40 (the orange edge, `#ff5a1e`), and its log distance is within 160 units behind the
+bolt's head.  So a bolt gets shorter and thinner as it recedes with no arithmetic for it.  The
+script places it frame by frame (the last 12 bits of a script row).
+
+**The shows on the flash** (`tunnel_show()`): the prisms are left out, the axis wanders in a slow figure of eight
+(70 pixels across in 1,024 frames, 45 down in 512), the tunnel turns one way and back at up to
+7 angle units a frame, one event in three is a starburst, and a pair of bolts leaves every 150
+frames and takes 124 to reach the far end.  Program 3's wall is panels with lights and a
+striped strip (`panel_wall()`); program 4's is the logo (`logo_wall()`).
+
+## 8. Program 5: bodies between the wings
+
+The near and the middle plane paint their wings as in the chip's own show and leave the pyramid
+and its glints out; a body from the memory is laid over the wings where the pyramid was.  The
+far plane is left out of the picture.  Behind it all are the chip's own sky and stars.
+
+| | |
+|---|---|
+| Memory | all 512 words: four bodies, each 32 x 32 texels of 4 bits |
+| A word holds | 8 texels, the first in the top nibble |
+| Word of a texel | `128 body + 4 row + column / 8` |
+| A texel covers | 4 x 4 pixels of bird space: on the screen about 4 pixels on a near bird, 2 to 3 on a middle one |
+| A body covers | bird space from -64 to 63 across and down, its middle at the bird's |
+| Which body | the low two bits of the bird's number in the flock |
+
+The planes still do all of the flying: a bird's place, size, sway, wing beat, and the few
+degrees it rocks.  The body takes only the pixel's place in the bird's own space, so it is
+scaled and tilted with the bird for nothing.  The wings are a mirrored pair seen from the
+front, so a body is something seen head-on.
+
+The flock has 18 birds: numbers 0 to 6 are the far plane (not drawn), 7 to 12 the middle plane,
+13 to 17 the near one.  So the middle plane wears bodies 3, 0, 1, 2, 3, 0 and the near plane
+1, 2, 3, 0, 1.
+
+**The colors are fixed.**  A texel's four bits name a color directly (the table is
+`body_color` in `src/fp_frame.v`): the PICO-8 palette, with color 0 "nothing here" as it is for
+a sprite in PICO-8.  There is no black to paint with; the darkest color is 1.
+
+| Texel | Color | | Texel | Color | |
+|---|---|---|---|---|---|
+| 0 (`.`) | nothing here | | 8 | red | `#ff004d` |
+| 1 | dark blue | `#1d2b53` | 9 | orange | `#ffa300` |
+| 2 | dark purple | `#7e2553` | 10 (`a`) | yellow | `#ffec27` |
+| 3 | dark green | `#008751` | 11 (`b`) | green | `#00e436` |
+| 4 | brown | `#ab5236` | 12 (`c`) | blue | `#29adff` |
+| 5 | dark gray | `#5f574f` | 13 (`d`) | lavender | `#83769c` |
+| 6 | light gray | `#c2c3c7` | 14 (`e`) | pink | `#ff77a8` |
+| 7 | white | `#fff1e8` | 15 (`f`) | peach | `#ffccaa` |
+
+(Each is rounded to six bits a channel and dithered to the pins like every other color.)
+
+**Timing.**  The lookups take a pixel clock more than the wings' painting does, so a body
+stands one pixel to the right of where its wings have it.
+
+**The show on the flash** (`pig_show()`): the events' light is left out for the whole script
+(the sequencer aims at prisms, and the far plane's are not in the picture), and the script
+sends a shooting star a second, with a second one close behind every fourth second, at half
+speed, falling to the left or to the right.
+
+**Limits.**  Bodies cannot fly over a stored picture or through the tunnel: those need the same
+memory and the same two reads.  Only program number 5 turns the bodies on.
+
+## 9. The script
+
+Programs 2 to 5 have a script at `+030000h` of their megabyte: 8 bytes, one row, for each of
+4,096 frames (68.3 seconds).  After the last row the script begins again.
+
+The row of frame `f` is read in the blanking after `f`'s last line.
+
+| Bits of the row | Field | Meaning |
+|---|---|---|
+| 63 to 48 | number | What the sequencer uses in place of its random number as it steps from frame `f` to `f + 1` |
+| 47 to 44 | flags | See below |
+| 43 to 34 | center x | 0 to 639 |
+| 33 to 25 | center y | 0 to 479 |
+| 24 | spare | Not used |
+| 23 to 12 | field | Program 2: bits 23 to 19 the set of colors, bits 18 and 17 the picture.  Programs 3 and 4: the tunnel's turn, in 4,096ths of a turn.  Program 5: not used |
+| 11 to 0 | bolts | Programs 3 and 4: bit 11 a pair of bolts is there; bits 10 to 4 how far they have got (the log distance of their heads from the axis, in sixteenths: 16 log units a step); bits 3 to 0 how far to either side of straight down, in steps of 64 angle units |
+
+The row is stored most significant byte first: bytes 0 and 1 are the number, the high nibble of
+byte 2 the flags, and so on down to the bolts in the last twelve bits.  (The chip takes it in as
+sixteen nibbles, which is how `src/fp_player.v` and `script_bytes()` number its parts.)
+
+**The flags:**
+
+| Flag | Bit of the row | When set |
+|---|---|---|
+| 0 | 44 | The light is centered at the row's center x and y, not on a prism |
+| 1 | 45 | The prisms (in program 5, the wings and bodies) are left out of the picture |
+| 2 | 46 | The events' light is left out.  The sequencer runs its events all the same, unseen; shooting stars still show |
+| 3 | 47 | The shooting stars fly at half their speed |
+
+**When a row takes effect.**  Its number decides what the sequencer does at the end of frame
+`f`.  Its flags, center and the last two fields hold through frame `f + 1`: frame `f + 1` shows
+the picture, colors, turn and bolts that row `f` names.
+
+**The script repeats, and the sequencer does not start again when it does.**  So a script
+should leave the sequencer, at its last row, as it found it at its first: about to choose an
+event, with no shooting star in flight.  Then every pass is the same.  The scripts on the flash
+do this by choosing each event's length so that the last one ends exactly with the script
+(`lengths_to()` and `can_fill()` in `model/flash_image.py`).
+
+## 10. The sequencer, and how a script directs it
+
+The picture has no memory of what is going on: it draws whatever setup it is given.  The
+sequencer (`src/fp_sequencer.v`) is the memory.  It holds a little state, steps it once a
+frame, and turns it into the setup: where the light is centered, which way the ray comes in,
+how bright each part of the light is, and where the shooting stars are.
+
+Every choice it makes reads one 16-bit number a frame.  Left to itself that number is a shift
+register stepped 16 times a frame.  Under a script it is the row's number, so the script decides
+everything the dice would have.
+
+### An event
+
+A ray of light strikes a prism.  There is one event at a time, and it goes through five phases:
+
+| Phase | Lasts | What the frame's number decides |
+|---|---|---|
+| `CHOOSE_A` | 1 frame | All 16 bits are the event's seed (its sparks, spokes and streaks).  Bits 2 to 0 all zero make it a **starburst**; anything else a spray.  The first event after reset is never a starburst, and the starburst pin makes the next one a starburst whatever the number. |
+| `CHOOSE_B` | 1 frame | Bits 7 to 0: the side the **ray arrives from**, in 256ths of a turn (192 is straight up from below).  Bit 8: which way the spray bends from the ray's line.  Bits 14 to 9: how far, 192 + 5 x (0 to 63) angle units, 17 to 45 degrees. |
+| `CHOOSE_C` | 1 frame | Bits 15 to 10 (`six`): the event's **length**: it ends `104 + six - six / 4` frames after the hit, and 32 more for a starburst.  Bits 14 to 10 XOR bits 4 to 0: the **first prism the search tries** (18 to 31 become 4 to 17).  Bits 9 and 8: the spray's reach.  Bits 7 to 5: its spread (6 and 7 become 2 and 3).  Bits 4 and 3: the ray's length.  Bits 2 to 0: the ray's speed. |
+| `SEARCH` | 1 frame or more | Nothing.  One prism a frame is looked at until one is found whose center is at least 64 pixels inside every edge of the picture; the search goes round the flock from the first prism tried. |
+| `RUN` | 26 frames, then the length | Nothing.  The ray approaches for 26 frames (the age runs from -26 to -1), hits at age 0, and the spray, the glows, the flare, the sparks and, for a starburst, the spokes, rings and particles play out, each a table of the age.  When the age reaches the length, the next event's `CHOOSE_A` follows. |
+
+So an event takes 3 frames of choosing, the search, 26 of approach, and 104 to 152 after the
+hit (136 to 184 for a starburst).
+
+**Where the light is.**  The sequencer does not know where the prisms are.  It names one, the
+plane that draws it flags the pixel at its center, and the raster position at that moment is
+noted: the light is centered where the struck prism was one frame ago.  With flag 0 set the
+center is the script's instead.  The search still runs, and still takes the time it takes.
+
+### Shooting stars
+
+Up to two at once.  In **any** frame, whatever the phase, a star enters if bits 15 to 10 of the
+number are all zero, no star entered in the last 8 frames, and one of the two is free.  The low
+nine bits are then its path:
+
+| Bit | Meaning |
+|---|---|
+| 8 | fast (32 pixels a frame) or slow (24) |
+| 7 | flying leftward |
+| 6 | flying upward |
+| 5 to 2 | the height at which it enters, in steps of 8 pixels |
+| 1 and 0 | how steeply it descends: 1/8, 2/8, 3/8 or 4/8 of a pixel a pixel |
+
+(If the other star is on that same path, bit 7 is turned over.)  With flag 3 a star moves half
+as far a frame and lasts twice as long.
+
+### What a script has to mind
+
+- **One number serves both.**  In the three choosing frames the number is the event's choice
+  and also the stars' test.  A choice with bits 15 to 10 zero sends a star; a star's number in
+  a choosing frame is taken as the choice.  The scripts on the flash keep bits 15 to 10 of
+  every choice from being all zero, and put a star's number off by a frame or two when the
+  sequencer is choosing.
+- **No star: any number with bits 15 to 10 not all zero**, in the frames that choose nothing.
+- **The first event after reset cannot be a starburst.**  The fireworks script asks for a spray
+  there and leaves its light out.
+- **An event's length depends on the search**, which depends on where the prisms are in that
+  frame.  The model's `Sequencer` class runs the same steps, so a script generator follows it
+  frame by frame and looks at what it is about to decide (`fireworks()`, `tunnel_show()`,
+  `pig_show()` are three examples).
+- **The freeze pin** stops the sequencer and the frame counter, and with them the script.
+
+## 11. Tools
+
+All of these are run from the project's top directory with the project's Python
+(`numpy` and `Pillow`).
+
+### The flash image
+
+    python model/flash_image.py OUT.bin [OUT.hex]
+
+writes the whole image: MAGIC and the five programs.  The `.hex` (a byte a line) is what the
+benches' flash model reads.  Everything in the image is made by a function of that file, which
+is the place to change a show:
+
+| Function | Makes |
+|---|---|
+| `skyline()`, `paris()` | The two pictures, drawn by the code: 640 x 480 color numbers and a palette |
+| `scenes()` | Program 2's pictures and its sets of colors (the fades) |
+| `fireworks()` | Program 2's script |
+| `panel_wall()`, `logo_wall()` | The two tunnels' walls and colors.  The logo is the character picture `LOGO_TEXELS` |
+| `tunnel_show()` | The tunnels' script (the same for both) |
+| `sprite_sheet()`, `sprite_memory()` | Program 5's bodies, from `model/sprites/bodies.txt` |
+| `pig_show()` | Program 5's script |
+| `stream_bytes()`, `memory_bytes()`, `script_bytes()` | A picture, sets of colors and a script as the flash holds them |
+| `image()` | The whole image |
+
+Each script function returns the rows and, for every frame, the sequencer's setup, which is
+what the model draws with.
+
+### The birds' bodies
+
+`model/sprites/bodies.txt` is the source of program 5's bodies and is edited by hand: four
+bodies of 32 rows of 32 characters, a blank line between them, `#` for a comment line.  `.` is
+nothing; `1` to `9` and `a` to `f` are the colors of the table in section 8.
+
+    python model/sprites/bodies_tool.py check             read the file and say what is in it
+    python model/sprites/bodies_tool.py preview [OUT.png]   the four side by side, enlarged (default out/bodies.png)
+    python model/sprites/bodies_tool.py export DIR         body0.png .. body3.png, 32 x 32, for a drawing program
+    python model/sprites/bodies_tool.py import DIR         read them back into bodies.txt
+    python model/sprites/bodies_tool.py mirror FROM TO     make body TO the mirror image of body FROM
+
+**Export** writes each body in the palette's colors, see-through where there is nothing.
+**Import** takes each pixel to the nearest of PICO-8's sixteen colors; black (color 0) and any
+pixel more than half see-through become "nothing here".  So a picture can be saved with a
+see-through background or a black one.  A very dark pixel, nearer black than dark blue, comes
+in as nothing: use dark blue itself for a dark line.  A body with no file in the directory is
+left as it is, and the file's comment lines are kept.
+
+A row of the wrong length or a character that is not in the legend is reported by body and row.
+
+Two scripts made the first bodies and are kept for what they show:
+
+| Script | What it did |
+|---|---|
+| `model/sprites/pig_from_photo.py PHOTO OUT.txt [PREVIEW.png]` | Turned a photo of a felt pig into a body.  A photo's colors alone do not part a thing from its background, so where the pig is was read off the picture as ellipses, which belong to that one photo. |
+| `model/sprites/draw_bodies.py OUT.txt [PREVIEW.png]` | Put the first four bodies together.  It will not write over `bodies.txt`. |
+
+### Pictures of what the chip shows
+
+`fancy.render()` in `model/fancy.py` returns a frame as the pins' levels (480 x 640 x 3, each
+0 to 3), pixel for pixel what the chip puts out:
+
+    fancy.render(frame)                                              program 0
+    fancy.render(frame, backdrop=colors)                             a picture behind the flock (H x W x 3, six bits a channel)
+    fancy.render(frame, setup=s, backdrop=b, planes_off=True, light_off=dark)    a scripted program; s is the script function's setup for that frame
+    fancy.render(frame, setup=s, sprites=memory, light_off=True)     program 5; memory is its 512 words
+    fancy.tunnel_backdrop(frame, s, before, memory, turn, bolt, fine)    the tunnel, to pass as the backdrop
+
+Multiply the levels by 85 for an 8-bit picture.
+
+### On the Arty board
+
+In `fpga/arty_a7/` (see `fpga/README.md` for the board, the build and the frame checker):
+
+| Command | What |
+|---|---|
+| `make flash-image` | `build/flash.bin` and `build/flash.hex` from the model |
+| `make expected PROGRAM=n` | Simulate program `n` with a model of the flash: what the board should report |
+| `make check PROGRAM=n` | Choose program `n` over the serial port and compare the board's frames with that |
+| `make fpga` | Load the bitstream |
+| `./load_bodies.sh` | The bodies as they are in `bodies.txt`, onto the board: builds the image, writes program 5's part of the flash if it has changed, starts the board again.  No new bitstream: bodies are data. |
+
+## 12. Checks
+
+In `rtl/`.  Each compares the Verilog with the model, pixel for pixel or frame for frame.
+
+| Command | What it compares |
+|---|---|
+| `make check` | Every pixel of the picture and of each block, for a dozen frames |
+| `make check_seq` | Every output of the sequencer, frame by frame, for 4,200 frames from reset |
+| `make check_top` | Whole frames through the top level's pins from reset, and the sync timing on every clock |
+| `make check_buttons` | The freeze and starburst pins |
+| `make check_tt` | The same through the Tiny Tapeout wrapper's pins |
+| `make check_flash` | The flash reader alone against a model of the flash, at every read latency |
+| `make check_player` | Programs 1 to 5 through the wrapper's pins in fast-clock mode, with the flash model on them: whole frames against the model, at three read latencies for program 1 |
+| `make check_gates NETLIST=...` | `check_top` and `check_buttons` on a hardened netlist, with plain models of its cells |
+| `make check_player_gates NETLIST=...` | `check_player` on a hardened netlist (fewer frames: it is slow) |
+
+`make tables` regenerates the tables in `src/`, `src/fp_core.v` and the bench top from the model
+and from the ports of `src/fp_frame.v`.
+
+The harden recipe, and the record of every run and the trials behind each setting, are in the
+comments of `src/config.json`.

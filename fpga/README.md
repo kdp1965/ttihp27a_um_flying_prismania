@@ -7,7 +7,7 @@
 |---|---|
 | JB | `uo_out`: the Tiny VGA Pmod |
 | JC | `uio`: the QSPI Pmod.  The chip drives chip select, clock and the four data lines; the Pmod's two RAM selects are held high |
-| SW1, SW3, SW2 | the program (`ui_in[4:2]`).  SW3 and SW2 count 0 to 3: 0 the chip's own show, 1 a picture, 2 the directed show (fireworks over the city, a meteor shower over Paris), 3 the tunnel.  SW1 adds four: with SW3 and SW2 down it is program 4, the tunnel with the finer wall (the Tiny Tapeout logo).  Moving any of the three resets the chip, which starts the new program |
+| SW1, SW3, SW2 | the program (`ui_in[4:2]`), SW1 the high bit: all down 0 the chip's own show; SW2 up 1 a picture; SW3 up 2 the directed show (fireworks over the city, a meteor shower over Paris); SW3 and SW2 up 3 the tunnel; SW1 up 4 the tunnel with the finer wall (the Tiny Tapeout logo); SW1 and SW2 up 5 the winged bodies.  Moving any of the three resets the chip, which starts the new program, and takes the choice back from the host |
 | SW0, BTN0 | freeze (`ui_in[0]`) |
 | BTN1 | starburst (`ui_in[1]`) |
 | RESET | reset |
@@ -39,8 +39,9 @@ segmentation fault there on some builds.
 
 ## The flash
 
-`model/flash_image.py` writes the player's image (3.4 MB): each program has
-its own megabyte.  The board's chip looks for it at `FLASH_BASE`, a parameter
+`model/flash_image.py` writes the player's image (5.5 MB): each program has
+its own megabyte ([docs/player.md](../docs/player.md) has the layout and the
+formats).  The board's chip looks for it at `FLASH_BASE`, a parameter
 of the chip's top level that is 0 on the real chip and 800000h here, the upper
 half of the Pmod's 16 MB flash, so that whatever sits in the lower half is
 left alone.
@@ -51,11 +52,28 @@ erases, programs and verifies.
 
     make -C fpga/arty_a7 flash-image                               # build/flash.bin
     (load the PRISM bitstream into the Arty)
-    python3 prism_eth.py flash write build/flash.bin 800000        # 2 minutes, and 2 to verify
+    python3 prism_eth.py flash write build/flash.bin 800000        # a minute for every 1.7 MB, and as long to verify
     make -C fpga/arty_a7 fpga                                      # back to this design
 
 A change to one program's script alone is one 64 KB block (program 2's is at
-A30000h) and takes two seconds.
+A30000h) and takes two seconds.  Program `n`'s memory contents are the block at
+`800000h + n x 100000h` and its script the one `30000h` above that.
+
+### The birds' bodies
+
+Program 5's bodies are data on the flash, so changing them needs no new
+bitstream.  Edit `model/sprites/bodies.txt` (by hand, or as pictures with
+`model/sprites/bodies_tool.py`), then:
+
+    fpga/arty_a7/load_bodies.sh
+
+It draws the preview (`out/bodies.png`), builds the image, and if program 5's
+bodies or script differ from what it last wrote, loads the PRISM bitstream,
+writes those blocks (D00000h and D30000h), and loads this design again.  The
+board shows nothing for about half a minute.  What it wrote is kept in
+`build/on_board_p5_*.bin`, which is how it knows the next time.  `PRISM` and
+`BASE` in the environment say where the PRISM project is and where the image
+begins, if not the defaults at the head of the script.
 
 ## Building and loading
 
@@ -107,3 +125,11 @@ none differing from the simulation.  That build missed Vivado's timing by
 by 0.48 ns): it is a slow-corner figure, and the board at room temperature
 shows every frame right, but it is a poorer draw of the same design, not a
 margin to rely on.
+
+2026-12-15, the `sprite-wings` build (program 5 is the bodies between the
+prisms' wings, four of 32 x 32 texels in the fixed palette): programs 0, 3, 4
+and 5, 700 consecutive frames each (699 for program 4), none differing from
+the simulation.  Vivado's timing missed by 0.65 ns at the slow corner on the
+same kind of path.  The bodies on the flash were then changed three times
+with `load_bodies.sh`, and the board's frames matched the simulation's after
+each.
