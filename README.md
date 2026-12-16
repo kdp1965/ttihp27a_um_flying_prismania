@@ -30,6 +30,7 @@ flash, so it shows program 0.)
 |---|---|
 | [docs/info.md](docs/info.md) | Everything in one page, which is also the page of the Tiny Tapeout datasheet: what the chip does, the architecture with block diagrams, the programs, the flash layout, the formats of pictures, tunnel walls and bodies, every bit of the script, how the sequencer reads its number, the tools that build the flash image and import and export the bodies, the checks, and how to test. |
 | `docs/*.txt` | The diagrams' sources, drawn as text for AscEE; `make -C docs` renders them to the PNGs beside them. |
+| `docs/build_datasheet.py` | Builds this project's pages of the datasheet as a PDF, the way the shuttle does (pandoc, Typst, the tools' template), to see how `docs/info.md` lays out: `python docs/build_datasheet.py out/datasheet.pdf`. |
 | [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
 | `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
 

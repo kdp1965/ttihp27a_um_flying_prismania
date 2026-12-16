@@ -50,7 +50,7 @@ pinout:
   ui[4]: "Program bit 2 (read at reset)"
   ui[5]: ""
   ui[6]: ""
-  ui[7]: "Clock rate: 0 = 25.175 MHz, 1 = 50.35 MHz (needed for the flash)"
+  ui[7]: "Clock rate: 0 = 25.175 MHz, 1 = 50.35 MHz"
 
   # Outputs
   uo[0]: "R1"
