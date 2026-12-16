@@ -491,7 +491,8 @@ memory and the same two reads.  Only programs 5 and 6 turn the bodies on.
 
 **Program 6** is the same kind of program with its own megabyte: four more bodies
 (`model/sprites/bodies6.txt`: a heart, a star, a smiling face and a ring with icing, drawn by
-a few lines of arithmetic as something to start from, inside what the birds always show) and its own script
+a few lines of arithmetic as something to start from, each filling its 32 x 32 texels) and
+its own script
 (`second_flock_show()`: the stars at their own speed, slow and fast, one every three quarters
 of a second).
 
