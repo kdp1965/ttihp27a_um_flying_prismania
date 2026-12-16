@@ -4,11 +4,14 @@
     bodies_tool.py preview [OUT.png]     the four bodies side by side, ten times enlarged, on the sky's
                                          dark blue (default: out/bodies.png in the project)
     bodies_tool.py export DIR            each body as DIR/body0.png .. body3.png: 32 x 32 pixels in the
-                                         palette's colors, see-through where nothing is, for a drawing program
+                                         palette's colors, see-through (and black) where nothing is, for a
+                                         drawing program
     bodies_tool.py import DIR            the other way: read DIR/body0.png .. body3.png back into bodies.txt.
-                                         A pixel more than half see-through is "nothing here"; any other
-                                         becomes the nearest of the fifteen colors.  A body with no file
-                                         there is left as it is.
+                                         A pixel becomes the nearest of PICO-8's sixteen colors, and its
+                                         color 0, black, is "nothing here", as it is for a sprite in PICO-8;
+                                         so is a pixel more than half see-through.  There is no black to
+                                         paint with: the darkest color is 1, dark blue.  A body with no
+                                         file there is left as it is.
     bodies_tool.py mirror FROM TO        make body TO the mirror image of body FROM (0..3)
     bodies_tool.py check                 read bodies.txt and say what is in it
 
@@ -73,8 +76,9 @@ def main():
             image = Image.open(path).convert("RGBA")
             assert image.size == (32, 32), f"{path}: {image.size[0]} x {image.size[1]} pixels, not 32 x 32"
             rgba = np.array(image).astype(np.int32)
-            apart = ((rgba[:, :, None, :3] - SHOWN[None, None, 1:, :].astype(np.int32)) ** 2).sum(axis=-1)
-            bodies[n] = np.where(rgba[..., 3] < 128, 0, 1 + np.argmin(apart, axis=-1))
+            # SHOWN[0] is black, PICO-8's color 0: the nearest of all sixteen, and 0 is "nothing here".
+            apart = ((rgba[:, :, None, :3] - SHOWN[None, None, :, :].astype(np.int32)) ** 2).sum(axis=-1)
+            bodies[n] = np.where(rgba[..., 3] < 128, 0, np.argmin(apart, axis=-1))
             print(f"body {n} read from {path}")
         write(bodies)
     elif command == "mirror":

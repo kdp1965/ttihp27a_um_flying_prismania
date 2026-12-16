@@ -2,7 +2,8 @@
 # pictures with bodies_tool.py (which also makes a preview).  Each body is 32 rows of 32 characters;
 # a blank line parts the bodies; lines that begin with '#' are comments.
 #
-#   .  nothing here (the wings and the sky show)
+#   .  nothing here (the wings and the sky show).  This is PICO-8's color 0, black: there is no black to
+#      paint with, and a black pixel in a picture that bodies_tool.py imports becomes this.
 #   1 dark blue    2 dark purple   3 dark green   4 brown    5 dark gray   6 light gray   7 white   8 red
 #   9 orange       a yellow        b green        c blue     d lavender    e pink         f peach
 #
