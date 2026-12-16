@@ -58,18 +58,28 @@
  *   The two lookups take two clocks more than the light engine did, so the tunnel at a pixel is
  *   the one worked out for the raster position two clocks before (two pixels to the left).
  *
- * Programs 5 and 6, sprites as the birds' bodies: a script as in program 2, and no stream.  (Two
- * programs of the one kind, each with its own megabyte: its own four bodies and its own script.)
+ * Programs 5 and 6, sprites as the birds' bodies: a script as in program 2, and, if the script
+ * asks for one, a picture behind the birds.  (Two programs of the one kind, each with its own
+ * megabyte: its own four bodies, its own script and its own pictures.)
  *   memory   all of it four bodies, each 32 texels square, four bits a texel (0: nothing here;
  *            1 to 15: a color fixed in fp_frame.v, the PICO-8 palette with 5 made black), eight
  *            to a word, the first in the top nibble: word {body, row, the column's top two bits}.
  *   The near and the middle plane paint their wings and leave the pyramid out, and a body is
  *   laid over the wings where the pyramid was (fp_frame.v says how a pixel finds its texel),
- *   each bird in the body its number's low two bits name; the far plane is left out.  The memory's two reads a pixel are one for each plane, so there is none left
- *   for a backdrop: the sky and the stars stay.  The lookups take a pixel clock more than the
- *   prisms' painting does, so a sprite stands one pixel to the right of where its plane has it.
+ *   each bird in the body its number's low two bits name; the far plane is left out.  The
+ *   lookups take a pixel clock more than the prisms' painting does, so a sprite stands one pixel
+ *   to the right of where its plane has it.
  *   The script is there to leave the events' light out and to send shooting stars: the
  *   sequencer aims its light at prisms, and here some of those are not in the picture.
+ *   stream   up to four pictures, where program 2 has its own (+000800h, +040800h, +080800h and
+ *            +0C0800h): 480 rows of 640 pixels, a nibble each.  The memory's two reads a pixel
+ *            are one for each plane, so there is none left to look a picture's colors up: a
+ *            picture here is in the bodies' fifteen fixed colors, its nibble a color's number,
+ *            and 0 is again "nothing here": the chip's own sky and stars show through.  No
+ *            fades, then (those are sets of colors in the memory).
+ *   script   nibbles 10..12: bit 4, a picture is behind the birds in the frame that follows;
+ *            bits 6..5, which one (the bits program 2 names its picture with).  With bit 4
+ *            clear no stream is read and the sky is the chip's own.
  *
  * Program 4, the same flight with a finer wall in fewer colors: all as program 3, but
  *   memory   words 0..3: four colors.  Words 256..511: the wall, 64 rows along by 64 texels
@@ -116,6 +126,7 @@ module fp_player #(
     // ---- to the picture
     output wire        backdrop_on,         // the player supplies what is behind everything
     output reg  [17:0] backdrop,            // its color, two clocks after the raster position it belongs to
+                                            // (with sprites_on: a color's number in the low four bits)
     output wire        planes_off,          // the script leaves the prisms out
     output wire        light_off,           // the script leaves the events' light out
     output wire        script_on,           // the script directs the sequencer
@@ -184,7 +195,6 @@ module fp_player #(
     wire        tunnel        = program_select == 3'd3 || tunnel_fine;
     wire        sprites       = program_select == 3'd5 || program_select == 3'd6;     // bodies between the prisms' wings
     wire        directed      = program_select == 3'd2 || program_select == 3'd7;     // pictures, sets of colors, a script
-    wire        pictured      = program_select == 3'd1 || directed;
     wire        scripted      = directed || tunnel || sprites;
     wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
     reg  [63:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare, turn[11:0], bolts[11:0]}
@@ -200,7 +210,9 @@ module fp_player #(
     assign script_center_y  = script_block[33:25];
     wire [11:0] script_turn   = script_block[23:12];      // programs 3 and 4
     wire [4:0]  scene_colors  = script_block[23:19];      // program 2: which set of 16 colors ...
-    wire [1:0]  scene_picture = script_block[18:17];      // ... and which picture
+    wire [1:0]  scene_picture = script_block[18:17];      // ... and which picture (programs 5 and 6 too)
+    wire        sprite_picture = sprites && script_block[16];             // programs 5 and 6: a picture is behind the birds
+    wire        pictured      = program_select == 3'd1 || directed || sprite_picture;     // a stream is read as the frame is drawn
     wire        bolts_on      = script_block[11];         // programs 3 and 4: a pair of bolts is in flight ...
     wire [10:0] bolts_head    = {script_block[10:4], 4'b0};       // ... their heads' log-distance from the axis ...
     wire [11:0] bolts_aside   = {2'b0, script_block[3:0], 6'b0};  // ... and their angle to either side of straight down
@@ -210,9 +222,18 @@ module fp_player #(
     wire        use_now = wanted && flash_valid;
 
     // The player's backdrop replaces the sky from the first whole frame after the program began.
-    // (Not under sprites: their program has no backdrop, and the sky stays.)
-    assign backdrop_on = state == SHOWING && streaming && !sprites;
+    // Under sprites only if the script has put a picture behind the birds; and then 'backdrop'
+    // is not a color but the picture's nibble, a color's number, in its low four bits: the
+    // memory has no read left to look a color up, so the picture's side turns the number into
+    // one of the bodies' fixed colors itself (fp_frame.v), or lets its sky show for a 0.
+    assign backdrop_on = state == SHOWING && streaming && (!sprites || sprite_picture);
     assign sprites_on  = state == SHOWING && streaming && sprites;
+
+    // A sprite program's picture: the nibble of the pixel the raster was at a clock ago.  It is
+    // a clock from here to 'backdrop', as the memory's answer is for the other programs, so the
+    // picture's pixels stand where program 1's do.  Outside the picture, or with no nibble
+    // there, it is 0: the sky.
+    reg  [3:0]  picture_nibble;
 
     // ==============================================================================================
     // Programs 3 and 4: the tunnel's wall
@@ -371,6 +392,7 @@ module fp_player #(
             middle_sprite_texel <= 4'd0;
             middle_place_held   <= 3'd0;
             middle_there_held   <= 1'b0;
+            picture_nibble      <= 4'd0;
         end else begin
             // Sprites: the near plane's texel is in slot A's word, which is on the memory's
             // output now (read from the registers below, as they stood); the middle plane's was
@@ -389,7 +411,9 @@ module fp_player #(
             wall_level  <= level_now;
             bolt_core   <= core_now;
             bolt_edge   <= edge_now;
-            backdrop    <= !tunnel   ? color_held
+            picture_nibble <= (sprite_picture && in_picture && use_now) ? flash_nibble : 4'd0;
+            backdrop    <= sprites   ? {14'd0, picture_nibble}
+                         : !tunnel   ? color_held
                          : bolt_core ? BOLT_CORE_COLOR
                          : bolt_edge ? BOLT_EDGE_COLOR
                          :             at_level(color_held, wall_level);

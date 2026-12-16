@@ -60,18 +60,21 @@ A change to one program's script alone is one 64 KB block (program 2's is at
 A30000h) and takes two seconds.  Program `n`'s memory contents are the block at
 `800000h + n x 100000h` and its script the one `30000h` above that.
 
-### The birds' bodies
+### The birds' bodies, and the picture behind them
 
-The bodies of programs 5 and 6 are data on the flash, so changing them needs no
-new bitstream.  Edit `model/sprites/bodies.txt` (program 5's) or `bodies6.txt`
-(program 6's), by hand or as pictures with `model/sprites/bodies_tool.py`, then:
+The bodies of programs 5 and 6 are data on the flash, and so is the picture
+behind program 6's birds, so changing them needs no new bitstream.  Edit
+`model/sprites/bodies.txt` (program 5's) or `bodies6.txt` (program 6's), by hand
+or as pictures with `model/sprites/bodies_tool.py`, or the picture
+`model/sprites/backdrop6.png` in a drawing program, then:
 
     fpga/arty_a7/load_bodies.sh
 
 It draws the previews (`out/bodies.png`, `out/bodies6.png`), builds the image,
-and if the bodies or the script of program 5 or 6 differ from what it last
-wrote, loads the PRISM bitstream, writes those blocks (D00000h and D30000h for
-program 5, E00000h and E30000h for program 6), and loads this design again.  The
+and if the bodies, the picture or the script of program 5 or 6 differ from what
+it last wrote, loads the PRISM bitstream, writes those blocks (from D00000h and
+D30000h for program 5, E00000h, E10000h and E30000h for program 6), and loads
+this design again.  The
 board shows nothing for about half a minute.  What it wrote is kept in
 `build/on_board_p*.bin`, which is how it knows the next time.  `PRISM` and
 `BASE` in the environment say where the PRISM project is and where the image

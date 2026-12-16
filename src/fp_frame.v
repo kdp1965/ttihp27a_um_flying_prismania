@@ -25,7 +25,8 @@ module fp_frame (
     input  wire [9:0]  pixel_x,             // 0..799, visible below 640
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
     input  wire        backdrop_on,         // the player supplies what is behind everything, in place of sky and stars
-    input  wire [17:0] backdrop,            // ... its color, for the pixel now coming out (two clocks after its position)
+    input  wire [17:0] backdrop,            // ... its color, for the pixel now coming out (two clocks after its position);
+                                            // with sprites_on, the number of one of the bodies' colors in the low four bits
     input  wire        planes_off,          // the player's script leaves the prisms out of the picture
     input  wire        light_off,           // ... or the light of the events (shooting stars still show)
     input  wire        sprites_on,          // the player flies sprites from its memory as the bodies between the wings
@@ -437,7 +438,17 @@ module fp_frame (
 
     // Behind everything: the sky with its stars, or, when the player is showing a picture of its
     // own, that picture (which is timed to arrive with the late position, like the sky).
-    wire [17:0] background = backdrop_on ? backdrop : add_color(sky_color, star_light);
+    //
+    // A picture behind sprites is another kind: the memory is all bodies there and both its
+    // reads are theirs, so the player cannot look a color up and hands over the picture's
+    // nibble as it is.  It names one of the bodies' fixed colors, and 0 is "nothing here" as it
+    // is in a body: the sky and its stars show through the picture.
+    wire [17:0] own_sky      = add_color(sky_color, star_light);
+    wire        fixed_colors = backdrop_on && sprites_on;
+    wire        picture_here = backdrop[3:0] != 4'd0;
+    wire [17:0] background   = fixed_colors ? (picture_here ? body_color(backdrop[3:0]) : own_sky)
+                             : backdrop_on  ? backdrop
+                             :                own_sky;
 
     wire [17:0] veiled     = {veil(background[17:12], far_paint[17:12]),
                               veil(background[11:6],  far_paint[11:6]),

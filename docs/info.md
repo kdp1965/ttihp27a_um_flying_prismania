@@ -46,7 +46,7 @@ of 64 bits a frame for 4,096 frames (68 seconds), which then repeats.
 | 3 | A flight down a tunnel whose wall is a 64 x 32 texture in 16 colors, with the light at its far end and bolts fired down it. |
 | 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. |
 | 5 | "Fly anything": the flock with bodies from the flash between the prisms' wings (four bodies of 32 x 32 texels in 15 fixed colors), through a shower of shooting stars.  On the flash: pigs, the logo and a cube. |
-| 6 | A second flock with four bodies of its own and its own script.  On the flash: a heart, a star, a face and a ring, through a livelier shower. |
+| 6 | A second flock with four bodies of its own, over a picture from the flash in the same fifteen colors.  On the flash: a heart, a star, a face and a ring, at dusk over a line of hills, with Jupiter close by and the chip's stars around it. |
 | 7 | A second directed show.  On the flash: fireworks over Paris, then a meteor shower over the city. |
 
 How the pieces work:
@@ -212,8 +212,8 @@ pictures, colors, bodies and script.
 | 2 | A directed show: pictures behind the light, scenes, fades (fireworks over a city, a meteor shower over Paris) | up to 32 sets of 16 colors | up to four pictures | yes |
 | 3 | A flight down a tunnel with a textured wall, the light at its far end, and bolts fired down it | 16 colors and a 64 x 32 wall | none | yes |
 | 4 | The same flight with a finer wall in four colors (the Tiny Tapeout logo) | 4 colors and a 64 x 64 wall | none | yes |
-| 5 | The flock with bodies of its own between the prisms' wings (pigs, the logo, a cube), over the sky, with a shower of shooting stars | four 32 x 32 bodies | none | yes |
-| 6 | A second flock with bodies: as program 5, from its own megabyte (a heart, a star, a face, a ring; a livelier shower) | four 32 x 32 bodies | none | yes |
+| 5 | The flock with bodies of its own between the prisms' wings (pigs, the logo, a cube), over the sky, with a shower of shooting stars | four 32 x 32 bodies | none (it could have pictures, as program 6) | yes |
+| 6 | A second flock with bodies: as program 5, from its own megabyte (a heart, a star, a face, a ring; a livelier shower), over a picture in the bodies' fixed colors | four 32 x 32 bodies | up to four pictures | yes |
 | 7 | A second directed show: as program 2, from its own megabyte (fireworks over Paris, a meteor shower over the city) | up to 32 sets of 16 colors | up to four pictures | yes |
 
 A program other than 0 needs the flash.  Until the flash has answered and the memory is loaded
@@ -292,11 +292,11 @@ stays low and the chip shows its own show.
 | Offset | Size | What |
 |:----------------------|:------------------------|:--------------------------------|
 | `+000000h` | 2 KB | The memory's contents: 512 words of 32 bits, each most significant byte first |
-| `+000800h` | 153,600 bytes | The stream: program 1's picture, program 2's first picture |
+| `+000800h` | 153,600 bytes | The stream: program 1's picture; the first picture of programs 2, 5, 6 and 7 |
 | `+030000h` | 32 KB | The script: 8 bytes for each of 4,096 frames (programs 2 to 7) |
-| `+040800h`, `+080800h`, `+0C0800h` | 153,600 bytes each | Program 2's second, third and fourth pictures |
+| `+040800h`, `+080800h`, `+0C0800h` | 153,600 bytes each | The second, third and fourth pictures of programs 2, 5, 6 and 7 |
 
-(Program 2's first picture is 153,600 bytes from `+000800h`, which ends below the script.)
+(A first picture is 153,600 bytes from `+000800h`, which ends below the script.)
 
 **`FLASH_BASE`** is a parameter of the chip's top level: where the image begins.  It is 0 on the
 chip.  The Arty build sets it to `800000h`, so the image sits in the upper half of the Pmod's
@@ -486,15 +486,33 @@ every bird that wears it: all 1,024 of body 2, all but 6 and 9 corner texels of 
 and all but 61 of body 1, in its four corners.  `bodies_tool.py safe` works that out from the
 model's flock, and `bodies_tool.py check` says how much of what is painted lies outside it.
 
-**Limits.**  Bodies cannot fly over a stored picture or through the tunnel: those need the same
-memory and the same two reads.  Only programs 5 and 6 turn the bodies on.
+**A picture behind the birds.**  Program 1's picture needs the memory, to turn each of its
+nibbles into one of its 16 colors, and the bodies have all of the memory and both of its reads.
+But the bodies' own colors are a fixed table in the logic, not in the memory.  So a sprite
+program can have a picture from the flash behind its birds if the picture is in those same
+fifteen colors: its nibble then goes through the fixed table, and the memory is not asked.
+
+| What | How |
+|:------------------------|:-----------------------------------------------------------|
+| Where | Up to four pictures in the program's megabyte, where program 2 has its own: `+000800h`, `+040800h`, `+080800h`, `+0C0800h` |
+| Format | 480 rows of 640 pixels, a nibble each: the number of one of the bodies' colors (the table above) |
+| Nibble 0 | "Nothing here", as in a body: the chip's own sky, nebula and stars show through the picture |
+| Chosen by | The script's field (see "The script"): bit 16 of the row puts a picture behind the birds in the frame that follows, bits 18 and 17 say which.  With bit 16 clear no stream is read and the sky is the chip's own |
+| Not there | Fades: program 2 fades by stepping through sets of colors in the memory, and here there is one set, fixed |
+
+The birds, their bodies and the shooting stars are drawn over the picture as they are over the
+sky.  Program 5's script leaves the bit clear: its pigs fly in space.
+
+**Limits.**  Bodies cannot fly through the tunnel, or over a picture in colors of its own:
+those need the memory and its two reads.  Only programs 5 and 6 turn the bodies on.
 
 **Program 6** is the same kind of program with its own megabyte: four more bodies
 (`model/sprites/bodies6.txt`: a heart, a star, a smiling face and a ring with icing, drawn by
-a few lines of arithmetic as something to start from, each filling its 32 x 32 texels) and
-its own script
-(`second_flock_show()`: the stars at their own speed, slow and fast, one every three quarters
-of a second).
+a few lines of arithmetic as something to start from, each filling its 32 x 32 texels), its
+own script (`second_flock_show()`: the stars at their own speed, slow and fast, one every
+three quarters of a second), and a picture behind the birds for the whole of it
+(`model/sprites/backdrop6.png`: dusk over a line of hills with Jupiter large in the upper
+left, see-through above the afterglow so that the chip's stars and nebula are its sky).
 
 ## The script
 
@@ -510,7 +528,7 @@ The row of frame `f` is read in the blanking after `f`'s last line.
 | 43 to 34 | center x | 0 to 639 |
 | 33 to 25 | center y | 0 to 479 |
 | 24 | spare | Not used |
-| 23 to 12 | field | Program 2: bits 23 to 19 the set of colors, bits 18 and 17 the picture.  Programs 3 and 4: the tunnel's turn, in 4,096ths of a turn.  Program 5: not used |
+| 23 to 12 | field | Programs 2 and 7: bits 23 to 19 the set of colors, bits 18 and 17 the picture.  Programs 3 and 4: the tunnel's turn, in 4,096ths of a turn.  Programs 5 and 6: bit 16 a picture is behind the birds, bits 18 and 17 which one |
 | 11 to 0 | bolts | Programs 3 and 4: bit 11 a pair of bolts is there; bits 10 to 4 how far they have got (the log distance of their heads from the axis, in sixteenths: 16 log units a step); bits 3 to 0 how far to either side of straight down, in steps of 64 angle units |
 
 The row is stored most significant byte first: bytes 0 and 1 are the number, the high nibble of
@@ -622,6 +640,7 @@ is the place to change a show:
 | `panel_wall()`, `logo_wall()` | The two tunnels' walls and colors.  The logo is the character picture `LOGO_TEXELS` |
 | `tunnel_show()` | The tunnels' script (the same for both) |
 | `sprite_sheet()`, `sprite_memory()` | The bodies of programs 5 and 6, from `model/sprites/bodies.txt` and `bodies6.txt` |
+| `backdrop_sheet()`, `second_flock_pictures()` | The picture behind program 6's birds, from `model/sprites/backdrop6.png` |
 | `pig_show()`, `second_flock_show()` | The scripts of programs 5 and 6 |
 | `stream_bytes()`, `memory_bytes()`, `script_bytes()` | A picture, sets of colors and a script as the flash holds them |
 | `image()` | The whole image |
@@ -664,6 +683,18 @@ as it is, and the file's comment lines are kept.
 
 A row of the wrong length or a character that is not in the legend is reported by body and row.
 
+### The picture behind program 6's birds
+
+`model/sprites/backdrop6.png` is the source: a 640 x 480 PNG, read by `backdrop_sheet()` the
+way a body's PNG is imported.  A pixel more than half see-through is "nothing here" (the chip's
+sky shows); any other becomes the nearest of the fifteen colors, black among them.  It can be
+RGB with an alpha channel or indexed color with `bodies.gpl` as its palette, which is how it is
+written.  Edit it in a drawing program, or replace it with any picture of that size; then
+`fpga/arty_a7/load_bodies.sh` puts it on the board.
+
+`model/sprites/draw_backdrop6.py OUT.png` drew the one that is there, by arithmetic.  It will
+not write over the PNG unless given `--replace`.
+
 Two scripts made the first bodies and are kept for what they show:
 
 | Script | What it did |
@@ -682,6 +713,7 @@ Two scripts made the first bodies and are kept for what they show:
 | `fancy.render(frame, backdrop=colors)` | A picture behind the flock (`colors` is H x W x 3, six bits a channel) |
 | `fancy.render(frame, setup=s, backdrop=b, planes_off=True, light_off=dark)` | A scripted program; `s` is the script function's setup for that frame |
 | `fancy.render(frame, setup=s, sprites=memory, light_off=True)` | Program 5; `memory` is its 512 words |
+| `fancy.render(frame, setup=s, sprites=memory, light_off=True, backdrop_texels=t)` | Program 6; `t` is its picture as color numbers, H x W, 0 where the sky shows |
 | `fancy.tunnel_backdrop(frame, s, before, memory, turn, bolt, fine)` | The tunnel, to pass as the backdrop |
 
 Multiply the levels by 85 for an 8-bit picture.

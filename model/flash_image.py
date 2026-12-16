@@ -553,6 +553,32 @@ def sprite_sheet(name):
     return np.array([[[SPRITE_KINDS.index(texel) for texel in row] for row in body] for body in bodies], dtype=np.int64)
 
 
+def nearest_body_color(rgb):
+    """The number, 1..15, of the bodies' color nearest each pixel of rgb (..., 3) on a screen's
+    0..255.  Never 0: "nothing here" is not a color (its black is color 5's)."""
+    shown = (fancy.SPRITE_PALETTE[1:] * 255 // 63).astype(np.int32)
+    rgb = np.asarray(rgb, dtype=np.int32)
+    best = np.zeros(rgb.shape[:-1], dtype=np.int64)
+    least = np.full(rgb.shape[:-1], 1 << 30, dtype=np.int64)
+    for n, color in enumerate(shown):
+        apart = ((rgb - color) ** 2).sum(axis=-1)
+        best, least = np.where(apart < least, n + 1, best), np.minimum(apart, least)
+    return best
+
+
+def backdrop_sheet(name):
+    """A picture to go behind the birds of a sprite program, from model/sprites/NAME.png: 640 x 480
+    pixels, as texels 0..15.  A pixel more than half see-through is 0 (the chip's sky and stars
+    show there); any other is the nearest of the bodies' fifteen colors, as in a body that
+    bodies_tool.py imports.  The PNG can be RGB with alpha or indexed color (bodies.gpl)."""
+    from PIL import Image
+    path = pathlib.Path(__file__).resolve().parent / "sprites" / f"{name}.png"
+    image = Image.open(path).convert("RGBA")
+    assert image.size == (fancy.W, fancy.H), f"{path.name}: {image.size[0]} x {image.size[1]} pixels, not {fancy.W} x {fancy.H}"
+    rgba = np.array(image).astype(np.int32)
+    return np.where(rgba[..., 3] < 128, 0, nearest_body_color(rgba[..., :3]))
+
+
 def sprite_memory(sheet):
     """Program 5's memory: the four bodies, four bits a texel, eight to a word, the first in the
     top nibble, word {body, row, the column's top two bits}.  That is all 512 words."""
@@ -567,6 +593,21 @@ def sprite_memory(sheet):
 def pig_memory():
     """Program 5's memory: pigs, and the Tiny Tapeout logo, to fly between the prisms' wings."""
     return sprite_memory(sprite_sheet("bodies"))
+
+
+SPRITE_PICTURE_ON = 16              # a sprite program's script field: a picture is behind the birds (bit 4) ...
+                                    # ... and which of the megabyte's four it is (bits 6..5), as in program 2
+
+
+def sprite_backdrop(field, pictures):
+    """What a sprite program's script field says is behind the birds: one of the program's
+    pictures (texels), or None for the chip's own sky."""
+    return pictures[(field >> 5) & 3] if field & SPRITE_PICTURE_ON else None
+
+
+def second_flock_pictures():
+    """Program 6's pictures: the one that goes behind its birds (model/sprites/backdrop6.png)."""
+    return [backdrop_sheet("backdrop6")]
 
 
 def second_flock_memory():
@@ -637,12 +678,13 @@ def tunnel_show():
     return blocks, setups
 
 
-def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False):
+def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False, picture=None):
     """Program 5's script: the birds fly through a shower of shooting stars, and that is all.
 
     (The arguments make other showers of the same kind, for program 6: another seed for the
-    dice, the stars at half speed or at their own, how often they come, and whether the fast
-    kind of star is sent too.)
+    dice, the stars at half speed or at their own, how often they come, whether the fast kind
+    of star is sent too, and which of the program's pictures is behind the birds, if any: with
+    none it is the chip's own sky.)
 
     The sequencer aims its light at prisms, and under sprites the far plane's are not in the
     picture: a ray would now and then strike empty sky.  So the events' light is left out for
@@ -665,6 +707,7 @@ def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False):
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF
         return (state >> 12) % n
     flags = 1 | 4 | (8 if half else 0)  # the center is the script's (it is not seen), the light is left out, the stars at half speed
+    field = 0 if picture is None else SPRITE_PICTURE_ON | (picture << 5)
     every, at, every_second, second_at = when
     blocks, setups, event, star_due = [], [], -1, False
     for k in range(SCRIPT_FRAMES):
@@ -698,7 +741,7 @@ def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False):
         if star_due and not choosing:
             number, star_due = (rand(2) << 7) | (rand(8) << 2) | rand(4), False
             number |= (rand(2) << 8) if fast else 0                     # bit 8: the fast kind of star
-        blocks.append((number, flags, 320, 240, 0))
+        blocks.append((number, flags, 320, 240, field))
         machine.tick(k % fancy.PERIOD, script=(number, (320, 240), half))
     end = machine.s
     assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
@@ -707,18 +750,27 @@ def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False):
 
 
 def second_flock_show():
-    """Program 6's script: a livelier shower than program 5's.  The stars fly at their own speed,
-    slow ones and fast ones, one every three quarters of a second and a second one close behind
-    every third second."""
-    return pig_show(seed=0x6B0D1E, half=False, when=(45, 20, 180, 30), fast=True)
+    """Program 6's script: a livelier shower than program 5's, over a picture.  The stars fly at
+    their own speed, slow ones and fast ones, one every three quarters of a second and a second
+    one close behind every third second; and the program's picture is behind the birds for the
+    whole script."""
+    return pig_show(seed=0x6B0D1E, half=False, when=(45, 20, 180, 30), fast=True, picture=0)
 
 
-def program_tunnel(words, blocks):
-    """The megabyte of a program that is memory and script and no stream (the tunnels, 3 and 4, and
-    the sprites, 5): the memory's 2 KB, and the script."""
+def program_tunnel(words, blocks, pictures=()):
+    """The megabyte of a program that is memory and script (the tunnels, 3 and 4, and the sprites,
+    5 and 6): the memory's 2 KB, and the script.  A sprite program can have pictures to go behind
+    its birds as well, up to four, where program 2 has its pictures; each is 640 x 480 texels in
+    the bodies' fixed colors, a nibble a pixel."""
     data = bytearray(b"".join(int(w).to_bytes(4, "big") for w in words))
-    data += bytes(SCRIPT_AT - len(data))
-    return bytes(data) + script_bytes(blocks)
+    for n, picture in enumerate(pictures):
+        if n == 0:
+            data += bytes(0x800 - len(data)) + stream_bytes(picture)
+    data += bytes(SCRIPT_AT - len(data)) + script_bytes(blocks)
+    for n, picture in enumerate(pictures):
+        if n > 0:
+            data += bytes(n * PICTURE_SLOT + 0x800 - len(data)) + stream_bytes(picture)
+    return bytes(data)
 
 
 def image():
@@ -736,7 +788,7 @@ def image():
     data += bytes(0x500000 - len(data))
     data += program_tunnel(pig_memory(), pig_show()[0])                 # program 5: sprites, and their script
     data += bytes(0x600000 - len(data))
-    data += program_tunnel(second_flock_memory(), second_flock_show()[0])   # program 6: the second flock
+    data += program_tunnel(second_flock_memory(), second_flock_show()[0], second_flock_pictures())   # program 6: the second flock, over a picture
     data += bytes(0x700000 - len(data))
     data += program_directed(*scenes(other=True), fireworks()[0])       # program 7: the second directed show
     return bytes(data), palette[indices]

@@ -15,7 +15,7 @@ and a 512 x 32 bit memory on the chip.
 | 3 | A flight down a tunnel with a 64 x 32 wall in 16 colors, and bolts fired down it. | ![The tunnel](docs/screenshot_tunnel.png) |
 | 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. | ![The logo tunnel](docs/screenshot_tunnel_logo.png) |
 | 5 | "Fly anything": bodies from the flash between the prisms' wings, four of 32 x 32 texels in 15 fixed colors, through a shower of shooting stars. | ![The winged flock](docs/screenshot_bodies.png) |
-| 6 | A second flock: four more bodies and its own script. | |
+| 6 | A second flock: four more bodies, over a picture from the flash in the same 15 colors, with the chip's own stars where the picture is see-through. | ![The second flock at dusk](docs/screenshot_flock.png) |
 | 7 | A second directed show: fireworks over Paris, then the shower over the city. | |
 
 (The pictures are the model's, which is pixel for pixel what the chip puts out.)
@@ -58,7 +58,8 @@ Everything the player shows is data on the flash, made by `model/flash_image.py`
   characters that can be edited in a text editor, or as PNGs with
   `model/sprites/bodies_tool.py export` and `import`.  A body has fifteen fixed colors, black
   among them, and is see-through (alpha) where there is nothing; `model/sprites/bodies.gpl` is
-  the palette for GIMP.
+  the palette for GIMP.  The picture behind program 6's birds is `model/sprites/backdrop6.png`,
+  640 x 480 in the same colors and see-through where the chip's own sky is to show.
 
   ![The four bodies](docs/bodies.png)
 

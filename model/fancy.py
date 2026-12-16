@@ -993,16 +993,21 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False):
 
 
 # ---------------------------------------------------------------- one frame
-def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False, sprites=None):
+def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False, sprites=None, backdrop_texels=None):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts
     out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds.
     Pass a backdrop (H x W x 3, six bits a channel) for a player program whose own picture takes
     the place of the sky and the stars.  Pass sprites (the memory's 512 words) for a program that
-    flies its own picture in place of the prisms."""
+    flies its own picture in place of the prisms; such a program can have a picture behind its
+    birds too, in the bodies' fixed colors: pass that as backdrop_texels (H x W, each 0..15,
+    where 0 lets the sky and the stars show)."""
     setup = setup or sequence_setup(frame)
     star_frame = frame % STAR_PERIOD
     frame %= PERIOD
     color = np.minimum(sky() + stars(star_frame), 63) if backdrop is None else np.array(backdrop, dtype=np.int32)
+    if backdrop_texels is not None:
+        texels = np.asarray(backdrop_texels, dtype=np.int64)
+        color = np.where((texels > 0)[..., None], SPRITE_PALETTE[texels], color)
     if sprites is not None:
         composite_sprites(frame, color, sprites)
     else:

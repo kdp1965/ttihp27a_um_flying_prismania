@@ -32,6 +32,12 @@ def show(program):
 
 
 @functools.lru_cache(maxsize=None)
+def pictures(program):
+    """A sprite program's pictures to go behind its birds, as texels (program 5 has none)."""
+    return flash_image.second_flock_pictures() if program == 6 else []
+
+
+@functools.lru_cache(maxsize=None)
 def picture():
     """Program 1's picture as colors."""
     return flash_image.image()[1]
@@ -53,7 +59,9 @@ def expected(program, frame):
             back = fancy.tunnel_backdrop(frame, s, setups[frame - 1], memory, turn=before[4], bolt=before[5], fine=program == 4)
             levels = fancy.render(frame, setup=s, backdrop=back, planes_off=True)
         else:
-            levels = fancy.render(frame, setup=s, sprites=memory, light_off=True)
+            # A sprite program's script can put one of the program's pictures behind the birds.
+            behind = flash_image.sprite_backdrop(before[4], pictures(program))
+            levels = fancy.render(frame, setup=s, sprites=memory, light_off=True, backdrop_texels=behind)
     return (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
 
 

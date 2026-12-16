@@ -74,11 +74,7 @@ flash_hex = [None, "1d2b53", "7e2553", "008751", "ab5236", "000000", "c2c3c7", "
              "ff004d", "ffa300", "ffec27", "00e436", "29adff", "83769c", "ff77a8", "ffccaa"]       # black, where PICO-8 has a dark gray (#5f574f)
 
 
-def nearest_color(rgb):
-    """The number, 1..15, of the color nearest each pixel of rgb (..., 3) on a screen's 0..255.
-    Never 0: "nothing here" is not a color (its black is color 5's)."""
-    apart = ((np.asarray(rgb, dtype=np.int32)[..., None, :] - SHOWN[1:].astype(np.int32)) ** 2).sum(axis=-1)
-    return 1 + np.argmin(apart, axis=-1)
+nearest_color = flash_image.nearest_body_color      # the number, 1..15, of the color nearest each pixel (never 0)
 
 
 def always_shown(step=2):
