@@ -156,6 +156,12 @@
   "//": "clean; 396.8k um2 of cells, 1.31 m of wire (w11 1.44).  Slow corner setup +2.72 ns, typical +9.91; hold +0.137",
   "//": "ns at the fast corner.  Slow edges: 471 pins over 1.2 ns, 8 over the library's 2.5 ns (worst 3.43 ns; w11:",
   "//": "1,034, 88, 4.41); six of the memory's inputs over the macro's limit (worst 1.03 ns slow).  -R is 45 now.",
+  "//": "w15 (2026-12-16; the project renamed: tt_um_flying_prismania; two source lines moved for Icarus): CLEAN, and",
+  "//": "w14 over again under the new name.  The netlist, the placement (HPWL 756,496.60 um) and the router's trail are",
+  "//": "w14's to the last digit, and so are the results: KLayout DRC 0, LVS and antenna clean, 396.8k um2 of cells,",
+  "//": "1.31 m of wire, slow corner setup +2.72 ns, hold +0.137 ns fast, 8 pins over the library's 2.5 ns.  By corner,",
+  "//": "the memory's inputs over the macro's own limit: six at the slow corner (0.595 ns; worst 1.03), five at the",
+  "//": "typical one (0.476; worst 0.65), one at the fast one (0.38; 0.43).",
   "GRT_ADJUSTMENT": 0.25,
 
   "//": "h1: the flow's default strategy (DELAY 4) synthesizes to 848k um2, 152% of the 4x4 block's 597k core: placement refuses.",
