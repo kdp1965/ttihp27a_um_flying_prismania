@@ -19,14 +19,14 @@
  *
  * Apart from the converter's two pipeline stages nothing here is stored.  What changes with
  * time arrives as the per-frame inputs from the event sequencer (fp_sequencer.v; see
- * sequencer_outputs() in model/fancy.py for their meaning), and what looks random comes from
+ * sequencer_outputs() in model/prismania.py for their meaning), and what looks random comes from
  * a hash of where the pixel is and of the event's seed, which gives the same answer every
  * time it is asked.
  *
  * Output: the color to add, saturated at 63 per channel, two clocks after the pixel goes in
  * (the converter is two pipeline stages).
  * Signed values are 32 bits wide (see fp_signed.vh).
- * Matches impact_pixels() in model/fancy.py bit for bit.
+ * Matches impact_pixels() in model/prismania.py bit for bit.
  */
 `default_nettype none
 
@@ -87,7 +87,9 @@ module fp_impact #(
     input  wire [10:0] ring_log,            // fine log of the innermost ring's radius
     input  wire        particles_on,
     // ---- result
-    output wire [17:0] light
+    output wire [17:0] light,
+    output wire [11:0] polar_theta,         // this pixel's angle around the center, 4096 per turn (for the player's tunnel)
+    output wire [10:0] polar_log            // 128 * log2 of its distance from the center
 );
 `include "fp_signed.vh"
 `include "fp_levels.vh"
@@ -134,6 +136,9 @@ module fp_impact #(
     // of the way to the edge?" needs no divider.
 
     wire [10:0]        log_fine          = log128(radius);              // 1/128 octave
+
+    assign polar_theta = theta;
+    assign polar_log   = log_fine;
     wire [8:0]         log_radius        = log_fine[10:2];              // 1/32 octave
     wire signed [31:0] log_radius_signed = {2'b0, log_radius};
 

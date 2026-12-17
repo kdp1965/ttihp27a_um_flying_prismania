@@ -1,0 +1,50 @@
+
+                                +----------------------------------+        +----------------------+
+                                | {pw}                             | sky    | {py}                 |
+  x, y, frame -------------*--->|          Sky and Stars           +------->|                      |
+  (Video Timing)           |    |  nebula table, twinkling stars   |        |                      |<----------
+                           |    +----------------------------------+        |                      |   backdrop, 18 bits
+                           |                                                |                      |   (Player)
+                           |    +----------------------------------+        |                      |
+                           |    | {pb}                             | paint  |                      |
+                           *--->|        Bird Plane 1, far         +------->|                      |
+  watched prism is here <--|----+       7 prisms, 3/4 opaque       |        |                      |
+  (each plane; Sequencer)  |    +----------------------------------+        |                      |
+                           |                                                |                      |
+                           |    +----------------------------------+        |                      |
+                           |    | {pb}                             | paint  |                      |
+                           *--->|       Bird Plane 2, middle       +------->|                      |
+  body address (Player) <--|----+  6 prisms, or wings with bodies  |        |      Compositor      |
+                           |    +----------------------------------+        |                      |
+                           |                                                |    back to front:    |
+                           |    +----------------------------------+        |                      |      +-----------+
+                           |    | {pb}                             | paint  |   backdrop or sky    |      | {pt}      |
+                           *--->|        Bird Plane 3, near        +------->|      far plane       |      |  Dither   |
+  body address (Player) <--|----+  5 prisms, or wings with bodies  |        |     middle plane     +----->|  18 to 6  |
+                           |    +----------------------------------+        |      near plane      |      |   bits    |
+                           |                                                |                      |      |           |
+                           |    +----------------------------------+        |  then add the light  |      +-----+-----+
+                           |    | {py}                             | bodies |   saturating at 63   |            |
+  body texels (Player) ----|--->|           Body Colors            +------->|                      |            |
+                           |    |   15 fixed colors, 0 = nothing   |        |     18-bit color     |            v
+                           |    +----------------------------------+        |                      |        rgb[5:0]
+                           |                                                |                      |      (Output Regs)
+                           |    +----------------------------------+        |                      |
+                           |    | {pr}                             |        |                      |
+                           |    |           Light Engine           | light  |                      |
+                           *--->|    polar converter, 2 stages     +------->|                      |
+  setup (Sequencer) -------|--->|    ray, spray, glows, flares,    |        |                      |
+  angle, log (Player) <----|----+        sparks, starburst         |        |                      |
+                           |    +----------------------------------+        |                      |
+                           |                                                |                      |
+                           |    +----------------------------------+        |                      |
+                           |    | {pr}                             | light  |                      |
+                           +--->|        Shooting Stars x 2        +------->|                      |
+  setup (Sequencer) ----------->|    head and tail along a path    |        |                      |
+                                +----------------------------------+        +----------------------+
+
+                                    <h4>Figure 3: The Picture: One Pixel, Back to Front</h4>
+{:FILE scale 0.7 theme light font-size 10}
+
+
+

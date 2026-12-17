@@ -10,10 +10,10 @@ import sys
 from multiprocessing import Pool
 import numpy as np
 from PIL import Image
-import fancy
+import prismania
 
 def one(frame):
-    levels = fancy.render(frame)
+    levels = prismania.render(frame)
     return ((levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]).astype(np.uint8)
 
 if __name__ == "__main__":

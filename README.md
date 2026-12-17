@@ -1,17 +1,76 @@
-# Flying Prisms (fancy)
+# Flying Prismania
 
-A Tiny Tapeout VGA screen saver: a flock of winged prisms in three depths, rays of light that
+A Tiny Tapeout VGA screen saver, and a player.  640 x 480 at 60 Hz, 64 colors, no frame buffer.
+
+On its own the chip plays one show: a flock of winged prisms in three depths, rays of light that
 strike them into sprays of spectrum, shooting stars, and now and then a starburst toward the
-viewer. 640 x 480 at 60 Hz, 64 colors, no frame buffer.
+viewer.  With a QSPI flash on its bidirectional pins it plays seven more programs from the flash
+and a 512 x 32 bit memory on the chip.
 
-**[Watch it run in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a_um_pettit_fancy_prisms)**
-(`ui[0]` freezes the animation, `ui[1]` makes the next hit a starburst.)
+| Program | | |
+|---|---|---|
+| 0 | The chip's own show.  No flash needed. | ![A starburst](docs/screenshot.png) ![A hit](docs/screenshot_hit.png) |
+| 1 | The flock and the light over a stored picture: 640 x 480, 16 colors of 18 bits. | |
+| 2 | A directed show: pictures, fades and a script.  Fireworks over a city, then a meteor shower over Paris. | ![Fireworks](docs/screenshot_fireworks.png) |
+| 3 | A flight down a tunnel with a 64 x 32 wall in 16 colors, and bolts fired down it. | ![The tunnel](docs/screenshot_tunnel.png) |
+| 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. | ![The logo tunnel](docs/screenshot_tunnel_logo.png) |
+| 5 | "Fly anything": bodies from the flash between the prisms' wings, four of 32 x 32 texels in 15 fixed colors, through a shower of shooting stars. | ![The winged flock](docs/screenshot_bodies.png) |
+| 6 | A second flock: four more bodies, over a picture from the flash in the same 15 colors, with the chip's own stars where the picture is see-through. | ![The second flock at dusk](docs/screenshot_flock.png) |
+| 7 | A second directed show: fireworks over Paris, then the shower over the city. | |
 
-![A starburst](docs/screenshot.png)
+(The pictures are the model's, which is pixel for pixel what the chip puts out.)
 
-![A hit](docs/screenshot_hit.png)
+**[Watch the chip's own show in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a_um_flying_prismania)**
+(`ui[0]` freezes the animation, `ui[1]` makes the next hit a starburst.  The playground has no
+flash, so it shows program 0.)
 
-See [docs/info.md](docs/info.md) for how it works and how to test it.
+![The top-level block diagram](docs/block_diag.png)
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/info.md](docs/info.md) | Everything in one page, which is also the page of the Tiny Tapeout datasheet: what the chip does, the architecture with block diagrams, the programs, the flash layout, the formats of pictures, tunnel walls and bodies, every bit of the script, how the sequencer reads its number, the tools that build the flash image and import and export the bodies, the checks, and how to test. |
+| `docs/*.txt` | The diagrams' sources, drawn as text for AscEE; `make -C docs` renders them to the PNGs beside them. |
+| `docs/build_datasheet.py` | Builds this project's pages of the datasheet as a PDF, the way the shuttle does (pandoc, Typst, the tools' template), to see how `docs/info.md` lays out: `python docs/build_datasheet.py out/datasheet.pdf`. |
+| [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
+| `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
+| `local_build/` | The layout that is submitted: the `final/` directory of harden run w15 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here. |
+
+## Pins
+
+| Pin | |
+|---|---|
+| `ui[0]` | Freeze the animation |
+| `ui[1]` | Make the next hit a starburst |
+| `ui[4:2]` | The program, 0 to 7, read at reset |
+| `ui[5]` | Cycle: play every program in turn, 34 seconds each |
+| `ui[7]` | The clock: low 25.175 MHz (program 0 only), high 50.35 MHz (all programs) |
+| `uo[7:0]` | The Tiny VGA Pmod |
+| `uio[7:0]` | The Tiny Tapeout QSPI Pmod (its flash) |
+
+## Changing what it shows
+
+Everything the player shows is data on the flash, made by `model/flash_image.py`:
+
+    python model/flash_image.py flash.bin          # the whole image, 7.8 MB, for address 0 of the flash
+
+- **The birds' bodies** (programs 5 and 6) are `model/sprites/bodies.txt` and `bodies6.txt`, each four pictures of 32 x 32
+  characters that can be edited in a text editor, or as PNGs with
+  `model/sprites/bodies_tool.py export` and `import`.  A body has fifteen fixed colors, black
+  among them, and is see-through (alpha) where there is nothing; `model/sprites/bodies.gpl` is
+  the palette for GIMP.  The picture behind program 6's birds is `model/sprites/backdrop6.png`,
+  640 x 480 in the same colors and see-through where the chip's own sky is to show.
+
+  ![The four bodies](docs/bodies.png)
+
+- **The shows** are scripts, 64 bits a frame, written by a function each (`fireworks()`,
+  `tunnel_show()`, `pig_show()`) that follows the model's sequencer and hands it the numbers
+  that make it do what the show wants.
+- **The pictures and walls** are drawn by functions of the same file (`skyline()`, `paris()`,
+  `panel_wall()`, `logo_wall()`).
+
+[docs/info.md](docs/info.md) has the formats and the tools in full.
 
 ## Layout
 
@@ -19,10 +78,15 @@ See [docs/info.md](docs/info.md) for how it works and how to test it.
 |---|---|
 | `src/` | The design: one Verilog file per module, `project.v` on top, and the tables they include (`*.vh`, generated from the model). This is what Tiny Tapeout builds. |
 | `rtl/` | The table generators and the benches that compare the design with the model. |
-| `model/fancy.py` | A Python model that computes every pixel with the same integer steps as the RTL. |
+| `model/prismania.py` | A Python model that computes every pixel with the same integer steps as the RTL. |
+| `model/flash_image.py` | The flash image: the pictures, walls, bodies and scripts of programs 1 to 5. |
+| `model/sprites/` | The birds' bodies (`bodies.txt`) and the tools for them. |
 | `art/` | The wing pictures, baked from the reference page's own drawing code. |
 | `ref/` | The reference page and a headless harness that pulls exact pixels out of it. |
 | `fpga/` | The chip on a Digilent Arty A7-35T, with a frame checker that compares the board with the simulation. |
+
+The modules the player added: `fp_flash.v` (the flash reader), `fp_player.v` (the programs),
+`fp_sram_512x32.v` (the memory), `fp_clock_gate.v` (the pixel clock from the fast one).
 
 ## Checks (in `rtl/`)
 
@@ -33,6 +97,10 @@ See [docs/info.md](docs/info.md) for how it works and how to test it.
 | `make check_top` | Whole frames through the top level's pins from reset, plus the sync timing on every clock. |
 | `make check_buttons` | The freeze and starburst inputs. |
 | `make check_tt` | The same through the Tiny Tapeout wrapper's pins (`src/project.v`). |
-| `make check_gates NETLIST=...` | The same on a hardened netlist, with plain models of its cells made from the cell library's logic functions. |
+| `make check_flash` | The flash reader against a model of the flash, at every read latency. |
+| `make check_player` | Programs 1 to 7 through the wrapper's pins with the flash model on them: whole frames. |
+| `make check_cycle` | Cycling through the programs (`ui[5]`): each follows the last and plays as from reset, and the sync pulses never move. |
+| `make check_gates NETLIST=...` | The top-level checks on a hardened netlist, with plain models of its cells made from the cell library's logic functions. |
+| `make check_player_gates NETLIST=...` | The player's check on a hardened netlist. |
 
 `make tables` regenerates the tables in `src/` from the model.

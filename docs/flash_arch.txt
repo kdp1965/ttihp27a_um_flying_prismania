@@ -1,0 +1,36 @@
+
+                            +----------------------------------+        +----------------------------------+
+                            | {pb}                             |        | {pw}                             |
+                            |        Command Sequencer         |        |                                  |
+  start, address            |     power-up wait, FFh FFh,      | bits   |            Shift Out             | CS, SCK, SD
+  (Player) ---------------->|   50h, 31h 02h (quad enable),    +------->|       command on one line        +-----> QSPI Pmod
+                            |      find the read latency,      |        |     address and mode on four     |
+                            |    then EBh reads on request     |        |    SCK = a flop that toggles     |
+                            |                                  |        |                                  |
+                            +----------------------------------+        +----------------------------------+
+                                              ^
+                                              |
+                                              | room: SCK runs only while there is
+                                              |
+                            +-----------------+----------------+        +----------------------------------+
+  nibble, valid             | {py}                             |        | {pw}                             |
+  (Player) <----------------+              Queue               | nibble |             Sampler              |  SD in
+                            |  four nibbles: the stream waits  |<-------+      1, 2 or 3 fast clocks       |<----- QSPI Pmod
+  take (Player) ----------->|   for the picture, losing none   |        |         after SCK falls          |
+                            |                                  |        |                                  |
+                            +----------------------------------+        +--------+-------------------------+
+                                                                                 |                ^
+                                                                        nibbles  |                | latency: try 1, 2, 3
+                                                                                 |                |
+                                                                                 v                |
+                                                                        +-------------------------+--------+
+                                                                        | {pt}                             |
+                                                                        |          MAGIC Compare           |
+  present (Player) <----------------------------------------------------+  the image's first 16 nibbles:   |
+                    none of the three gives MAGIC: no flash of ours     |     5A A5 3C C3 0F F0 69 96      |
+                                                                        |                                  |
+                                                                        +----------------------------------+
+
+                                        <h4>Figure 6: The Flash Reader</h4>
+{:FILE scale 0.7 theme light font-size 10}
+

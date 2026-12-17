@@ -47,6 +47,7 @@ module fp_tb (
     input  wire [8:0] star_a_path,
     input  wire [5:0] star_b_age,
     input  wire [8:0] star_b_path,
+    input  wire star_half_step,
     output wire [5:0]  rgb,
     output wire        watch_here,
     output wire [2:0]  plane_opaque,
@@ -54,7 +55,8 @@ module fp_tb (
     output wire [53:0] plane_light,
     output wire [17:0] impact_light
 );
-    fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame),
+    fp_frame picture (.clk(clk), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame(frame), .backdrop_on(1'b0), .backdrop(18'd0), .planes_off(1'b0), .light_off(1'b0),
+        .sprites_on(1'b0), .near_sprite_texel(4'd0), .middle_sprite_texel(4'd0),
         .center_x(center_x),
         .center_y(center_y),
         .seed(seed),
@@ -96,6 +98,7 @@ module fp_tb (
         .star_a_path(star_a_path),
         .star_b_age(star_b_age),
         .star_b_path(star_b_path),
+        .star_half_step(star_half_step),
         .watch_here(watch_here), .rgb(rgb));
     assign plane_opaque = {picture.near_opaque, picture.middle_opaque, picture.far_opaque};
     assign plane_paint  = {picture.near_paint, picture.middle_paint, picture.far_paint};

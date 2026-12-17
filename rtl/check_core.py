@@ -10,19 +10,19 @@ import pathlib, subprocess, sys
 import numpy as np
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "model"))
-import fancy
+import prismania
 
 top = sys.argv[1] in ("--top", "--tt", "--gates")
 frames = sorted(int(f) for f in sys.argv[2 if top else 1:])
 # One output file per kind of run, so two kinds can run at the same time (the gate-level one takes most of an hour).
 raw = here / "build" / (sys.argv[1].lstrip("-") + ".raw" if top else "core.raw")
-bench = here / "build" / ("obj_gates/Vtt_um_pettit_flying_prisms_fancy" if sys.argv[1] == "--gates" else "obj_tt/Vtt_um_pettit_flying_prisms_fancy" if sys.argv[1] == "--tt" else "obj_top/Vfp_top" if top else "obj_core/Vfp_core")
+bench = here / "build" / ("obj_gates/Vtt_um_flying_prismania" if sys.argv[1] == "--gates" else "obj_tt/Vtt_um_flying_prismania" if sys.argv[1] == "--tt" else "obj_top/Vfp_top" if top else "obj_core/Vfp_core")
 subprocess.run([str(bench), str(raw)] + [str(f) for f in frames], check=True)
-data = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+data = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 bad = 0
 for i, f in enumerate(frames):
-    s = fancy.sequence_setup(f)
-    levels = fancy.render(f)
+    s = prismania.sequence_setup(f)
+    levels = prismania.render(f)
     want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
     wrong = data[i] != want
     bad += int(wrong.sum())

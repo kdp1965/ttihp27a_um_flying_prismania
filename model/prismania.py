@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hardware-shaped model of the fancy Flying Prisms.
+"""Hardware-shaped model of the prismania Flying Prisms.
 
 Every pixel is computed from (x, y, frame) alone, the way a chip without a frame buffer
 has to do it, using only what synthesizes to modest logic: integer adds, compares and
@@ -14,7 +14,7 @@ Not modeled as logic yet (plain Python here, a small sequencer in the chip):
 Time base: the page loops every 36 s; the model loops every 2048 frames, so every scroll
 and phase is a shift of the frame counter.  Frame f corresponds to page time f*36/2048 s.
 
-Usage:  fancy.py OUTDIR FRAME [FRAME ...]      writes OUTDIR/f<frame>.png (RGB222, dithered)
+Usage:  prismania.py OUTDIR FRAME [FRAME ...]      writes OUTDIR/f<frame>.png (RGB222, dithered)
 """
 import json, os, pathlib, sys
 import numpy as np
@@ -243,6 +243,29 @@ def separate_boxes(birds):
                 changed = True
 separate_boxes(BIRDS)
 
+def body_squares(birds):
+    """Where a player's bodies are worn (planes 2 and 3), each bird has a second box: the square its
+    body can reach around its resting place.  A body is 64 bird-space pixels each way from the
+    bird's center, more than a prism's box allows below it, and more than a box cut back toward a
+    close neighbor allows at all.  A pixel in a body square is that bird's whatever the boxes say
+    (bird_space), so a body is whole wherever no other body square is in its way.
+
+    The square is 64 times the bird's size each way, the plane's sway, and what the tilt's shear
+    can add at the square's edge (3/16 of the reach).  Two squares of a plane must not overlap any
+    more than two boxes may: they are pulled back to a line between the birds in the same way."""
+    squares = []
+    for b in birds:
+        plane = PLANES[b["speed"]]
+        size = 64 / (b["inverse"] << plane["inverse_shift"])
+        sway_x = (64 >> plane["sway_x"]) + 2
+        sway_y = (64 >> plane["sway_flap"]) + (64 >> plane["sway_y"]) + 2
+        tilt = int(np.ceil(64 * size * 3 / 16))
+        half_x, half_y = int(np.ceil(64 * size)) + sway_x + tilt, int(np.ceil(64 * size)) + sway_y + tilt
+        squares.append(dict(b, left=half_x, right=half_x, top=half_y, bottom=half_y))
+    separate_boxes(squares)
+    return squares
+BODY_SQUARES = body_squares(BIRDS)
+
 def scroll(speed, frame):
     return ((5 * speed * frame) >> 4) % W, ((15 * speed * frame) >> 6) % H
 
@@ -297,19 +320,25 @@ def plus(du, dv, arm):
     """A small four-point glint: horizontal arm 'arm', vertical arm a little longer."""
     return ((dv == 0) & (np.abs(du) <= arm)) | ((du == 0) & (np.abs(dv) <= arm + (arm >> 2) + 1))
 
-def bird_plane(speed, frame):
-    """One depth plane (all birds of one speed): (opaque, paint, additive light saturated at 63).
-    This is what rtl/fp_bird_plane.v computes, operation for operation."""
+def bird_space(speed, frame, bodies=False):
+    """The first stage of a depth plane: for every pixel, whether one of the plane's birds has it
+    in its box (hit), where the pixel is in that bird's space (u, v), where the bird is in its
+    wing beat and in its pyramid's rocking (flap, spin), the bird's constants (sel), and its
+    number in the flock (which: -1 where there is none).
+
+    With bodies (a player's sprites between the wings) a pixel goes first to the bird whose body
+    square covers it, and only then to the bird whose box does: body squares first."""
     plane = PLANES[speed]
     sx, sy = scroll(speed, frame)
     wx, wy = (X + sx) % W, (Y - sy) % H
     which = np.full((H, W), -1, dtype=np.int32)
-    for index, b in enumerate(BIRDS):                                   # box comparators on constants
-        if b["speed"] != speed:
-            continue
-        ddx = (wx - b["x0"] + W // 2) % W - W // 2
-        ddy = (wy - b["y0"] + H // 2) % H - H // 2
-        which = np.where((ddx >= -b["left"]) & (ddx <= b["right"]) & (ddy >= -b["top"]) & (ddy <= b["bottom"]), index, which)
+    for boxes in ((BIRDS, BODY_SQUARES) if bodies else (BIRDS,)):       # the later test has the pixel
+        for index, b in enumerate(boxes):                               # box comparators on constants
+            if b["speed"] != speed:
+                continue
+            ddx = (wx - b["x0"] + W // 2) % W - W // 2
+            ddy = (wy - b["y0"] + H // 2) % H - H // 2
+            which = np.where((ddx >= -b["left"]) & (ddx <= b["right"]) & (ddy >= -b["top"]) & (ddy <= b["bottom"]), index, which)
     hit = which >= 0
     first = next(i for i, b in enumerate(BIRDS) if b["speed"] == speed)
     sel = {k: np.array([b[k] for b in BIRDS], dtype=np.int32)[np.where(hit, which, first)] for k in BIRDS[0]}
@@ -323,6 +352,19 @@ def bird_plane(speed, frame):
     tilt = TILT[((spin + 16) >> 4) & 15]
     u = (fine_u + ((tilt * fine_v) >> 4) + 4) >> 3                      # bird space, about +-120
     v = (fine_v - ((tilt * fine_u) >> 4) + 4) >> 3
+
+    return hit, u, v, flap, spin, sel, which
+
+
+def bird_plane(speed, frame, wings_only=False):
+    """One depth plane (all birds of one speed): (opaque, paint, additive light saturated at 63).
+    This is what rtl/fp_bird_plane.v computes, operation for operation.
+
+    With wings_only the pyramid and its glints are left out: the plane paints its wings alone,
+    for a player's sprite to be the body between them (composite_sprites), and a pixel goes to
+    the bird whose body square covers it before the bird whose box does."""
+    plane = PLANES[speed]
+    hit, u, v, flap, spin, sel, _ = bird_space(speed, frame, bodies=wings_only)
 
     # Wings, mirrored about the bird's center line.
     if plane.get("wing_turns"):
@@ -346,6 +388,8 @@ def bird_plane(speed, frame):
         texel = np.where(in_rom, rom[pose, np.clip(ty, 0, rows - 1), np.clip(tx, 0, columns - 1)], 0)
         paint = WING_PALETTE[texel]
     opaque = texel > 0
+    if wings_only:
+        return opaque, np.where(opaque[..., None], paint, 0), np.zeros((H, W, 3), dtype=np.int32)
 
     # Crystal: two faces bounded by four edges whose slopes come from the spin table.
     lx, ly, mx, my, rx, ry, s_tl, s_tf, s_tr, s_bl, s_br, wide = np.moveaxis(CRYSTAL[spin >> 3], -1, 0)
@@ -398,6 +442,48 @@ def composite(speed, frame, color):
     opaque, paint, light = bird_plane(speed, frame)
     blended = (color >> 2) + paint - (paint >> 2) if speed == 1 else paint
     color[...] = np.minimum(np.where(opaque[..., None], blended, color) + light, 63)
+
+# The colors of a player's bodies (programs 5 and 6): the PICO-8 palette, a set made for small
+# sprites that drawing programs know, with one change.  As in PICO-8, color 0 is "nothing here",
+# which leaves PICO-8 no black to paint with; here color 5, its dark gray (#5f574f), is black.
+SPRITE_PALETTE = np.array([[0, 0, 0]] + [list(c6(c)) for c in
+    ['#1d2b53', '#7e2553', '#008751', '#ab5236', '#000000', '#c2c3c7', '#fff1e8',     #  1 dark blue, 2 dark purple, 3 dark green, 4 brown, 5 black, 6 light gray, 7 white
+     '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa']],   #  8 red, 9 orange, 10 yellow, 11 green, 12 blue, 13 lavender, 14 pink, 15 peach
+    dtype=np.int32)
+
+
+def sprite_texels(speed, frame, memory):
+    """A player's bodies on one plane (program 5): the texel, 0..15, at every pixel.
+
+    The memory holds four bodies, each 32 texels square, four bits a texel (0: nothing here),
+    eight to a word, the first in the top nibble: word {body, row, the column's top two bits}.
+    A body covers bird space from -64 to 63 across and down, four bird-space pixels to a texel.
+    A bird wears the body its number's low two bits name.
+
+    The chip keeps nine bits of u and v, sign included, which is all a bird's box can hold."""
+    hit, u, v, _, _, _, which = bird_space(speed, frame, bodies=True)
+    u, v = ((u + 256) & 511) - 256, ((v + 256) & 511) - 256
+    there = hit & (u >= -64) & (u < 64) & (v >= -64) & (v < 64)
+    column, row = ((u + 64) >> 2) & 31, ((v + 64) >> 2) & 31
+    word = (which & 3) * 128 + row * 4 + (column >> 3)
+    words = np.asarray(memory, dtype=np.int64)
+    texel = (words[word] >> (28 - 4 * (column & 7))) & 15
+    return np.where(there, texel, 0)
+
+
+def composite_sprites(frame, color, memory):
+    """Lay a player's birds over the picture so far: the middle plane's, then the near one's.
+    Each is the plane's own wings with a body from the memory over them, where the pyramid was.
+    No far plane: the memory has two reads a pixel, one for each of these.  The lookups take a
+    pixel clock more than the wings' painting does, so a body stands one pixel to the right of
+    where its wings have it, and the picture's first column has none."""
+    for speed in (2, 3):
+        opaque, paint, _ = bird_plane(speed, frame, wings_only=True)
+        color[...] = np.where(opaque[..., None], paint, color)
+        texel = np.zeros((H, W), dtype=np.int64)
+        texel[:, 1:] = sprite_texels(speed, frame, memory)[:, :-1]
+        color[...] = np.where((texel > 0)[..., None], SPRITE_PALETTE[texel], color)
+
 
 # ---------------------------------------------------------------- light: beams, spray, starburst
 def smooth(v):
@@ -576,7 +662,7 @@ STREAK_HEAD_LEVEL = np.array([OFF] + [to_level(i / 16) for i in range(1, 15)] + 
 
 STAR_IDLE, STAR_LENGTH = 63, 192          # the age of a star that is not flying; the length of its tail
 
-def star_pixels(age, path):
+def star_pixels(age, path, half_step=0):
     """One shooting star's light, saturated at 63.  rtl/fp_shooting_star.v computes exactly this.
 
     A star flies along one of a small family of lines, which is what makes it cheap: nothing
@@ -585,14 +671,15 @@ def star_pixels(age, path):
       [7]    flying leftward, [6] flying upward: the picture is mirrored, the arithmetic is not
       [5:2]  the height at which it enters, in steps of 8 pixels
       [1:0]  how steeply it descends: 1/8 .. 4/8
-    'age' counts frames since it entered."""
+    'age' counts frames since it entered; 'half_step' (half-speed flight) puts it half a frame's
+    travel further on."""
     if age == STAR_IDLE:
         return np.zeros((H, W, 3), dtype=np.int32)
     forward = np.where((path >> 7) & 1, 639 - X, X)                 # pixels along its direction of flight
     downward = np.where((path >> 6) & 1, 479 - Y, Y)
     slope = 1 + (path & 3)
     line = (36 + 8 * ((path >> 2) & 15)) * 8 + forward * slope      # the path's height here, in eighths of a pixel
-    head = (age + 1) * (32 if (path >> 8) & 1 else 24)
+    head = (age + 1) * (32 if (path >> 8) & 1 else 24) + ((16 if (path >> 8) & 1 else 12) if half_step else 0)
     along = forward - head                                          # positive ahead of the head
     across = np.abs(line - downward * 8) >> 1                       # quarter pixels to either side of the path
     behind = -along
@@ -693,7 +780,8 @@ def sequencer_outputs(s, frame):
              flare2_a=int(T_FLARE2_A[table]) if burst else 0, flare2_tall=int(T_FLARE2_TALL[table]) if burst else 0,
              flare2_b=int(T_FLARE2_B[table]) if burst else 0,
              ring_log=int(T_RING_LOG[table]) if burst else 2047, particles_on=int(burst))
-    o.update(star_a_age=s["star_a_age"], star_a_path=s["star_a_path"], star_b_age=s["star_b_age"], star_b_path=s["star_b_path"])
+    o.update(star_a_age=s["star_a_age"], star_a_path=s["star_a_path"], star_b_age=s["star_b_age"], star_b_path=s["star_b_path"],
+             star_half_step=s["star_half"] & s["star_turn"])
     return o
 
 class Sequencer:
@@ -706,20 +794,24 @@ class Sequencer:
         self.s = dict(lfsr=LFSR_RESET, phase=self.CHOOSE_A, first=1, burst_pending=0, age=255, period=0, candidate=0, target=0,
                       seed=0, burst=0, angle=0, bend_sign=0, bend=192, speed=0, ray_length=0, spread=0, reach=0,
                       head=0, travel=0, center_x=0, center_y=0,
-                      star_gap=0, star_a_age=STAR_IDLE, star_a_path=0, star_b_age=STAR_IDLE, star_b_path=0)
+                      star_gap=0, star_a_age=STAR_IDLE, star_a_path=0, star_b_age=STAR_IDLE, star_b_path=0,
+                      star_turn=0, star_half=0)
 
-    def tick(self, frame, request=0):
+    def tick(self, frame, request=0, script=None):
         """Advance from the frame just shown ('frame') to the next.  'request': the starburst
-        button was down during that frame, which makes the next hit a starburst."""
+        button was down during that frame, which makes the next hit a starburst.  'script': a
+        player program directs the show; (number, center or None, half) takes the place of the
+        random number for this step and, if a center is given, of the watched prism's position;
+        'half' (optional) makes the shooting stars fly at half speed."""
         s = self.s
         # Where the watched prism was in the frame just shown.  The chip does not work this out:
         # the prism's own plane flags the pixel at its center as the scan passes, and the scan
         # position is noted.  So the light is centered where the prism was one frame ago.
         seen_x, seen_y = bird_center(watched(s), frame)
-        s["center_x"], s["center_y"] = seen_x, seen_y
+        s["center_x"], s["center_y"] = script[1] if script and script[1] else (seen_x, seen_y)
         pending = s["burst_pending"] | request
         s["burst_pending"] = pending
-        r = s["lfsr"] = lfsr_frame(s["lfsr"])
+        r = s["lfsr"] = script[0] if script else lfsr_frame(s["lfsr"])
         age_now = s["age"]
         s["age"] = min(age_now + 1, 255)
         if age_now < 0:
@@ -764,13 +856,19 @@ class Sequencer:
         if (a_flying and path == s["star_a_path"]) or (b_flying and path == s["star_b_path"]):
             path ^= 0x080                                          # never two on the same line: send it the other way
         launch = s["star_gap"] == 0 and (r >> 10) == 0 and not (a_flying and b_flying)
+        # Half-speed flight: a star ages only on every other frame, and in the frames between is
+        # drawn half a step further on.  'star_turn' flips every frame.
+        half = int(bool(script and len(script) > 2 and script[2]))
+        moves = not half or s["star_turn"]
         s["star_gap"] = 8 if launch else max(s["star_gap"] - 1, 0)
         for slot, flying, takes in (("star_a", a_flying, launch and not a_flying), ("star_b", b_flying, launch and a_flying)):
             if takes:
                 s[slot + "_age"], s[slot + "_path"] = 0, path
-            elif flying:
+            elif flying and moves:
                 last = 25 if (s[slot + "_path"] >> 8) & 1 else 34   # a fast one has left the screen sooner
                 s[slot + "_age"] = STAR_IDLE if s[slot + "_age"] == last else s[slot + "_age"] + 1
+        s["star_half"] = half
+        s["star_turn"] ^= 1
 
 _run = dict(machine=Sequencer(), setups=[])
 def sequence_setup(n):
@@ -827,18 +925,96 @@ def page_setup(frame):
             s[slot + "_age"], s[slot + "_path"] = age, (fast << 8) | (leftward << 7) | (upward << 6) | (entry << 2) | (slope - 1)
     return sequencer_outputs(s, frame)
 
+# ---------------------------------------------------------------- the player's tunnel
+BOLT_LENGTH = 160                   # a bolt's length, in log units (128 to the octave)
+BOLT_CORE, BOLT_EDGE = 14, 40       # its white core and its colored edge: angle units to either side
+
+def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False):
+    """Program 3's backdrop (and with 'fine' program 4's): a flight down a tunnel, textured from the player's memory.
+
+    The light engine already knows, for every pixel, its angle around the light's center and the
+    logarithm of its distance from it.  Around a tunnel's axis those are the two coordinates of
+    its wall: the angle is the way around, and the log of the distance is the way along (each
+    octave nearer the middle of the screen is the same stretch of wall further off).
+
+      memory words 0..15      the 16 colors
+      memory words 256..511   the wall: 32 rows along by 64 texels around, 4 bits each, eight to
+                              a word, the first in the top nibble
+
+    Program 4 ('fine') spends the same 256 words on detail in place of colors: four colors (words
+    0..3), and a wall of 64 rows along by 64 texels around, 2 bits each, sixteen to a word, the
+    first in the top two bits.  Its texel is half the size both ways (16 angle units by 4 log
+    units, where program 3's is 32 by 8), so its 64 texels around are a quarter turn and its 64
+    rows two octaves.
+
+    The wall slides outward with the frame number (the flight) and is turned by 'turn', an angle
+    in 4096ths of a turn that the script gives for each frame.  Further off is dimmer: one brightness level for every half octave inside a radius of 256.
+
+    The chip takes the angle and distance as they come out of the light engine and needs two
+    clocks more to look up the texel and its color, so the tunnel at a pixel is the one worked
+    out for the raster position two clocks before: two pixels to the left, or for a line's first
+    two pixels the last two positions of the line above.  ('before' is the previous frame's
+    setup: the very first pixel is worked out before the sequencer has stepped.)
+
+    'bolt' is the script's twelve bits for a pair of bolts fired down the tunnel, as from two guns
+    either side of the viewer: bit 11 they are there, bits 10..4 how far they have got (the
+    log-distance of their heads from the axis, in sixteenths: it shrinks as they fly away), bits
+    3..0 how far to either side of straight down they are, in steps of 64 angle units.  A bolt
+    is a narrow range of angle and a stretch of log-distance behind its head, so it gets shorter
+    and thinner on the screen as it recedes, with no arithmetic for it.  It is a light, so it is
+    not dimmed with distance as the wall is: it shrinks to nothing at the end of the tunnel."""
+    raster_x = np.where(X >= 2, X - 2, X + 798)
+    raster_y = np.where(X >= 2, Y, np.where(Y >= 1, Y - 1, 524 & 511))      # the light engine sees 9 bits of the line
+    old = (Y == 0) & (X == 0)
+    center_x = np.where(old, before["center_x"], setup["center_x"])
+    center_y = np.where(old, before["center_y"], setup["center_y"])
+    r, theta = cordic(raster_x - center_x, raster_y - center_y)
+    log = log128(r)
+    turned = (theta + turn) & 4095
+    flown = (log - ((frame << 1) & 2047)) & 2047
+    words = np.asarray(memory, dtype=np.int64)
+    if fine:
+        around, along = (turned >> 4) & 63, (flown >> 2) & 63
+        texel = (words[256 + along * 4 + (around >> 4)] >> (30 - 2 * (around & 15))) & 3
+    else:
+        around, along = (turned >> 5) & 63, (flown >> 3) & 31
+        texel = (words[256 + along * 8 + (around >> 3)] >> (28 - 4 * (around & 7))) & 15
+    packed = words[texel] & 0x3FFFF
+    color = np.stack([(packed >> 12) & 63, (packed >> 6) & 63, packed & 63], axis=-1)
+    level = np.where(log >= 1024, 0, np.minimum((1024 - log) >> 6, 15))
+    shaded = at_level(color, level)
+    if bolt >> 11:
+        head, aside = ((bolt >> 4) & 127) << 4, (bolt & 15) << 6
+        along_it = (log >= head) & (log < head + BOLT_LENGTH)
+        off = np.minimum(np.abs(angle_diff(theta, 1024 - aside)), np.abs(angle_diff(theta, 1024 + aside)))
+        shaded = np.where((along_it & (off < BOLT_EDGE))[..., None], c6('#ff5a1e'), shaded)
+        shaded = np.where((along_it & (off < BOLT_CORE))[..., None], WHITE, shaded)
+    return shaded
+
+
 # ---------------------------------------------------------------- one frame
-def render(frame, setup=None):
+def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False, sprites=None, backdrop_texels=None):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts
-    out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds."""
+    out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds.
+    Pass a backdrop (H x W x 3, six bits a channel) for a player program whose own picture takes
+    the place of the sky and the stars.  Pass sprites (the memory's 512 words) for a program that
+    flies its own picture in place of the prisms; such a program can have a picture behind its
+    birds too, in the bodies' fixed colors: pass that as backdrop_texels (H x W, each 0..15,
+    where 0 lets the sky and the stars show)."""
     setup = setup or sequence_setup(frame)
     star_frame = frame % STAR_PERIOD
     frame %= PERIOD
-    color = np.minimum(sky() + stars(star_frame), 63)
-    for speed in (1, 2, 3):
-        composite(speed, frame, color)
-    color = np.minimum(color + impact_pixels(setup) + star_pixels(setup["star_a_age"], setup["star_a_path"])
-                       + star_pixels(setup["star_b_age"], setup["star_b_path"]), 63)
+    color = np.minimum(sky() + stars(star_frame), 63) if backdrop is None else np.array(backdrop, dtype=np.int32)
+    if backdrop_texels is not None:
+        texels = np.asarray(backdrop_texels, dtype=np.int64)
+        color = np.where((texels > 0)[..., None], SPRITE_PALETTE[texels], color)
+    if sprites is not None:
+        composite_sprites(frame, color, sprites)
+    else:
+        for speed in (() if planes_off else (1, 2, 3)):
+            composite(speed, frame, color)
+    color = np.minimum(color + (0 if light_off else impact_pixels(setup)) + star_pixels(setup["star_a_age"], setup["star_a_path"], setup["star_half_step"])
+                       + star_pixels(setup["star_b_age"], setup["star_b_path"], setup["star_half_step"]), 63)
     return dither_rgb222(color)
 
 def to_image(levels):

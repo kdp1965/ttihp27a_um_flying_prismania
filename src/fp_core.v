@@ -14,7 +14,28 @@ module fp_core (
     input  wire [9:0]  pixel_x,             // 0..799, visible below 640
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
     input  wire [14:0] frame,               // counts frames, wraps at 32768
-    output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}
+    input  wire        backdrop_on,         // the player's picture replaces sky and stars
+    input  wire [17:0] backdrop,            // ... its color, two clocks after its position
+    input  wire        planes_off,          // the player's script leaves the prisms out
+    input  wire        light_off,           // ... or the events' light
+    input  wire        script_on,           // the player directs the show: the sequencer's random number is the script's
+    input  wire [15:0] script_random,
+    input  wire        script_center_on,    // ... and the light is centered where the script says
+    input  wire [9:0]  script_center_x,
+    input  wire [8:0]  script_center_y,
+    input  wire        star_half,           // ... and the shooting stars fly at half speed
+    input  wire        sprites_on,          // the player flies sprites in place of the prisms (see fp_frame.v)
+    input  wire [3:0]  near_sprite_texel,
+    input  wire [3:0]  middle_sprite_texel,
+    output wire        near_sprite_there,
+    output wire [8:0]  near_sprite_word,
+    output wire [2:0]  near_sprite_place,
+    output wire        middle_sprite_there,
+    output wire [8:0]  middle_sprite_word,
+    output wire [2:0]  middle_sprite_place,
+    output wire [5:0]  rgb,                 // {red[1:0], green[1:0], blue[1:0]}
+    output wire [11:0] polar_theta,         // the light engine's angle and log-distance, for the player's tunnel
+    output wire [10:0] polar_log
 );
     // The per-frame setup, from the sequencer to the picture.
     wire [9:0]   center_x;          // where the watched prism was one frame ago
@@ -58,6 +79,7 @@ module fp_core (
     wire [8:0]   star_a_path;
     wire [5:0]   star_b_age;
     wire [8:0]   star_b_path;
+    wire         star_half_step;    // half-speed flight: this frame the stars are half a step further on
 
     // What the picture tells the sequencer.
     wire         watch_here;        // the pixel now being drawn is the center of the watched prism
@@ -70,6 +92,12 @@ module fp_core (
         .burst_request     (burst_request),
         .pixel_x           (pixel_x),
         .pixel_y           (pixel_y),
+        .script_on         (script_on),
+        .script_random     (script_random),
+        .script_center_on  (script_center_on),
+        .script_center_x   (script_center_x),
+        .script_center_y   (script_center_y),
+        .star_half         (star_half),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),
@@ -111,6 +139,7 @@ module fp_core (
         .star_a_path       (star_a_path),
         .star_b_age        (star_b_age),
         .star_b_path       (star_b_path),
+        .star_half_step    (star_half_step),
         .watch_here        (watch_here)
     );
 
@@ -120,6 +149,19 @@ module fp_core (
         .pixel_x           (pixel_x),
         .pixel_y           (pixel_y),
         .frame             (frame),
+        .backdrop_on       (backdrop_on),
+        .backdrop          (backdrop),
+        .planes_off        (planes_off),
+        .light_off         (light_off),
+        .sprites_on        (sprites_on),
+        .near_sprite_texel (near_sprite_texel),
+        .middle_sprite_texel (middle_sprite_texel),
+        .near_sprite_there (near_sprite_there),
+        .near_sprite_word  (near_sprite_word),
+        .near_sprite_place (near_sprite_place),
+        .middle_sprite_there (middle_sprite_there),
+        .middle_sprite_word (middle_sprite_word),
+        .middle_sprite_place (middle_sprite_place),
         .center_x          (center_x),
         .center_y          (center_y),
         .seed              (seed),
@@ -161,8 +203,11 @@ module fp_core (
         .star_a_path       (star_a_path),
         .star_b_age        (star_b_age),
         .star_b_path       (star_b_path),
+        .star_half_step    (star_half_step),
         .watch_here        (watch_here),
-        .rgb               (rgb)
+        .rgb               (rgb),
+        .polar_theta       (polar_theta),
+        .polar_log         (polar_log)
     );
 
 endmodule

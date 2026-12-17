@@ -1,0 +1,802 @@
+#!/usr/bin/env python3
+"""The flash image a player chip reads: what goes into the QSPI Pmod's flash.
+
+    flash_image.py OUT.bin [OUT.hex]      (the .hex, a byte per line, is for the benches' flash model)
+
+Layout (src/fp_flash.v, src/fp_player.v):
+
+    000000h   MAGIC, the eight bytes the chip looks for to know the flash is one of ours and to
+              find its read latency
+    p00000h   program p (1..7): 2 KB of memory contents, 512 words of 32 bits, most significant
+              byte first; then, from p00800h, the program's stream
+
+Program 1 is a picture: the memory's first 16 words are its colors, and the stream is 480 rows
+of 640 nibbles, one per pixel, the first pixel of each pair in the high half of the byte.
+
+Program 3 is a flight down a tunnel: the memory holds 16 colors and the tunnel's wall, and a
+script like program 2's moves the tunnel's axis and directs the light at its far end.
+
+Program 4 is the same flight with a wall of twice the detail in four colors: the Tiny Tapeout logo.
+
+Program 5 gives the birds bodies of its own between the prisms' wings: the memory holds four of
+them, in the fifteen colors of the PICO-8 palette (sprites/bodies.txt: pigs, and the Tiny Tapeout logo).  Its script leaves the
+events' light out and sends a shower of shooting stars; there is no stream.
+
+Program 2 is a directed show: a script of eight bytes for each of 4,096 frames at p30000h, which
+the sequencer follows in place of its dice (fireworks(), below), and up to four pictures, at
+p00800h, p40800h, p80800h and pC0800h.  Its memory holds up to 32 sets of 16 colors; the script
+says, frame by frame, which picture and which set.  That is how it changes scene and fades.
+"""
+import pathlib
+import sys
+import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import prismania
+
+MAGIC = bytes([0x5A, 0xA5, 0x3C, 0xC3, 0x0F, 0xF0, 0x69, 0x96])
+W, H = 640, 480
+
+
+def skyline():
+    """A city at dusk, drawn here: (indices H x W in 0..15, palette of 16 colors, 6 bits a channel).
+
+    Colors 0..7 are the sky from the horizon's glow up to night, 8..10 hills and far and near
+    buildings, 11..13 window lights, 14 the moon, 15 its halo."""
+    palette = np.array([
+        [58, 34, 22], [50, 26, 26], [40, 20, 30], [30, 15, 32], [21, 11, 31], [13, 8, 27], [7, 5, 20], [3, 3, 12],
+        [9, 6, 16], [5, 4, 11], [2, 2, 6], [63, 52, 24], [56, 40, 18], [34, 46, 60], [62, 60, 50], [24, 20, 36]],
+        dtype=np.int32)
+    y, x = np.mgrid[0:H, 0:W]
+    # The sky: eight bands, with an ordered pattern mixing each into the next.
+    height = (360 - y) / 360.0
+    level = np.clip(height * 7.5, 0, 7.49)
+    pattern = ((x % 4) * 4 + (y % 4) * 9 + ((x // 4 + y // 4) % 2) * 7) % 16 / 16.0
+    picture = np.clip(np.floor(level + pattern * 0.9), 0, 7).astype(np.int32)
+    # The moon and its halo.
+    away = (x - 470) ** 2 + (y - 92) ** 2
+    picture[away < 46 ** 2] = np.where(picture[away < 46 ** 2] >= 5, 15, picture[away < 46 ** 2])
+    picture[away < 30 ** 2] = 14
+    picture[(x - 458) ** 2 + (y - 84) ** 2 < 26 ** 2] = np.where(away[(x - 458) ** 2 + (y - 84) ** 2 < 26 ** 2] < 30 ** 2, 15, picture[(x - 458) ** 2 + (y - 84) ** 2 < 26 ** 2])
+    # Hills, then two rows of buildings from a little generator, so the picture is the same every time.
+    hill = 330 + 18 * np.sin(x / 71.0) + 9 * np.sin(x / 23.0 + 1.3)
+    picture[y > hill] = 8
+    state = 0x2F6E2B1
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+    for color, top_from, top_span, width_from, width_span, lit in ((9, 250, 90, 18, 30, 12), (10, 300, 110, 26, 44, 11)):
+        left = -rand(20)
+        while left < W:
+            width = width_from + rand(width_span)
+            top = top_from + rand(top_span)
+            x0, x1 = max(left, 0), min(left + width, W)
+            picture[top:H, x0:x1] = color
+            for wy in range(top + 6, H - 8, 11):
+                for wx in range(left + 4, left + width - 5, 9):
+                    if rand(5) < 2 and 0 <= wx < W - 4:
+                        picture[wy:wy + 5, wx:wx + 4] = lit if rand(4) else 13
+            left += width + rand(7)
+    return picture, palette
+
+
+def paris():
+    """Paris at night, drawn here: (indices H x W in 0..15, palette of 16 colors).
+
+    Colors 0..4 are the sky from the glow over the roofs up to black, 5 the stars, 6..7 the roofs
+    and house fronts, 8..9 window lights, 10..12 the tower's iron in shadow, lit and floodlit,
+    13 its beacon, 14 the river and 15 the lights on it."""
+    palette = np.array([
+        [26, 16, 30], [16, 11, 28], [9, 7, 22], [5, 4, 15], [2, 2, 8], [52, 54, 63], [6, 6, 13], [11, 10, 20],
+        [63, 50, 22], [50, 36, 16], [22, 14, 8], [48, 34, 12], [63, 54, 24], [63, 63, 56], [4, 6, 16], [40, 34, 26]],
+        dtype=np.int32)
+    y, x = np.mgrid[0:H, 0:W]
+    height = (400 - y) / 400.0
+    pattern = ((x % 4) * 4 + (y % 4) * 9 + ((x // 4 + y // 4) % 2) * 7) % 16 / 16.0
+    picture = np.clip(np.floor(np.clip(height * 4.6, 0, 4.49) + pattern * 0.9), 0, 4).astype(np.int32)
+    state = 0x9A215
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+    for _ in range(150):                                    # stars, thinning toward the glow
+        sx, sy = rand(W), rand(300)
+        if rand(300) > sy:
+            picture[sy, sx] = 5
+    # The tower: its outline widens downward in a curve from the spire to the feet, with three
+    # platforms; the iron is drawn as a lattice, lit from below.
+    center, top, foot = 250, 60, 404
+    for row in range(top, foot):
+        t = (row - top) / (foot - top)
+        half = 2 + 3 * t + 78 * t ** 3.2
+        if row < top + 26:
+            half = 1                                        # the spire
+        left, right = int(round(center - half)), int(round(center + half))
+        span = picture[row, left:right + 1]
+        lattice = ((np.arange(left, right + 1) + row) % 4 == 0) | ((np.arange(left, right + 1) - row) % 4 == 0)
+        edge = (np.arange(left, right + 1) - left < 2) | (right - np.arange(left, right + 1) < 2)
+        lit = 12 if t < 0.35 else 11
+        span[:] = np.where(edge, lit, np.where(lattice, 11 if (row % 3) else 10, span if half > 14 and t > 0.62 else 10))
+        if t > 0.66:                                        # the arch between the feet
+            arch = (center - np.arange(left, right + 1)) ** 2 / (half * 0.62) ** 2 + (foot - row) ** 2 / ((foot - top) * 0.30) ** 2 < 1
+            span[arch] = picture[row, left - 6] if left > 6 else 2
+    for platform, reach in ((top + 96, 12), (top + 190, 22), (top + 262, 40)):
+        picture[platform:platform + 5, center - reach:center + reach + 1] = 12
+        picture[platform + 5:platform + 8, center - reach + 2:center + reach - 1] = 10
+    picture[top - 6:top + 2, center - 1:center + 2] = 13   # the beacon
+    # Roofs and house fronts, low, either side and in front of the tower's feet.
+    left = -rand(12)
+    while left < W:
+        width = 30 + rand(40)
+        top_of = 352 + rand(34)
+        x0, x1 = max(left, 0), min(left + width, W)
+        picture[top_of:430, x0:x1] = 7
+        picture[top_of - 9:top_of, x0 + 2:max(x1 - 2, x0 + 2)] = 6                  # the mansard roof
+        for wy in range(top_of + 5, 424, 10):
+            for wx in range(left + 4, left + width - 5, 8):
+                if rand(3) == 0 and 0 <= wx < W - 4:
+                    picture[wy:wy + 5, wx:wx + 3] = 8 if rand(3) else 9
+        left += width + rand(4)
+    # The river, with lights on it.
+    picture[430:H, :] = 14
+    for _ in range(260):
+        ry, rx = 432 + rand(46), rand(W - 6)
+        picture[ry, rx:rx + 2 + rand(5)] = 15 if rand(3) else 9
+    return picture, palette
+
+
+FADE = [1.0, 0.82, 0.66, 0.50, 0.36, 0.22, 0.10, 0.0]      # a scene's eight sets of colors, full to black
+
+
+def scenes(other=False):
+    """Program 2's pictures and its memory: for each scene eight sets of its 16 colors, from full
+    brightness to black.  Sets 0..7 are the city's, 8..15 Paris's.
+
+    With 'other' it is program 7's, the second directed show: the same two pictures the other way
+    about, so that the one script (fireworks(), which names pictures and sets by number) gives
+    fireworks over Paris and then a shower of shooting stars over the city."""
+    city, city_palette = skyline()
+    tower, tower_palette = paris()
+    pictures = [(tower, tower_palette), (city, city_palette)] if other else [(city, city_palette), (tower, tower_palette)]
+    sets = [np.floor(palette * f + 0.5).astype(np.int32) for _, palette in pictures for f in FADE]
+    return [picture for picture, _ in pictures], sets
+
+
+def scene_colors(picture, colors, other=False):
+    """A scene as the chip shows it: picture 'picture' in the set of colors 'colors' (of program 2,
+    or with 'other' of program 7)."""
+    pictures, sets = scenes(other)
+    return sets[colors][pictures[picture]]
+
+
+def memory_bytes(sets):
+    """Sets of 16 colors as the memory's 2 KB: a set to every 16 words, a color in a word's low 18 bits."""
+    memory = bytearray(2048)
+    for n, palette in enumerate(sets):
+        for i, (r, g, b) in enumerate(palette):
+            word = (int(r) << 12) | (int(g) << 6) | int(b)
+            memory[4 * (16 * n + i):4 * (16 * n + i) + 4] = word.to_bytes(4, "big")
+    return bytes(memory)
+
+
+def stream_bytes(indices):
+    """A picture as the stream: a nibble a pixel, the first of each pair in the high half of the byte."""
+    flat = indices.reshape(-1).astype(np.uint8)
+    return ((flat[0::2] << 4) | flat[1::2]).tobytes()
+
+
+def program_picture(indices, palette):
+    """Program 1's megabyte: the colors in the memory, the picture as the stream."""
+    memory = bytearray(2048)
+    for i, (r, g, b) in enumerate(palette):
+        word = (int(r) << 12) | (int(g) << 6) | int(b)
+        memory[4 * i:4 * i + 4] = word.to_bytes(4, "big")
+    flat = indices.reshape(-1).astype(np.uint8)
+    stream = ((flat[0::2] << 4) | flat[1::2]).tobytes()
+    return bytes(memory) + stream
+
+
+SCRIPT_FRAMES = 4096
+
+
+SCENE_FRAMES = 2048                 # the show's round: the city, then Paris.  The script holds two.
+CITY_FRAMES = 1000                  # of each round, the city's part; its fade to black begins here
+FADE_FRAMES = 24                    # a fade: a scene's eight sets of colors, three frames each
+
+
+def in_city(frame):
+    """Is this frame in the city's part of the show (fireworks) or in Paris's (the shower)?"""
+    return frame % SCENE_FRAMES < CITY_FRAMES
+
+
+def scene_at(k):
+    """The fireworks show's scene in the frame after script frame k: (picture, set of colors).
+
+    A round is 2,048 frames (34 seconds): the city comes up from black, stays until frame 1000 and
+    goes down to black; Paris comes up, stays, and is black again as the round ends.  Each fade
+    steps through a scene's eight sets of colors (0 full .. 7 black; Paris's are 8 .. 15), three
+    frames a step."""
+    at = (k + 1) % SCENE_FRAMES
+    paris = CITY_FRAMES + FADE_FRAMES                       # the picture changes at the black frame
+    if at < FADE_FRAMES:
+        return 0, 7 - at // 3                               # the city, coming up
+    if at < CITY_FRAMES:
+        return 0, 0
+    if at < paris:
+        return 0, (at - CITY_FRAMES) // 3                   # the city, going down
+    if at < paris + FADE_FRAMES:
+        return 1, 8 + 7 - (at - paris) // 3                 # Paris, coming up
+    if at < SCENE_FRAMES - FADE_FRAMES:
+        return 1, 8
+    return 1, 8 + (at - (SCENE_FRAMES - FADE_FRAMES)) // 3  # Paris, going down
+
+
+def over_at(machine, k, number):
+    """The frame at which the sequencer is ready for its next event, if 'number' is the event's
+    last choice, made at frame k.  (Nothing later in the event depends on a number.)"""
+    trial = prismania.Sequencer()
+    trial.s = dict(machine.s)
+    trial.tick(k % prismania.PERIOD, script=(number, None, False))
+    while trial.s["phase"] != trial.CHOOSE_A:
+        k += 1
+        trial.tick(k % prismania.PERIOD, script=(0xFC00, None, False))
+    return k + 1
+
+
+def can_fill(frames, shortest, longest):
+    """Can whole events, each between 'shortest' and 'longest' frames, fill 'frames' exactly?"""
+    return frames == 0 or any(n * shortest <= frames <= n * longest for n in range(1, frames // shortest + 1))
+
+
+def lengths_to(machine, k, rest, change):
+    """An event's last choice, made at frame k, sets two things that decide when the event is
+    over: its length (bits 15..10: 48 lengths, a frame apart) and the prism the search for a
+    target starts at (bits 4..0 XOR bits 14..10), which decides how long the search takes.
+    'rest' is the number's other bits.  Returns, for every pair (length bits, starting prism)
+    that ends the event by frame 'change', the frame it ends at, and the range of all the pairs'
+    lengths in frames."""
+    def lasts(six):
+        return six - (six >> 2)
+    searched = {start: over_at(machine, k, (1 << 10) | rest | (start ^ 1)) - lasts(1) for start in range(32)}
+    over = {(six, start): searched[start] + lasts(six) for six in range(1, 64) for start in range(32)}
+    return ({pair: at for pair, at in over.items() if at <= change},
+            min(over.values()) - k + 2, max(over.values()) - k + 2)
+
+
+def fireworks():
+    """Program 2's script: fireworks over the city, then a shower of shooting stars over Paris.
+
+    The sequencer makes every choice from one 16-bit number a frame, and in a directed show the
+    script supplies that number.  This runs the model's sequencer and, frame by frame, looks at
+    what it is about to decide and hands it the number that decides it our way:
+
+      - every event is a starburst;
+      - its ray comes up from below, like a rocket's trail, a little to one side or the other;
+      - the light is centered on a spot in the sky that the script names, not on a prism;
+      - a shooting star crosses on an upward path a little after each burst;
+      - the prisms are left out of the picture;
+      - over Paris there are no fireworks: the events' light is left out (the sequencer still
+        runs them, unseen), and the script sends a shooting star in once a second, now and then
+        two close together, falling to the left or to the right at half speed.
+
+    The script repeats, and the sequencer does not start again when it does.  So the script has
+    to leave the sequencer, at its last frame, as it found it at its first: about to choose an
+    event, with no shooting star in flight.  The length of an event is one of the things its
+    numbers decide (48 lengths, a frame apart), and the director picks the lengths so that an
+    event ends exactly at each change of scene and at the end of the script: none is cut off by
+    a fade, and every pass of the script is the same.
+
+    One event cannot be a starburst: the first after reset (the sequencer never opens with one).
+    It is asked to be a spray, so that it takes the same time on every pass, and its light is
+    left out: the show opens with two seconds of the city coming up before the first rocket.
+
+    Returns the script as (number, flags, x, y, scene) per frame, and the sequencer's setup for every
+    frame of a run that follows it, which is what the chip must draw."""
+    spots = [(160, 140), (430, 110), (300, 190), (520, 205), (110, 215), (365, 95), (235, 130), (470, 165)]
+    machine = prismania.Sequencer()
+    state = 0x51F15E
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+
+    blocks, setups, event, hidden, star_due = [], [], -1, True, False
+    for k in range(SCRIPT_FRAMES):
+        s = machine.s
+        setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
+        choosing = s["phase"] in (machine.CHOOSE_A, machine.CHOOSE_B, machine.CHOOSE_C)
+        number = 0xFC00 | rand(1024)                    # bits 15..10 not all zero: no shooting star
+        if s["phase"] == machine.CHOOSE_A:
+            # The event that starts here shows its light only over the city, and not at all if
+            # it is the script's first (which after reset cannot be a starburst).
+            hidden = k == 0 or not in_city(k)
+            event += 0 if hidden else 1
+            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (1 if k == 0 else 0)   # the seed; low three bits zero ask for a starburst
+        elif s["phase"] == machine.CHOOSE_B:
+            angle = 192 + rand(29) - 14                                 # 192 is straight up from below
+            number = 0x8000 | (rand(64) << 9) | (rand(2) << 8) | angle  # the spray's bend, its side, the ray's angle
+        elif s["phase"] == machine.CHOOSE_C:
+            # This number sets two things that decide when the event is over: its length (bits
+            # 15..10: 48 lengths, a frame apart) and the prism the search for a target starts at
+            # (bits 4..0 XOR bits 14..10), which decides how long the search takes.  Take a pair
+            # that leaves, before the next change of scene (or the script's end), room for a
+            # whole number of events: with a margin of eight frames either way, because the
+            # events to come may not find their prisms as fast.  (Those are starbursts, which
+            # last 32 frames longer than a spray.)
+            rest = (rand(4) << 8) | (rand(8) << 5)                      # the spray's reach and spread
+            longer = 0 if s["burst"] else 32
+            change = min(c for c in (CITY_FRAMES, SCENE_FRAMES, SCENE_FRAMES + CITY_FRAMES, 2 * SCENE_FRAMES) if c > k)
+            over, shortest, longest = lengths_to(machine, k, rest, change)
+            good = [pair for pair, at in over.items() if can_fill(change - at, shortest + 8 + longer, longest - 8 + longer)]
+            assert good, f"no length for the event chosen at frame {k} lands on the change at {change}"
+            if k < CITY_FRAMES and hidden:                              # the script's first event, unseen: the shortest there is
+                good = [min(good, key=lambda pair: over[pair])]
+            six, start = good[rand(len(good))]
+            number = (six << 10) | rest | (start ^ (six & 31))
+            assert over_at(machine, k, number) == over[(six, start)]
+        elif s["phase"] == machine.RUN and s["age"] == 12 and not hidden:
+            number = 0x100 | 0x040 | (rand(16) << 2) | rand(4)          # a fast shooting star on an upward path
+        # The shower, over Paris.  Bits 15..10 zero send a star in on the path in bits 8..0: the
+        # slower kind (at half speed: 12 pixels a frame), leftward or rightward, always falling,
+        # from the upper half of the screen.  One a second, and every fourth second a second one
+        # close behind; none on a frame in which the sequencer is choosing (the number is taken
+        # then: the star waits a frame or two), and none in the last 80 frames of Paris, so that
+        # every star has gone when the scene changes.
+        since = k % SCENE_FRAMES - (CITY_FRAMES + FADE_FRAMES)          # frames since Paris began to come up
+        if 0 <= since < SCENE_FRAMES - CITY_FRAMES - FADE_FRAMES - 80 and (since % 60 == 0 or since % 240 == 10):
+            star_due = True
+        if star_due and not choosing:
+            number, star_due = (rand(2) << 7) | (rand(8) << 2) | rand(4), False
+        x, y = spots[max(event, 0) % len(spots)]
+        picture, colors = scene_at(k)
+        flags = 3                                                       # center from the script, prisms out
+        flags |= 4 if hidden else 0                                     # this event's light is left out
+        flags |= 0 if in_city(k + 1) else 8                             # Paris: the stars at half speed
+        blocks.append((number, flags, x, y, (colors << 7) | (picture << 5)))
+        machine.tick(k % prismania.PERIOD, script=(number, (x, y), bool(flags & 8)))
+    end = machine.s
+    assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
+    assert end["star_a_age"] == prismania.STAR_IDLE and end["star_b_age"] == prismania.STAR_IDLE, "a shooting star is in flight at the script's end"
+    return blocks, setups
+
+
+def script_bytes(blocks):
+    """A script as the flash holds it: eight bytes a frame.
+
+        nibbles 0..3     the number the sequencer uses in place of its random one
+        nibble  4        flags: bit 0 the light's center is the script's, bit 1 the prisms are left out,
+                         bit 2 the events' light is left out, bit 3 the shooting stars fly at half speed
+        nibbles 5..9     the center: x in ten bits, y in nine, a spare bit
+        nibbles 10..12   program 3: the tunnel's turn, in 4096ths of a turn
+                         program 2: the set of colors in the top five bits, the picture in the next two
+        nibbles 13..15   program 3: a pair of bolts fired down the tunnel (bit 11 there, bits 10..4 how
+                         far they have got, bits 3..0 how far to either side of straight down)"""
+    data = bytearray()
+    for number, flags, x, y, field, *more in blocks:
+        center, bolt = (x << 10) | (y << 1), (more[0] if more else 0)
+        data += number.to_bytes(2, "big")
+        data += bytes([(flags << 4) | (center >> 16), (center >> 8) & 255, center & 255,
+                       (field >> 4) & 255, ((field & 15) << 4) | (bolt >> 8), bolt & 255])
+    return bytes(data)
+
+
+SCRIPT_AT = 0x30000                 # where a program's script begins in its megabyte
+PICTURE_SLOT = 0x40000              # a program's pictures are this far apart, the first at +800h
+
+
+def program_directed(pictures, sets, blocks):
+    """Program 2's megabyte: the sets of colors as its memory, its pictures, and its script."""
+    data = bytearray(memory_bytes(sets))
+    for n, picture in enumerate(pictures):
+        data += bytes(n * PICTURE_SLOT + 0x800 - len(data)) + stream_bytes(picture)
+        if n == 0:
+            data += bytes(SCRIPT_AT - len(data)) + script_bytes(blocks)
+    return bytes(data)
+
+
+def panel_wall():
+    """A wall for the tunnel: (32 rows along by 64 texels around, its 16 colors).
+
+    Panels eight texels square between bright seams, with a light let into some of them and one
+    strip of warning color running the length of the tunnel."""
+    palette = [(2, 2, 6), (6, 8, 20), (10, 14, 30), (14, 20, 40), (8, 26, 44), (20, 12, 40), (34, 18, 50), (12, 34, 38),
+               (40, 52, 63), (63, 63, 63), (63, 44, 12), (58, 22, 30), (22, 50, 58), (30, 30, 52), (50, 58, 63), (4, 4, 12)]
+    state = 0x7A11E1
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+    wall = np.zeros((32, 64), dtype=np.int64)
+    for row in range(0, 32, 8):
+        for column in range(0, 64, 8):
+            wall[row:row + 8, column:column + 8] = 1 + rand(7)          # the panel
+            if rand(3) == 0:
+                wall[row + 3:row + 5, column + 2:column + 6] = 12 if rand(2) else 14        # a light in it
+    wall[::8, :] = 8                                                    # seams around the tunnel ...
+    wall[:, ::8] = 8                                                    # ... and along it
+    wall[:, 28:31] = np.where(np.arange(32)[:, None] % 4 < 2, 10, 15)   # the striped strip
+    return wall, palette
+
+
+# The Tiny Tapeout logo as 64 x 64 texels in four colors: '.' the ground, '#' the logo, 'c' and 'o'
+# its two shadows (cyan, to the upper left, and red, to the lower right).  It was made from the
+# logo's picture (ttlogo_400.png) by leaving out its striped ground and giving each texel the kind
+# most of its pixels are.
+LOGO_TEXELS = [
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    ".............................#########..........................",
+    "........................####.############.......................",
+    "......................##ccccc..cccc#########....................",
+    "....................#####ccccc..cccc##########..................",
+    "...................#######cc.........o#########.................",
+    "..................#######.o...........oo..######................",
+    "................cc#####.................oo.#######..............",
+    "...............cccc##....................oooo######.............",
+    "................ccc#......................oo.o######............",
+    "..............c..##........................oooo#####............",
+    ".............ccc.####################.......oooo#####...........",
+    "...........occc##.####################.......oooo#####..........",
+    "..........o.#ccccc..cccc#########c####........oooo####..........",
+    ".........oo###ccccc..cccc#############........oooo#####.........",
+    "........ooo####ccccc..cccc############.........ooo.####.........",
+    "........oo######ccccc.ccccccc####c####..........oooo####........",
+    "........ooc#####cccccc.ccccccc########...........ooo####........",
+    ".........oo.oooo.o.......ccccccoooo...............ooo###........",
+    ".............oo........c..cc##.....................oo####.......",
+    ".........####..........cc..####.....................o####.......",
+    ".........####..........ccc.####......................####.......",
+    ".........c###........o.cccc.###......................c###.......",
+    ".........c###.....o.ooocccc#.####################....c###.......",
+    ".........###......oooooccc###.###################.....###.......",
+    "..........##.......oooo#cccccc.ccccccc###########.....####o.....",
+    "........c#.#........ooocc#ccccc.ccccccc##########.....####.o....",
+    "........c##.........oooc###ccccc.ccccc###########.....####..o...",
+    ".....oo..###........ooo##c##ccccc..cccc##########......##....o..",
+    "......oo.####.......ooo###c##ccccc.ccccc#########....c#.#.......",
+    "......oo.####.......ooo#####ccc.....ccccc#oooo....o..c##........",
+    "......ooo####........oo######c.....c.cccc#.ooo....o..c###.......",
+    "......ooo.###.........o########...ccc..###........oo####........",
+    "......oooo####.........########...cccc.###.......ooo####........",
+    "......oooo####..........######..o.ccccc.##.......ooo####........",
+    ".......oooo####..........oo.....ooccccc#.#.......oo####.........",
+    "........ooo#####................ooccccc##.......ooo####.........",
+    "........oooo####................oo.cccc###......oo####..........",
+    ".........ooo#####...............ooo#ccc###.......#####..........",
+    ".........oooo#####..............ooo##cc###......cc###...........",
+    "..........o.o#####..............ooo###c###.....ccc###...........",
+    "...........ooo######............ooo#######.....ccc##............",
+    "...........oooo######...........ooo#######...cc.c##.............",
+    "............oooo#######..........oo#######..cccc.#..............",
+    "............ooooo#######...........#######ooccc##...............",
+    "..............oooo#########.......cc######oo#c##................",
+    "...............ooooo##########..ccccc#####oo##..................",
+    "................oooooo.########.ccccc#####o.....................",
+    ".....................oo..##cccc..ccccc####......................",
+    "......................oooo.#cccc..ccccc.........................",
+    "......................ooooooo...................................",
+    "...........................oo...................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+]
+
+
+def logo_wall():
+    """Program 4's wall: the Tiny Tapeout logo, (64 rows along by 64 texels around, its four colors).
+
+    Program 4's 64 texels around are a quarter turn and its 64 rows two octaves: so there are
+    four logos around the tunnel, and the same again every two octaves down it.  The wall's
+    columns run clockwise on the screen and its rows outward, so the logo goes in with its
+    columns reversed and its top row innermost: on the tunnel's floor it then reads the right
+    way round, its top toward the far end.
+
+    The colors: a dark ground, the logo in white (the brightest), and its shadows in cyan
+    (bright) and red (medium)."""
+    palette = [(5, 6, 16), (63, 63, 60), (8, 60, 58), (63, 10, 30)]
+    logo = np.array([[".#co".index(texel) for texel in row] for row in LOGO_TEXELS], dtype=np.int64)
+    assert logo.shape == (64, 64)
+    return logo[:, ::-1], palette
+
+
+def tunnel_memory():
+    """Program 3's memory: 16 colors, and the tunnel's wall, 32 rows along by 64 texels around,
+    four bits a texel, eight to a word, the first in the top nibble."""
+    wall, palette = panel_wall()
+    words = [0] * 512
+    for i, (r, g, b) in enumerate(palette):
+        words[i] = (r << 12) | (g << 6) | b
+    for row in range(32):
+        for k in range(8):
+            words[256 + row * 8 + k] = int(sum(int(wall[row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
+    return words
+
+
+def fine_tunnel_memory():
+    """Program 4's memory: four colors, and the tunnel's wall, 64 rows along by 64 texels around,
+    two bits a texel, sixteen to a word, the first in the top two bits."""
+    wall, palette = logo_wall()
+    words = [0] * 512
+    for i, (r, g, b) in enumerate(palette):
+        words[i] = (r << 12) | (g << 6) | b
+    for row in range(64):
+        for k in range(4):
+            words[256 + row * 4 + k] = int(sum(int(wall[row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
+    return words
+
+
+SPRITE_KINDS = ".123456789abcdef"    # a body's characters: nothing, and the fifteen colors as hexadecimal digits
+
+
+def sprite_sheet(name):
+    """The birds' bodies from model/sprites/NAME.txt: four of them, each 32 rows of 32 characters,
+    with a blank line between bodies; lines that begin with '#' are comments.  Returns the
+    texels, 4 x 32 x 32, each 0..15."""
+    text = (pathlib.Path(__file__).resolve().parent / "sprites" / f"{name}.txt").read_text()
+    rows = [line.rstrip() for line in text.splitlines() if not line.startswith("#")]        # '#' lines are comments
+    bodies = [block.split("\n") for block in "\n".join(rows).strip().split("\n\n") if block.strip()]
+    assert len(bodies) == 4, f"{name}.txt: four bodies with a blank line between them, not {len(bodies)}"
+    for n, body in enumerate(bodies):
+        assert len(body) == 32, f"{name}.txt: body {n} has {len(body)} rows, not 32"
+        for r, row in enumerate(body):
+            assert len(row) == 32, f"{name}.txt: body {n}, row {r} has {len(row)} characters, not 32"
+            assert all(c in SPRITE_KINDS for c in row), f"{name}.txt: body {n}, row {r}: only '.' and the digits 1..9, a..f"
+    return np.array([[[SPRITE_KINDS.index(texel) for texel in row] for row in body] for body in bodies], dtype=np.int64)
+
+
+def nearest_body_color(rgb):
+    """The number, 1..15, of the bodies' color nearest each pixel of rgb (..., 3) on a screen's
+    0..255.  Never 0: "nothing here" is not a color (its black is color 5's)."""
+    shown = (prismania.SPRITE_PALETTE[1:] * 255 // 63).astype(np.int32)
+    rgb = np.asarray(rgb, dtype=np.int32)
+    best = np.zeros(rgb.shape[:-1], dtype=np.int64)
+    least = np.full(rgb.shape[:-1], 1 << 30, dtype=np.int64)
+    for n, color in enumerate(shown):
+        apart = ((rgb - color) ** 2).sum(axis=-1)
+        best, least = np.where(apart < least, n + 1, best), np.minimum(apart, least)
+    return best
+
+
+def backdrop_sheet(name):
+    """A picture to go behind the birds of a sprite program, from model/sprites/NAME.png: 640 x 480
+    pixels, as texels 0..15.  A pixel more than half see-through is 0 (the chip's sky and stars
+    show there); any other is the nearest of the bodies' fifteen colors, as in a body that
+    bodies_tool.py imports.  The PNG can be RGB with alpha or indexed color (bodies.gpl)."""
+    from PIL import Image
+    path = pathlib.Path(__file__).resolve().parent / "sprites" / f"{name}.png"
+    image = Image.open(path).convert("RGBA")
+    assert image.size == (prismania.W, prismania.H), f"{path.name}: {image.size[0]} x {image.size[1]} pixels, not {prismania.W} x {prismania.H}"
+    rgba = np.array(image).astype(np.int32)
+    return np.where(rgba[..., 3] < 128, 0, nearest_body_color(rgba[..., :3]))
+
+
+def sprite_memory(sheet):
+    """Program 5's memory: the four bodies, four bits a texel, eight to a word, the first in the
+    top nibble, word {body, row, the column's top two bits}.  That is all 512 words."""
+    words = [0] * 512
+    for body in range(4):
+        for row in range(32):
+            for k in range(4):
+                words[body * 128 + row * 4 + k] = int(sum(int(sheet[body, row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
+    return words
+
+
+def pig_memory():
+    """Program 5's memory: pigs, and the Tiny Tapeout logo, to fly between the prisms' wings."""
+    return sprite_memory(sprite_sheet("bodies"))
+
+
+SPRITE_PICTURE_ON = 16              # a sprite program's script field: a picture is behind the birds (bit 4) ...
+                                    # ... and which of the megabyte's four it is (bits 6..5), as in program 2
+
+
+def sprite_backdrop(field, pictures):
+    """What a sprite program's script field says is behind the birds: one of the program's
+    pictures (texels), or None for the chip's own sky."""
+    return pictures[(field >> 5) & 3] if field & SPRITE_PICTURE_ON else None
+
+
+def second_flock_pictures():
+    """Program 6's pictures: the one that goes behind its birds (model/sprites/backdrop6.png)."""
+    return [backdrop_sheet("backdrop6")]
+
+
+def second_flock_memory():
+    """Program 6's memory: the second flock's four bodies (model/sprites/bodies6.txt)."""
+    return sprite_memory(sprite_sheet("bodies6"))
+
+
+def tunnel_show():
+    """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
+    tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
+    events play at its far end; one in three is a starburst.  No prisms.  Every two and a
+    half seconds a pair of bolts is fired down the tunnel.
+
+    The script repeats, and the sequencer does not start again when it does (see fireworks()).
+    So the last event ends exactly with the script: each event's length is picked to leave room
+    for whole events before the end, and near the end an event is a starburst or a spray as
+    the room left requires (a starburst lasts 32 frames longer).  The last pair of bolts is one
+    that has time to reach the far end before the script does.
+
+    Returns the script, and the setup for every frame of a run that follows it."""
+    machine = prismania.Sequencer()
+    state = 0x70AA31
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+    blocks, setups, event, turn = [], [], -1, 0
+    for k in range(SCRIPT_FRAMES):
+        s = machine.s
+        setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
+        number = 0xFC00 | rand(1024)
+        if s["phase"] == machine.CHOOSE_A:
+            # One in three is a starburst (never the first after reset, which cannot be), unless
+            # only the other kind can end with the script: a spray takes 144 to 175 frames and
+            # a starburst 176 to 207, with eight frames in hand either way.
+            event += 1
+            left = SCRIPT_FRAMES - k
+            burst = event % 3 == 2
+            fits = {kind: any(can_fill(left - own, 144, 207) for own in range(176 if kind else 144, (207 if kind else 175) + 1)) for kind in (False, True)}
+            if not fits[burst] and fits[not burst] and k > 0:
+                burst = not burst
+            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (0 if burst else 1 + rand(7))
+        elif s["phase"] == machine.CHOOSE_B:
+            number = 0x8000 | rand(0x8000)
+        elif s["phase"] == machine.CHOOSE_C:
+            rest = rand(32) << 5                                        # the spray's reach and spread
+            over, shortest, longest = lengths_to(machine, k, rest, SCRIPT_FRAMES)
+            good = [pair for pair, at in over.items() if can_fill(SCRIPT_FRAMES - at, 144, 207)]
+            assert good, f"no length for the event chosen at frame {k} ends with the script"
+            six, start = good[rand(len(good))]
+            number = (six << 10) | rest | (start ^ (six & 31))
+        # A slow figure of eight: both parts repeat within the script's 4,096 frames.
+        x = 320 + int(round(70 * np.sin(2 * np.pi * k / 1024)))
+        y = 240 + int(round(45 * np.sin(2 * np.pi * k / 512)))
+        # The turn: its speed swings between 7 angle units a frame one way and 7 the other, over
+        # 1,024 frames, so the angle comes back to where it began and the script can repeat.  (At 22
+        # a frame, a third of a turn a second, it was dizzying to watch.)
+        turn = (turn + int(round(7 * np.sin(2 * np.pi * k / 1024)))) & 4095
+        # The bolts: a pair leaves every 150 frames, 50 degrees either side of straight down (out
+        # of the screen's lower corners), and flies inward a sixteenth of an octave a frame for
+        # two seconds, by which time it has shrunk to nothing at the far end.
+        since = k % 150
+        in_time = k - since + 124 <= SCRIPT_FRAMES                      # this pair is gone before the script ends
+        bolt = (1 << 11) | ((78 - since // 2) << 4) | 9 if since < 124 and in_time else 0
+        blocks.append((number, 3, x, y, turn, bolt))
+        machine.tick(k % prismania.PERIOD, script=(number, (x, y)))
+    assert machine.s["phase"] == machine.CHOOSE_A and machine.s["age"] == 255, "the script's last event does not end with the script"
+    return blocks, setups
+
+
+def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False, picture=None):
+    """Program 5's script: the birds fly through a shower of shooting stars, and that is all.
+
+    (The arguments make other showers of the same kind, for program 6: another seed for the
+    dice, the stars at half speed or at their own, how often they come, whether the fast kind
+    of star is sent too, and which of the program's pictures is behind the birds, if any: with
+    none it is the chip's own sky.)
+
+    The sequencer aims its light at prisms, and under sprites the far plane's are not in the
+    picture: a ray would now and then strike empty sky.  So the events' light is left out for
+    the whole script (the sequencer still runs its events, unseen), and the script sends the
+    stars in itself, as it does over Paris in program 2: one a second, and every fourth second a
+    second one close behind, the slower kind at half speed, falling to the left or to the right
+    from the upper half of the screen.
+
+    The script repeats and the sequencer does not start again when it does (see fireworks()),
+    so the unseen events are still made to end exactly with the script, as in tunnel_show(): then
+    the frames on which the sequencer is choosing (when it takes the script's number for itself,
+    and a star has to wait a frame or two) are the same on every pass, and so is the shower.  No
+    star is sent in the script's last 80 frames, so none is in flight when it begins again.
+
+    Returns the script, and the setup for every frame of a run that follows it."""
+    machine = prismania.Sequencer()
+    state = seed
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+    flags = 1 | 4 | (8 if half else 0)  # the center is the script's (it is not seen), the light is left out, the stars at half speed
+    field = 0 if picture is None else SPRITE_PICTURE_ON | (picture << 5)
+    every, at, every_second, second_at = when
+    blocks, setups, event, star_due = [], [], -1, False
+    for k in range(SCRIPT_FRAMES):
+        s = machine.s
+        setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
+        choosing = s["phase"] in (machine.CHOOSE_A, machine.CHOOSE_B, machine.CHOOSE_C)
+        number = 0xFC00 | rand(1024)                                    # bits 15..10 not all zero: no shooting star
+        if s["phase"] == machine.CHOOSE_A:
+            # The unseen events: a starburst or a spray as the room left before the script's
+            # end requires (see tunnel_show()).
+            event += 1
+            left = SCRIPT_FRAMES - k
+            burst = event % 3 == 2
+            fits = {kind: any(can_fill(left - own, 144, 207) for own in range(176 if kind else 144, (207 if kind else 175) + 1)) for kind in (False, True)}
+            if not fits[burst] and fits[not burst] and k > 0:
+                burst = not burst
+            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (0 if burst else 1 + rand(7))
+        elif s["phase"] == machine.CHOOSE_B:
+            number = 0x8000 | rand(0x8000)
+        elif s["phase"] == machine.CHOOSE_C:
+            rest = rand(32) << 5
+            over, shortest, longest = lengths_to(machine, k, rest, SCRIPT_FRAMES)
+            good = [pair for pair, at in over.items() if can_fill(SCRIPT_FRAMES - at, 144, 207)]
+            assert good, f"no length for the event chosen at frame {k} ends with the script"
+            six, start = good[rand(len(good))]
+            number = (six << 10) | rest | (start ^ (six & 31))
+        # The shower.  Bits 15..10 zero send a star in on the path in bits 8..0: leftward or
+        # rightward, always falling, from the upper half of the screen.
+        if k < SCRIPT_FRAMES - 80 and (k % every == at or k % every_second == second_at):
+            star_due = True
+        if star_due and not choosing:
+            number, star_due = (rand(2) << 7) | (rand(8) << 2) | rand(4), False
+            number |= (rand(2) << 8) if fast else 0                     # bit 8: the fast kind of star
+        blocks.append((number, flags, 320, 240, field))
+        machine.tick(k % prismania.PERIOD, script=(number, (320, 240), half))
+    end = machine.s
+    assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
+    assert end["star_a_age"] == prismania.STAR_IDLE and end["star_b_age"] == prismania.STAR_IDLE, "a shooting star is in flight at the script's end"
+    return blocks, setups
+
+
+def second_flock_show():
+    """Program 6's script: a livelier shower than program 5's, over a picture.  The stars fly at
+    their own speed, slow ones and fast ones, one every three quarters of a second and a second
+    one close behind every third second; and the program's picture is behind the birds for the
+    whole script."""
+    return pig_show(seed=0x6B0D1E, half=False, when=(45, 20, 180, 30), fast=True, picture=0)
+
+
+def program_tunnel(words, blocks, pictures=()):
+    """The megabyte of a program that is memory and script (the tunnels, 3 and 4, and the sprites,
+    5 and 6): the memory's 2 KB, and the script.  A sprite program can have pictures to go behind
+    its birds as well, up to four, where program 2 has its pictures; each is 640 x 480 texels in
+    the bodies' fixed colors, a nibble a pixel."""
+    data = bytearray(b"".join(int(w).to_bytes(4, "big") for w in words))
+    for n, picture in enumerate(pictures):
+        if n == 0:
+            data += bytes(0x800 - len(data)) + stream_bytes(picture)
+    data += bytes(SCRIPT_AT - len(data)) + script_bytes(blocks)
+    for n, picture in enumerate(pictures):
+        if n > 0:
+            data += bytes(n * PICTURE_SLOT + 0x800 - len(data)) + stream_bytes(picture)
+    return bytes(data)
+
+
+def image():
+    """The whole flash image, and for the checks what the programs' picture is as colors."""
+    indices, palette = skyline()
+    data = bytearray(MAGIC)
+    data += bytes(0x100000 - len(data))
+    data += program_picture(indices, palette)
+    data += bytes(0x200000 - len(data))
+    data += program_directed(*scenes(), fireworks()[0])
+    data += bytes(0x300000 - len(data))
+    data += program_tunnel(tunnel_memory(), tunnel_show()[0])
+    data += bytes(0x400000 - len(data))
+    data += program_tunnel(fine_tunnel_memory(), tunnel_show()[0])      # program 4: the same flight, the finer wall
+    data += bytes(0x500000 - len(data))
+    data += program_tunnel(pig_memory(), pig_show()[0])                 # program 5: sprites, and their script
+    data += bytes(0x600000 - len(data))
+    data += program_tunnel(second_flock_memory(), second_flock_show()[0], second_flock_pictures())   # program 6: the second flock, over a picture
+    data += bytes(0x700000 - len(data))
+    data += program_directed(*scenes(other=True), fireworks()[0])       # program 7: the second directed show
+    return bytes(data), palette[indices]
+
+
+if __name__ == "__main__":
+    data, _ = image()
+    pathlib.Path(sys.argv[1]).write_bytes(data)
+    if len(sys.argv) > 2:
+        pathlib.Path(sys.argv[2]).write_text("".join(f"{b:02x}\n" for b in data))
+    print(f"{sys.argv[1]}: {len(data)} bytes")

@@ -3,7 +3,7 @@
 #
 # The first frame after reset, through the pins: the sync pulses are where 640 x 480 at 60 Hz
 # puts them, the pins are black outside the picture, and the picture is the one the Python model
-# (model/fancy.py) computes, compared by checksum.
+# (model/prismania.py) computes, compared by checksum.
 #
 # The RTL run looks at the whole frame.  The gate-level run (make GATES=yes, as the gds
 # workflow does) looks at the first 48 lines only: Icarus simulates some 300 clocks of the
@@ -21,7 +21,7 @@ CLK_NS = 40
 GATES = os.environ.get("GATES") == "yes"
 
 # zlib.crc32 of the model's frame 0, one byte (00rrggbb) per pixel, row by row:
-#   levels = fancy.render(0); (levels[..., 0] << 4 | levels[..., 1] << 2 | levels[..., 2]).astype(uint8)
+#   levels = prismania.render(0); (levels[..., 0] << 4 | levels[..., 1] << 2 | levels[..., 2]).astype(uint8)
 TOP_LINES = 48
 CRC_TOP_LINES = 0x06787003                  # the first 48 lines
 CRC_FRAME = 0xA85A0ED1                      # all 480

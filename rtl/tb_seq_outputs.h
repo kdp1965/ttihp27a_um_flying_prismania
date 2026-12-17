@@ -42,5 +42,6 @@ template <class Top> static void print_outputs(FILE* f, Top* top) {
     fprintf(f, "star_a_path=%ld ", (long)top->star_a_path);
     fprintf(f, "star_b_age=%ld ", (long)top->star_b_age);
     fprintf(f, "star_b_path=%ld ", (long)top->star_b_path);
+    fprintf(f, "star_half_step=%ld ", (long)top->star_half_step);
     fputc('\n', f);
 }

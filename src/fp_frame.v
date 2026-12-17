@@ -16,7 +16,7 @@
  * one table lookup over each cell of its grid and prepares the next line during blanking).
  *
  * The per-frame setup comes from fp_sequencer and is steady while a frame is drawn.
- * Matches render() in model/fancy.py bit for bit.
+ * Matches render() in model/prismania.py bit for bit.
  */
 `default_nettype none
 
@@ -24,6 +24,14 @@ module fp_frame (
     input  wire        clk,
     input  wire [9:0]  pixel_x,             // 0..799, visible below 640
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
+    input  wire        backdrop_on,         // the player supplies what is behind everything, in place of sky and stars
+    input  wire [17:0] backdrop,            // ... its color, for the pixel now coming out (two clocks after its position):
+                                            // with sprites_on, the number of one of the bodies' colors in the low four bits
+    input  wire        planes_off,          // the player's script leaves the prisms out of the picture
+    input  wire        light_off,           // ... or the light of the events (shooting stars still show)
+    input  wire        sprites_on,          // the player flies sprites from its memory as the bodies between the wings
+    input  wire [3:0]  near_sprite_texel,   // ... the near plane's texel for the pixel that came out a clock ago (0: nothing there)
+    input  wire [3:0]  middle_sprite_texel, // ... and the middle plane's, for the same pixel
     input  wire [14:0] frame,               // which picture, 0..32767: the stars use all of it, the rest the low 11 bits
 
     // ---- per-frame setup: the light engine (see fp_impact for how each is used)
@@ -73,9 +81,18 @@ module fp_frame (
     input  wire [8:0]  star_a_path,
     input  wire [5:0]  star_b_age,
     input  wire [8:0]  star_b_path,
+    input  wire        star_half_step,      // half-speed flight: draw the stars half a step further on
 
     // ---- result
-    output wire [5:0]  rgb                  // {red[1:0], green[1:0], blue[1:0]}, two clocks after its pixel
+    output wire        near_sprite_there,   // for the player: the near plane has a sprite's texel at the pixel that went in a clock ago,
+    output wire [8:0]  near_sprite_word,    // ... in this word of the memory,
+    output wire [2:0]  near_sprite_place,   // ... the texel this far into it
+    output wire        middle_sprite_there, // and the same for the middle plane
+    output wire [8:0]  middle_sprite_word,
+    output wire [2:0]  middle_sprite_place,
+    output wire [5:0]  rgb,                 // {red[1:0], green[1:0], blue[1:0]}, two clocks after its pixel
+    output wire [11:0] polar_theta,         // the light engine's angle and log-distance for the pixel coming out,
+    output wire [10:0] polar_log            // which the player's tunnel is drawn from
 );
 `include "fp_frame_tables.vh"
 
@@ -165,16 +182,35 @@ module fp_frame (
     wire [17:0] middle_light;
     wire [17:0] near_light;
 
+    // What the middle and the near plane's first stages found out about the pixel, for a player's
+    // sprite drawn as the body between the wings (see "Sprites as the bodies" below): whether a
+    // bird has the pixel, where the pixel is in that bird's space, and which body the bird wears.
+    // (Declared here, ahead of the planes that drive them: not every simulator takes a net that
+    // is used before its declaration.)
+    wire        near_hit;
+    wire        middle_hit;
+    wire [8:0]  near_u;
+    wire [8:0]  middle_u;
+    wire [8:0]  near_v;
+    wire [8:0]  middle_v;
+    wire [1:0]  near_bird;
+    wire [1:0]  middle_bird;
+
     fp_bird_plane #(.PLANE(1)) far_plane (
         .clk        (clk),
         .pixel_x    (pixel_x),
         .pixel_y    (pixel_y[8:0]),
         .frame      (frame[10:0]),
         .watch      (watch),
+        .wings_only (1'b0),
         .watch_here (far_here),
         .opaque     (far_opaque),
         .paint      (far_paint),
-        .light      (far_light)
+        .light      (far_light),
+        .sprite_hit  (),
+        .sprite_u    (),
+        .sprite_v    (),
+        .sprite_bird ()
     );
 
     fp_bird_plane #(.PLANE(2)) middle_plane (
@@ -183,10 +219,15 @@ module fp_frame (
         .pixel_y    (pixel_y[8:0]),
         .frame      (frame[10:0]),
         .watch      (watch),
+        .wings_only (sprites_on),
         .watch_here (middle_here),
         .opaque     (middle_opaque),
         .paint      (middle_paint),
-        .light      (middle_light)
+        .light      (middle_light),
+        .sprite_hit  (middle_hit),
+        .sprite_u    (middle_u),
+        .sprite_v    (middle_v),
+        .sprite_bird (middle_bird)
     );
 
     fp_bird_plane #(.PLANE(3)) near_plane (
@@ -195,11 +236,85 @@ module fp_frame (
         .pixel_y    (pixel_y[8:0]),
         .frame      (frame[10:0]),
         .watch      (watch),
+        .wings_only (sprites_on),
         .watch_here (near_here),
         .opaque     (near_opaque),
         .paint      (near_paint),
-        .light      (near_light)
+        .light      (near_light),
+        .sprite_hit  (near_hit),
+        .sprite_u    (near_u),
+        .sprite_v    (near_v),
+        .sprite_bird (near_bird)
     );
+
+    // ==========================================================================================
+    // Sprites as the bodies between the wings
+    // ==========================================================================================
+    //
+    // A player's program can give the birds of the near and the middle plane bodies of its own:
+    // the planes paint their wings as ever and leave the pyramid out, and a picture from the
+    // memory is laid over the wings where the pyramid was.  The memory holds four such bodies,
+    // each 32 texels square, four bits a texel (0 is "nothing here"), eight texels to a word,
+    // which is all of it.  The planes still do all of the flying: where the bird is, its size,
+    // its sway, its tilt and its wing beat.  All the body takes from a plane is the pixel's
+    // place in bird space, and the low two bits of the bird's number to choose which of the
+    // four it wears.
+    //
+    //   a body covers bird space from -64 to 63 across and down, four bird-space pixels to a
+    //   texel, so a texel's column is (u + 64) / 4 and its row (v + 64) / 4: bits of u and v
+    //   with the top one turned over, no adder;
+    //
+    //   a word is {body, row, the column's top two bits}, and the column's low three bits are
+    //   the texel's place in the word.
+    //
+    // The wings are a mirrored pair seen from the front, so a body is something seen head-on.
+    //
+    // The memory has two reads a pixel, which is one for each of the two planes: that is why
+    // the far plane has no bodies (it is left out of the picture), and why a texel's color is
+    // not looked up in the memory: its four bits name one of fifteen fixed colors (body_color).
+    // The pixel the planes' first stages hold is the one of a clock ago (mid_x).  Outside the
+    // picture's 640 columns nothing is to be drawn, and the sprites' texels come out a pixel
+    // late (fp_player.v), so what the planes make of the raster's last position would show in
+    // the picture's first column.
+    wire        mid_in_picture   = !(mid_x[9] && (mid_x[8] || mid_x[7]));           // mid_x < 640
+
+    assign near_sprite_there   = near_hit   && mid_in_picture
+                              && near_u[8]   == near_u[7]   && near_u[7]   == near_u[6]      // -64 <= u < 64
+                              && near_v[8]   == near_v[7]   && near_v[7]   == near_v[6];     // -64 <= v < 64
+    assign middle_sprite_there = middle_hit && mid_in_picture
+                              && middle_u[8] == middle_u[7] && middle_u[7] == middle_u[6]
+                              && middle_v[8] == middle_v[7] && middle_v[7] == middle_v[6];
+    assign near_sprite_word    = {near_bird,   ~near_v[6],   near_v[5:2],   ~near_u[6],   near_u[5]};
+    assign middle_sprite_word  = {middle_bird, ~middle_v[6], middle_v[5:2], ~middle_u[6], middle_u[5]};
+    assign near_sprite_place   = near_u[4:2];
+    assign middle_sprite_place = middle_u[4:2];
+
+    // A texel's color.  The fifteen are the PICO-8 palette's (a set made for small sprites,
+    // which drawing programs know), six bits a channel; as in PICO-8, color 0 is "nothing here".
+    // That leaves PICO-8 no black to paint with, so one color is changed: 5, its dark gray
+    // (#5f574f), is black here.
+    function automatic [17:0] body_color(input [3:0] texel);
+        begin
+            case (texel)
+                4'd1:    body_color = 18'h072d5;      // dark blue    #1d2b53
+                4'd2:    body_color = 18'h1f255;      // dark purple  #7e2553
+                4'd3:    body_color = 18'h00854;      // dark green   #008751
+                4'd4:    body_color = 18'h2a50d;      // brown        #ab5236
+                4'd5:    body_color = 18'h00000;      // black        #000000 (PICO-8: dark gray)
+                4'd6:    body_color = 18'h30c31;      // light gray   #c2c3c7
+                4'd7:    body_color = 18'h3ff39;      // white        #fff1e8
+                4'd8:    body_color = 18'h3f013;      // red          #ff004d
+                4'd9:    body_color = 18'h3fa00;      // orange       #ffa300
+                4'd10:   body_color = 18'h3fe8a;      // yellow       #ffec27
+                4'd11:   body_color = 18'h00e0d;      // green        #00e436
+                4'd12:   body_color = 18'h0aaff;      // blue         #29adff
+                4'd13:   body_color = 18'h20767;      // lavender     #83769c
+                4'd14:   body_color = 18'h3f76a;      // pink         #ff77a8
+                4'd15:   body_color = 18'h3fcaa;      // peach        #ffccaa
+                default: body_color = 18'h00000;      // 0: nothing here (never painted)
+            endcase
+        end
+    endfunction
 
     // ==========================================================================================
     // Light: what radiates from a struck prism, and the shooting stars
@@ -256,7 +371,9 @@ module fp_frame (
         .flare2_b          (flare2_b),
         .ring_log          (ring_log),
         .particles_on      (particles_on),
-        .light             (impact_light)
+        .light             (impact_light),
+        .polar_theta       (polar_theta),
+        .polar_log         (polar_log)
     );
 
     wire [17:0] star_a_light;
@@ -267,6 +384,7 @@ module fp_frame (
         .pixel_y (late_y),
         .age     (star_a_age),
         .path    (star_a_path),
+        .half_step (star_half_step),
         .light   (star_a_light)
     );
 
@@ -275,6 +393,7 @@ module fp_frame (
         .pixel_y (late_y),
         .age     (star_b_age),
         .path    (star_b_path),
+        .half_step (star_half_step),
         .light   (star_b_light)
     );
 
@@ -322,17 +441,46 @@ module fp_frame (
         veil = {2'b0, behind[5:2]} + (paint - {2'b0, paint[5:2]});
     endfunction
 
-    wire [17:0] background = add_color(sky_color, star_light);
+    // Behind everything: the sky with its stars, or, when the player is showing a picture of its
+    // own, that picture (which is timed to arrive with the late position, like the sky).
+    //
+    // A picture behind sprites is another kind: the memory is all bodies there and both its
+    // reads are theirs, so the player cannot look a color up and hands over the picture's
+    // nibble as it is.  It names one of the bodies' fixed colors, and 0 is "nothing here" as it
+    // is in a body: the sky and its stars show through the picture.
+    wire [17:0] own_sky      = add_color(sky_color, star_light);
+    wire        fixed_colors = backdrop_on && sprites_on;
+    wire        picture_here = backdrop[3:0] != 4'd0;
+    wire [17:0] background   = fixed_colors ? (picture_here ? body_color(backdrop[3:0]) : own_sky)
+                             : backdrop_on  ? backdrop
+                             :                own_sky;
 
     wire [17:0] veiled     = {veil(background[17:12], far_paint[17:12]),
                               veil(background[11:6],  far_paint[11:6]),
                               veil(background[5:0],   far_paint[5:0])};
 
-    wire [17:0] after_far  = add_color(far_opaque    ? veiled       : background, far_light);
-    wire [17:0] after_mid  = add_color(middle_opaque ? middle_paint : after_far,  middle_light);
-    wire [17:0] after_near = add_color(near_opaque   ? near_paint   : after_mid,  near_light);
+    // With sprites on, the middle and the near plane paint only their wings (the planes leave
+    // the pyramid and its glints out themselves), a body's texel lies over them, and the far
+    // plane is passed over.  The body's texel is a pixel later than the wings (fp_player.v):
+    // a body stands one pixel to the right of where its wings have it.
+    wire        middle_body  = sprites_on && middle_sprite_texel != 4'd0;
+    wire        near_body    = sprites_on && near_sprite_texel   != 4'd0;
+    wire        middle_there = middle_opaque || middle_body;
+    wire        near_there   = near_opaque   || near_body;
+    wire [17:0] middle_color = middle_body ? body_color(middle_sprite_texel) : middle_paint;
+    wire [17:0] near_color   = near_body   ? body_color(near_sprite_texel)   : near_paint;
 
-    wire [17:0] lit        = add_color(add_color(add_color(after_near, impact_light), star_a_light),
+    // (A player's script can leave the prisms out: then each plane is passed over, glints and all.)
+    wire [17:0] over_far   = add_color(far_opaque   ? veiled       : background, far_light);
+    wire [17:0] after_far  = (planes_off || sprites_on) ? background : over_far;
+    wire [17:0] over_mid   = add_color(middle_there ? middle_color : after_far,  middle_light);
+    wire [17:0] after_mid  = planes_off ? after_far  : over_mid;
+    wire [17:0] over_near  = add_color(near_there   ? near_color   : after_mid,  near_light);
+    wire [17:0] after_near = planes_off ? after_mid  : over_near;
+
+    // (A player's script can leave the events' light out: the sequencer still runs them, unseen.)
+    wire [17:0] event_light = light_off ? 18'd0 : impact_light;
+    wire [17:0] lit        = add_color(add_color(add_color(after_near, event_light), star_a_light),
                                        star_b_light);
 
     // ==========================================================================================

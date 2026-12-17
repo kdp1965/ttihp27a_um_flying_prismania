@@ -7,25 +7,25 @@ import pathlib, subprocess, sys
 import numpy as np
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "model"))
-import fancy
+import prismania
 
 frames = int(sys.argv[1]) if len(sys.argv) > 1 else 4200
 
 # Where every prism is in every frame: the bench flags the watched one's center, as the picture would.
 centers = here / "build" / "centers.bin"
-np.array([[fancy.bird_center(i, n % fancy.PERIOD) for i in range(len(fancy.BIRDS))] for n in range(frames)], dtype="<u2").tofile(centers)
+np.array([[prismania.bird_center(i, n % prismania.PERIOD) for i in range(len(prismania.BIRDS))] for n in range(frames)], dtype="<u2").tofile(centers)
 
 def run(requests):
     """Compare a run in which the starburst button is down during the given (from, to) frame ranges."""
     text = subprocess.run([str(here / "build" / "obj_seq" / "Vfp_sequencer"), str(frames), str(centers)] + [f"{a}:{b}" for a, b in requests],
                           capture_output=True, text=True, check=True).stdout
-    machine = fancy.Sequencer()
+    machine = prismania.Sequencer()
     bad, seen = 0, dict(hits=0, starbursts=0, stars=0, pairs=0)
     previous = None
     for n, line in enumerate(text.strip().split("\n")):
         got = {k: int(v) for k, v in (item.split("=") for item in line.split())}
-        want = fancy.sequencer_outputs(machine.s, n % fancy.STAR_PERIOD); want.pop("frame")
-        machine.tick(n % fancy.PERIOD, int(any(a <= n < b for a, b in requests)))
+        want = prismania.sequencer_outputs(machine.s, n % prismania.STAR_PERIOD); want.pop("frame")
+        machine.tick(n % prismania.PERIOD, int(any(a <= n < b for a, b in requests)))
         wrong = [k for k in want if got[k] != want[k]]
         if wrong and bad < 5:
             print(f"frame {n}: " + ", ".join(f"{k} rtl={got[k]} model={want[k]}" for k in wrong[:6]))

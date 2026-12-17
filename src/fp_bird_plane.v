@@ -9,7 +9,8 @@
  * screen and wraps around.  Nothing is stored per frame.  For the pixel being drawn the module
  *
  *   1. finds the pixel's place in the world                           (the scroll)
- *   2. finds the bird whose box covers that place, if any             (fp_bird_select_N)
+ *   2. finds the bird whose box covers that place, if any             (fp_bird_select_N);
+ *      when the birds wear a player's bodies, the bird whose body square does, first
  *   3. moves into that bird's own coordinates, "bird space": the offset from the bird's
  *      center, less its sway, divided by its size, turned by a few degrees of tilt
  *   4. paints the wings from a wing picture and the pyramid from four edge equations.
@@ -32,7 +33,7 @@
  * second paints it.
  *
  * Signed values are 32 bits wide (see fp_signed.vh).
- * Matches bird_plane() in model/fancy.py bit for bit.
+ * Matches bird_plane() in model/prismania.py bit for bit.
  */
 `default_nettype none
 
@@ -52,10 +53,17 @@ module fp_bird_plane #(
     input  wire [8:0]  pixel_y,
     input  wire [10:0] frame,
     input  wire [4:0]  watch,               // a bird's number: flag the pixel at its center
+    input  wire        wings_only,          // leave the pyramid and its glints out: a player's sprite is the body (fp_frame.v)
     output wire        watch_here,          // (this one is not delayed: it is about the pixel going in)
     output reg         opaque,              // two clocks after the pixel goes in
     output reg  [17:0] paint,
-    output reg  [17:0] light
+    output reg  [17:0] light,
+    // For a player's sprite drawn as the body between the wings (fp_frame.v): what the first
+    // stage found out about the pixel, one clock after it goes in.
+    output wire        sprite_hit,          // a bird's box covers the pixel
+    output wire [8:0]  sprite_u,            // where the pixel is in that bird's space (signed)
+    output wire [8:0]  sprite_v,
+    output wire [1:0]  sprite_bird          // the low two bits of that bird's number: which body it wears
 );
 `include "fp_signed.vh"
 `include "fp_colors.vh"
@@ -131,7 +139,8 @@ module fp_bird_plane #(
     // wings, its tilt and its sway.  The boxes of one plane do not overlap (the model trims them
     // where two birds are close), so a world position belongs to at most one bird.  The select
     // module is a set of comparators against constants: it says whether a box covers this
-    // position ('hit') and hands over that bird's constants:
+    // position ('hit') and hands over that bird's constants (all 0 where there is no hit, which
+    // nothing below uses: whatever is drawn or flagged is gated by the hit):
     //
     //   number     its place in the flock, 0..17
     //   x0, y0     the center of the bird at rest, in the world
@@ -142,6 +151,10 @@ module fp_bird_plane #(
     //   turn       how fast its pyramid rocks: one of four rates
     //
     // There is one select module per plane because each plane has its own birds.
+    //
+    // A plane whose birds wear a player's bodies (wings_only) gives a position first to the bird
+    // whose body square covers it: a body reaches farther below a bird than its prism does, and
+    // the boxes were made for prisms (see fp_bird_select.v).  The far plane wears none.
     wire       hit_now;                     // a bird's box covers this pixel
     wire [4:0] bird_number;
     wire [9:0] bird_x0;
@@ -171,6 +184,7 @@ module fp_bird_plane #(
             fp_bird_select_2 select (
                 .world_x (world_x),
                 .world_y (world_y),
+                .bodies  (wings_only),
                 .hit     (hit_now),
                 .number  (bird_number),
                 .x0      (bird_x0),
@@ -185,6 +199,7 @@ module fp_bird_plane #(
             fp_bird_select_3 select (
                 .world_x (world_x),
                 .world_y (world_y),
+                .bodies  (wings_only),
                 .hit     (hit_now),
                 .number  (bird_number),
                 .x0      (bird_x0),
@@ -329,9 +344,11 @@ module fp_bird_plane #(
     reg  [7:0]         flap_phase;
     reg  [7:0]         spin_phase;
     reg  [4:0]         tip_arm;             // the sparkle's arm: 2 pixels, up to 8 in a flare
+    reg  [1:0]         bird_held;           // the low bits of the bird's number, for a sprite
 
     always @(posedge clk) begin
         hit        <= hit_now;
+        bird_held  <= bird_number[1:0];
         u_held     <= turned_u[11:3];
         v_held     <= turned_v[11:3];
         flap_phase <= flap_now;
@@ -341,6 +358,11 @@ module fp_bird_plane #(
 
     wire signed [31:0] u              = sx9(u_held);
     wire signed [31:0] v              = sx9(v_held);
+
+    assign sprite_hit  = hit;
+    assign sprite_u    = u_held;
+    assign sprite_v    = v_held;
+    assign sprite_bird = bird_held;
 
     // ==============================================================================================
     // Wings
@@ -521,12 +543,12 @@ module fp_bird_plane #(
     // larger shape: the ring between the two is the dark ink line around the pyramid.  The ridge
     // divides the left face from the right.
     wire               on_left_side   = u < edge_tf;
-    wire               in_pyramid     = ENABLE_PYRAMID && hit
+    wire               in_pyramid     = ENABLE_PYRAMID && hit && !wings_only
                                         && below_tip >= 32'sd0
                                         && u >= edge_tl
                                         && u <= edge_tr
                                         && v <= edge_bottom;
-    wire               outline        = ENABLE_PYRAMID && hit
+    wire               outline        = ENABLE_PYRAMID && hit && !wings_only
                                         && below_tip >= -32'sd2
                                         && u >= edge_tl - 32'sd2
                                         && u <= edge_tr + 32'sd2
@@ -649,7 +671,7 @@ module fp_bird_plane #(
 
     wire signed [31:0] from_tip_y     = v - TIP_Y;                         // rows from the tip, (0, -35)
     wire signed [31:0] from_heart_y   = v + 32'sd2;                        // rows from the middle, (0, -2)
-    wire               glint          = ENABLE_GLINTS && hit
+    wire               glint          = ENABLE_GLINTS && hit && !wings_only
                                         && (plus(u, from_tip_y, tip_arm) || plus(u, from_heart_y, 5'd2));
 
     // ==============================================================================================

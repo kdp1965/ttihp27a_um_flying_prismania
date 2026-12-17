@@ -29,7 +29,31 @@ module fp_top (
     input  wire       burst_request,        // make the next hit a starburst
     output reg        hsync,
     output reg        vsync,
-    output reg  [5:0] rgb
+    output reg  [5:0] rgb,
+    output wire [9:0] raster_x,             // the raster position, three clocks ahead of the pins
+    output wire [9:0] raster_y,
+    input  wire        backdrop_on,        // the player's picture replaces sky and stars
+    input  wire [17:0] backdrop,           // ... its color, two clocks after the raster position it belongs to
+    input  wire        planes_off,         // the player's script leaves the prisms out
+    input  wire        light_off,          // ... or the events' light
+    input  wire        script_on,          // the player directs the show (see fp_sequencer.v)
+    input  wire [15:0] script_random,
+    input  wire        script_center_on,
+    input  wire [9:0]  script_center_x,
+    input  wire [8:0]  script_center_y,
+    input  wire        star_half,          // the player's script: shooting stars at half speed
+    input  wire        sprites_on,         // the player flies sprites in place of the prisms (see fp_frame.v)
+    input  wire [3:0]  near_sprite_texel,
+    input  wire [3:0]  middle_sprite_texel,
+    output wire        near_sprite_there,
+    output wire [8:0]  near_sprite_word,
+    output wire [2:0]  near_sprite_place,
+    output wire        middle_sprite_there,
+    output wire [8:0]  middle_sprite_word,
+    output wire [2:0]  middle_sprite_place,
+    output wire [14:0] frame_number,       // which picture: the player's script is read by it
+    output wire [11:0] polar_theta,        // the light engine's angle and log-distance, for the player's tunnel
+    output wire [10:0] polar_log
 );
     // ==============================================================================================
     // The raster
@@ -42,6 +66,10 @@ module fp_top (
     wire        advance;                    // the animation moves on at the end of this frame
     wire        hsync_now;                  // the sync pulses for this raster position
     wire        vsync_now;
+
+    assign raster_x     = pixel_x;
+    assign raster_y     = pixel_y;
+    assign frame_number = frame;
 
     fp_video video (
         .clk     (clk),
@@ -74,7 +102,28 @@ module fp_top (
         .pixel_x       (pixel_x),
         .pixel_y       (pixel_y),
         .frame         (frame),
-        .rgb           (rgb_now)
+        .backdrop_on   (backdrop_on),
+        .backdrop      (backdrop),
+        .planes_off    (planes_off),
+        .light_off     (light_off),
+        .script_on        (script_on),
+        .script_random    (script_random),
+        .script_center_on (script_center_on),
+        .script_center_x  (script_center_x),
+        .script_center_y  (script_center_y),
+        .star_half        (star_half),
+        .sprites_on          (sprites_on),
+        .near_sprite_texel   (near_sprite_texel),
+        .middle_sprite_texel (middle_sprite_texel),
+        .near_sprite_there   (near_sprite_there),
+        .near_sprite_word    (near_sprite_word),
+        .near_sprite_place   (near_sprite_place),
+        .middle_sprite_there (middle_sprite_there),
+        .middle_sprite_word  (middle_sprite_word),
+        .middle_sprite_place (middle_sprite_place),
+        .rgb           (rgb_now),
+        .polar_theta   (polar_theta),
+        .polar_log     (polar_log)
     );
 
     // ==============================================================================================

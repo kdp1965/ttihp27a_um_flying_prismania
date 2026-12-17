@@ -37,7 +37,7 @@
  * Signed values are 32 bits wide (see fp_signed.vh); the registers that hold a signed number
  * keep it as plain two's complement bits.
  *
- * Matches class Sequencer and sequencer_outputs() in model/fancy.py bit for bit.
+ * Matches class Sequencer and sequencer_outputs() in model/prismania.py bit for bit.
  */
 `default_nettype none
 
@@ -55,6 +55,12 @@ module fp_sequencer #(
     input  wire [9:0]  pixel_x,             // the raster position, 0..799
     input  wire [9:0]  pixel_y,             // 0..524
     input  wire        watch_here,          // the pixel now being drawn is the center of the watched prism
+    input  wire        script_on,           // the player directs the show: the random number comes from its script
+    input  wire [15:0] script_random,       // ... this frame's number
+    input  wire        script_center_on,    // ... and the light is centered where the script says, not on a prism
+    input  wire [9:0]  script_center_x,
+    input  wire [8:0]  script_center_y,
+    input  wire        star_half,           // ... and the shooting stars fly at half their speed
 
     // ---- the prism to follow, and where the light is centered
     output wire [4:0]  watch,               // the one struck or, during a search, the candidate
@@ -113,7 +119,8 @@ module fp_sequencer #(
     output wire [5:0]  star_a_age,
     output wire [8:0]  star_a_path,
     output wire [5:0]  star_b_age,
-    output wire [8:0]  star_b_path
+    output wire [8:0]  star_b_path,
+    output wire        star_half_step       // half-speed flight: this frame the stars are half a step further on
 );
 `include "fp_signed.vh"
 `include "fp_levels.vh"
@@ -191,6 +198,7 @@ module fp_sequencer #(
 
     // The two shooting stars.
     reg  [3:0]  star_gap;                   // frames that must still pass before another may enter
+    reg         star_turn;                  // flips every frame: the half steps of half-speed flight
     reg  [5:0]  age_a;                      // frames since star A entered (STAR_IDLE = not flying)
     reg  [5:0]  age_b;                      // the same for star B
     reg  [8:0]  path_a;                     // the line star A flies along (see fp_shooting_star.v)
@@ -220,7 +228,11 @@ module fp_sequencer #(
         end
     endfunction
 
-    wire [15:0] random = lfsr_frame(lfsr);
+    // A player program can direct the show.  Every choice the sequencer makes reads this one
+    // number, so a script that supplies it, frame by frame, decides everything the dice would
+    // have: when an event starts, the ray's angle, whether it is a starburst, when a shooting
+    // star enters and on which path.
+    wire [15:0] random = script_on ? script_random : lfsr_frame(lfsr);
 
     // ==============================================================================================
     // Where a prism is
@@ -297,6 +309,7 @@ module fp_sequencer #(
     wire               star_launch   = star_gap == 4'd0 && random[15:10] == 6'd0 && !(a_flying && b_flying);
     wire [5:0]         last_a        = path_a[8] ? 6'd25 : 6'd34;
     wire [5:0]         last_b        = path_b[8] ? 6'd25 : 6'd34;
+    wire               star_moves    = !star_half || star_turn;       // the stars age at this frame's end
 
     // ==============================================================================================
     // The step itself
@@ -328,6 +341,7 @@ module fp_sequencer #(
             center_x_now      <= 10'd0;
             center_y_now      <= 9'd0;
             star_gap          <= 4'd0;
+            star_turn         <= 1'b0;
             age_a             <= STAR_IDLE;
             age_b             <= STAR_IDLE;
             path_a            <= 9'd0;
@@ -349,8 +363,8 @@ module fp_sequencer #(
             // ---- once a frame
             if (tick) begin
                 lfsr         <= random;
-                center_x_now <= seen_x;
-                center_y_now <= seen_y;
+                center_x_now <= script_center_on ? script_center_x : seen_x;
+                center_y_now <= script_center_on ? script_center_y : seen_y;
                 phase        <= phase_next;
 
                 // The clock of the event.  Before the hit the ray's head closes in on the prism;
@@ -423,17 +437,19 @@ module fp_sequencer #(
                 endcase
 
                 // The shooting stars: a new one enters a free slot; one that is flying ages, and
-                // goes idle after its last frame on screen.
+                // goes idle after its last frame on screen.  At half speed a star ages only on
+                // every other frame (see star_half_step below).
+                star_turn <= !star_turn;
                 star_gap <= star_launch ? 4'd8 : (star_gap != 4'd0) ? star_gap - 4'd1 : 4'd0;
                 if (star_launch && !a_flying) begin
                     age_a  <= 6'd0;
                     path_a <= new_path;
-                end else if (a_flying)
+                end else if (a_flying && star_moves)
                     age_a <= (age_a == last_a) ? STAR_IDLE : age_a + 6'd1;
                 if (star_launch && a_flying) begin
                     age_b  <= 6'd0;
                     path_b <= new_path;
-                end else if (b_flying)
+                end else if (b_flying && star_moves)
                     age_b <= (age_b == last_b) ? STAR_IDLE : age_b + 6'd1;
             end
         end
@@ -542,5 +558,11 @@ module fp_sequencer #(
     assign star_a_path       = path_a;
     assign star_b_age        = ENABLE_STARS ? age_b : STAR_IDLE;
     assign star_b_path       = path_b;
+
+    // Half-speed flight.  A star's place along its path is its age times its speed, so to fly
+    // at half speed it ages on every other frame, and on the frames in between the picture is
+    // told to draw it half a step further on.  'star_turn' flips every frame: in a frame where
+    // it is high the stars are drawn the half step on, and at that frame's end they age.
+    assign star_half_step    = star_half && star_turn;
 
 endmodule

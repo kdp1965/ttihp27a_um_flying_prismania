@@ -62,7 +62,28 @@ module fp_core (
     input  wire [9:0]  pixel_x,             // 0..799, visible below 640
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
     input  wire [14:0] frame,               // counts frames, wraps at 32768
-    output wire [5:0]  rgb                  // {{red[1:0], green[1:0], blue[1:0]}}
+    input  wire        backdrop_on,         // the player's picture replaces sky and stars
+    input  wire [17:0] backdrop,            // ... its color, two clocks after its position
+    input  wire        planes_off,          // the player's script leaves the prisms out
+    input  wire        light_off,           // ... or the events' light
+    input  wire        script_on,           // the player directs the show: the sequencer's random number is the script's
+    input  wire [15:0] script_random,
+    input  wire        script_center_on,    // ... and the light is centered where the script says
+    input  wire [9:0]  script_center_x,
+    input  wire [8:0]  script_center_y,
+    input  wire        star_half,           // ... and the shooting stars fly at half speed
+    input  wire        sprites_on,          // the player flies sprites in place of the prisms (see fp_frame.v)
+    input  wire [3:0]  near_sprite_texel,
+    input  wire [3:0]  middle_sprite_texel,
+    output wire        near_sprite_there,
+    output wire [8:0]  near_sprite_word,
+    output wire [2:0]  near_sprite_place,
+    output wire        middle_sprite_there,
+    output wire [8:0]  middle_sprite_word,
+    output wire [2:0]  middle_sprite_place,
+    output wire [5:0]  rgb,                 // {{red[1:0], green[1:0], blue[1:0]}}
+    output wire [11:0] polar_theta,         // the light engine's angle and log-distance, for the player's tunnel
+    output wire [10:0] polar_log
 );
     // The per-frame setup, from the sequencer to the picture.
 {chr(10).join(wire(w, n) for w, n in setup)}
@@ -70,15 +91,15 @@ module fp_core (
 
     // The sequencer: decides, once a frame, what the light does and where the shooting stars are.
     fp_sequencer sequencer (
-{connections(["clk", "rst_n", "advance", "burst_request", "pixel_x", "pixel_y"])}
+{connections(["clk", "rst_n", "advance", "burst_request", "pixel_x", "pixel_y"] + ['script_on', 'script_random', 'script_center_on', 'script_center_x', 'script_center_y', 'star_half'])}
 {connections(names).rstrip(",")}
     );
 
     // The picture: every pixel from the raster position, the frame number and that setup.
     fp_frame picture (
-{connections(["clk", "pixel_x", "pixel_y", "frame"])}
+{connections(["clk", "pixel_x", "pixel_y", "frame", "backdrop_on", "backdrop", "planes_off", "light_off"] + ['sprites_on', 'near_sprite_texel', 'middle_sprite_texel', 'near_sprite_there', 'near_sprite_word', 'near_sprite_place', 'middle_sprite_there', 'middle_sprite_word', 'middle_sprite_place'])}
 {connections(names)}
-{connections(["rgb"]).rstrip(",")}
+{connections(["rgb", "polar_theta", "polar_log"]).rstrip(",")}
     );
 
 endmodule

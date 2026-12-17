@@ -1,0 +1,42 @@
+
+                                                                                      star ages and paths (Picture)
+                                                                                                    ^
+                                                                                                    |
+  +----------------------------------------------------------------------+   +----------------------+----------------------+
+  | {pt}                                                                 |   | {pr}                                        |
+  |                     The Frame's Number, 16 bits                      +-->|        Shooting Stars, in any phase         |
+  |      a shift register stepped 16 times a frame, or the script's      |   |  bits 15..10 zero, a slot free: one enters  |
+  +----------+------------------------+------------------------+---------+   +---------------------------------------------+
+             |                        |                        |
+             |                        |                        |                  +----------+  the next prism
+             v                        v                        v                  |          v
+  /--------------------\   /--------------------\   /--------------------\   /----+---------------\   /--------------------\
+  | {pb}               |   | {pb}               |   | {pb}               |   | {pb}               |   | {pb}               |
+  |      CHOOSE A      |   |      CHOOSE B      |   |      CHOOSE C      |   |       SEARCH       |   |        RUN         |
+  |      the seed      +-->|   the ray's side   +-->|   length, speeds   +-->|  a prism a frame   +-->| the ray, 26 frames |
+  | starburst or spray |   |  the spray's bend  |   |    first prism     |   |  till one is away  |   | the hit, the light |
+  |                    |   |                    |   |                    |   |   from the edge    |   | until age = length |
+  \--------------------/   \--------------------/   \--------------------/   \--------------------/   \-----+---------+----/
+        ^                                                                               ^                   |         |
+        |                                                                               |                   |         |
+        +-------------------------------------------------------------------------------|-------------------+         |
+                                    the next event                                      |                             |
+                                                                                        |                             |
+                                                                                        |                             v
+                                                        where the watched prism is (Picture)     +-------------------------+
+                                                                                                 | {py}                    |
+                                                                                                 |   Tables over the Age   |
+                                                                                                 |  levels, lengths, logs  |
+                                                                                                 |      no multiplier      |
+                                                                                                 |                         |
+                                                                                                 +------------+------------+
+                                                                                                              |
+                                                                                                              |
+                                                                                                              v
+                                                                                                the per-frame setup (Picture)
+
+                                        <h4>Figure 9: The Event Sequencer</h4>
+{:FILE scale 0.7 theme light font-size 10}
+
+
+

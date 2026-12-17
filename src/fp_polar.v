@@ -30,7 +30,7 @@
  * angle, and the two sums.  Signed values are 32 bits wide (see fp_signed.vh); synthesis keeps
  * only the bits each step needs, because each step's y is cut to its width and widened again.
  *
- * Matches cordic() in model/fancy.py bit for bit.
+ * Matches cordic() in model/prismania.py bit for bit.
  */
 `default_nettype none
 

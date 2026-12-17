@@ -4,7 +4,7 @@
 #include <string>
 #include "Vframe_uart.h"
 
-static const int CLOCKS_PER_BIT = 219;
+static const int CLOCKS_PER_BIT = 437;
 static Vframe_uart* uart;
 static void tick() { uart->clk = 0; uart->eval(); uart->clk = 1; uart->eval(); }
 

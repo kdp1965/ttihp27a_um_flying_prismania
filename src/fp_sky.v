@@ -22,7 +22,7 @@
  * Nothing here is reset; whatever the registers hold at power-up is replaced within one line.
  *
  * Blending down and then across gives exactly the same number as blending across and then
- * down, so this matches sky() in model/fancy.py bit for bit.
+ * down, so this matches sky() in model/prismania.py bit for bit.
  * Signed values are 32 bits wide (see fp_signed.vh).
  */
 `default_nettype none

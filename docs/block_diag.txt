@@ -1,0 +1,35 @@
+                                +---------------------------------- hsync, vsync ----------------------------------+
+                                |                                                                                  |
+                                |                                                                                  v
+  +-----------------+    +------+------+               +--------------+             +--------------------+   +-----------+
+  | {pt}            |    |             |  x, y, frame  |              |  per-frame  |                    |   |           | uo_out[7:0]
+  |   Reset Sync    |    |    Video    +-------------->|    Event     |    setup    |      Picture       |   |  Output   +------------>
+  |                 +--->|   Timing    |               |  Sequencer   +------------>|                    +-->|   Regs    |  VGA Pmod
+  |   Program Reg   |    |             |               |              |   watched   |   sky and stars    |   |           |
+  |                 |    |    {pw}     |               |     {pb}     |    prism    |   3 bird planes    |   |   {pt}    |
+  +-----------------+    +------+------+               |              |<------------+    light engine    |   +-----------+
+     ^   ^   ^                  |                      +--------------+             |  compose, dither   |
+     |   |   |                  |                             ^                     |        {pb}        |
+     |   |   | ui[1:0]          | x, y, frame                 | number, flags,      +--------------------+
+     |   |   | freeze, burst    |                             | center                 ^              |
+     |   |                      |                             |               backdrop,|              | angle, log distance,
+     |   | ui[4:2] program      |                             |             body texel |              | body address
+     |                          v                             |                        |              v
+     | rst_n             +------------------------------------+------------------------+--------------------------+
+                         |                                                                                        |
+  +-----------------+    |                                         Player                                         |
+  | {pt}            |    |    {py}                                                                                |
+  |   Clock Gate    |    |    load 2 KB into the memory         script row, 64 bits a frame                       |
+  |                 |    |    picture stream, a nibble a pixel  tunnel wall and body texel lookup                 |
+  | pixel clk = clk |    |                                                                                        |
+  |   or clk / 2    |    +---------+---------------------------------------------------------+--------------------+
+  +-----------------+              ^   |                                                     ^   |
+     ^   ^                 nibbles |   | start, address, take                     data[31:0] |   | address[8:0], write
+     |   |                         |   v                                                     |   v
+     |   | ui[7] rate    +---------+--------------+                              +-----------+--------------------+
+     |                   |                        |  uio[5:0]                    |                                |
+     | clk               |      Flash Reader      |<------------> QSPI Pmod      |        Memory 512 x 32         |
+                         |    quad read  {pr}     |               flash          |      IHP SRAM macro  {pr}      |
+                         +------------------------+                              +--------------------------------+
+                                           <h4>Figure 1: Top-Level Block Diagram</h4>
+{:FILE scale 0.7 theme light font-size 10}

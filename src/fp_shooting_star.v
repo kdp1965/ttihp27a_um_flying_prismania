@@ -19,7 +19,7 @@
  * from them.  The sequencer chooses the path and counts the age.
  *
  * Output: the light to add, saturated at 63 per channel.  Purely combinational.
- * Matches star_pixels() in model/fancy.py bit for bit.
+ * Matches star_pixels() in model/prismania.py bit for bit.
  */
 `default_nettype none
 
@@ -28,6 +28,7 @@ module fp_shooting_star (
     input  wire [9:0]  pixel_y,
     input  wire [5:0]  age,                 // frames since the star entered; 63 = not flying
     input  wire [8:0]  path,                // which line it flies along, and how fast (see above)
+    input  wire        half_step,           // half-speed flight: it is half a frame's travel further on
     output wire [17:0] light                // {red[5:0], green[5:0], blue[5:0]}
 );
     localparam [5:0] IDLE   = 6'd63;        // the age of a star that is not flying
@@ -74,8 +75,13 @@ module fp_shooting_star (
     // add.  No multiplier.
 
     wire [6:0]  frames   = {1'b0, age} + 7'd1;
-    wire [11:0] head     = path[8] ? {frames, 5'b0}
+    wire [11:0] whole    = path[8] ? {frames, 5'b0}
                                    : {1'b0, frames, 4'b0} + {2'b0, frames, 3'b0};
+
+    // At half speed the star's age counts every other frame (fp_sequencer.v), and in the frames
+    // between it is drawn half a frame's travel on: 16 or 12 pixels.
+    wire [11:0] half     = !half_step ? 12'd0 : path[8] ? 12'd16 : 12'd12;
+    wire [11:0] head     = whole + half;
 
     // ==========================================================================================
     // The drawing

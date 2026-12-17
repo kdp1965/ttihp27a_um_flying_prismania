@@ -13,10 +13,27 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build GDS
-        uses: TinyTapeout/tt-gds-action@ttihp27a
+      - name: Read top module name
+        id: top_module
+        run: echo "TOP_MODULE=$(yq '.project.top_module' info.yaml)" >> "$GITHUB_OUTPUT"
+
+      # Publish the locally hardened views in local_build/ instead of running
+      # LibreLane on the runner.  The runner's build is not the local one: ABC
+      # maps a different netlist on Linux than on the Mac the recipe was grown
+      # on, and on the runner's four threads that layout was still at 5
+      # routing violations when GitHub's six hours ran out.  local_build/ is a
+      # copy of the final/ directory of the run named in src/config.json, the
+      # layout the gate-level checks were run on.
+      - name: Create and publish the GDS artifact
+        uses: TinyTapeout/tt-gds-action/custom_gds@ttihp27a
         with:
-          pdk: ihp-sg13cmos5l # or ihp-sg13g2
+          pdk: ihp-sg13cmos5l
+          top_module: ${{ steps.top_module.outputs.TOP_MODULE }}
+          gds_path: local_build/gds/${{ steps.top_module.outputs.TOP_MODULE }}.gds
+          lef_path: local_build/lef/${{ steps.top_module.outputs.TOP_MODULE }}.lef
+          # the unpowered netlist: the gate level job simulates this against
+          # the PDK cell models, which carry no supply ports on CMOS5L
+          verilog_path: local_build/nl/${{ steps.top_module.outputs.TOP_MODULE }}.nl.v
 
   precheck:
     needs: gds
@@ -27,15 +44,19 @@ jobs:
 
   gl_test:
     needs: gds
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     steps:
       - name: checkout repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@v6
         with:
           submodules: recursive
 
+      # The fork, on the runner it is used with in ihp-um-janestreet-prism: the
+      # stock gl_test@ttihp27a takes the PDK version from tt_submission/pdk.json,
+      # and custom_gds writes only the PDK's name there, so it would install no
+      # PDK.  The fork installs the CMOS5L cell models itself.
       - name: GL test
-        uses: TinyTapeout/tt-gds-action/gl_test@ttihp27a
+        uses: kdp1965/tt-gds-action/gl_test@ihp-cmos5l-fix
 
   viewer:
     needs: gds

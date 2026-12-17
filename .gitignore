@@ -19,3 +19,5 @@ test/gate_level_netlist.v
 *.vcd
 *.fst
 *.fst.hier
+__pycache__/
+docs/doc.typ

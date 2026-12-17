@@ -1,0 +1,47 @@
+GIMP Palette
+Name: Flying Prisms bodies, as displayed
+Columns: 8
+# The fifteen colors of the birds' bodies as the chip shows them on a VGA monitor: the PICO-8
+# palette, but for 5, which is black here (PICO-8 has a dark gray there, #5f574f, and no black to
+# paint with).  The chip holds each color at six bits a channel; the pins have two bits a channel,
+# and an ordered 4 x 4 dither mixes the two nearest of the four levels (0, 85, 170, 255).  Each
+# entry is the mean of that pattern, which is what the eye sees.
+#
+# Sixteen entries, so that an entry's place is its color's number.  Entry 0 is black, the same as
+# entry 5, and bodies_tool.py import reads either as color 5.  Texel 0, "nothing here" (the wings
+# and the sky show), is not a color: it is where the picture is see-through (its alpha), so erase
+# for it.  Made by  bodies_tool.py palette  from model/prismania.py.
+#
+#    0  meant as #000000  held as #000000  shown as #000000  (red, green, blue levels: 0 0 0)
+#    1  meant as #1d2b53  held as #1c2c55  shown as #103055  (red, green, blue levels: 0/85 0/85 85)
+#    2  meant as #7e2553  held as #7d2455  shown as #7a2055  (red, green, blue levels: 85/170 0/85 85)
+#    3  meant as #008751  held as #008550  shown as #008a55  (red, green, blue levels: 0 85/170 85)
+#    4  meant as #ab5236  held as #aa5034  shown as #aa553a  (red, green, blue levels: 170 85 0/85)
+#    5  meant as #000000  held as #000000  shown as #000000  (red, green, blue levels: 0 0 0)
+#    6  meant as #c2c3c7  held as #c2c2c6  shown as #b5b5ba  (red, green, blue levels: 170/255 170/255 170/255)
+#    7  meant as #fff1e8  held as #fff2e6  shown as #fffff4  (red, green, blue levels: 255 255 170/255)
+#    8  meant as #ff004d  held as #ff004c  shown as #ff0055  (red, green, blue levels: 255 0 85)
+#    9  meant as #ffa300  held as #ffa100  shown as #ffaa00  (red, green, blue levels: 255 170 0)
+#   10  meant as #ffec27  held as #ffea28  shown as #fffa25  (red, green, blue levels: 255 170/255 0/85)
+#   11  meant as #00e436  held as #00e234  shown as #00ef3a  (red, green, blue levels: 0 170/255 0/85)
+#   12  meant as #29adff  held as #28aeff  shown as #25aaff  (red, green, blue levels: 0/85 170 255)
+#   13  meant as #83769c  held as #81759d  shown as #8570aa  (red, green, blue levels: 85/170 85/170 170)
+#   14  meant as #ff77a8  held as #ff75aa  shown as #ff70aa  (red, green, blue levels: 255 85/170 170)
+#   15  meant as #ffccaa  held as #ffcaaa  shown as #ffc5aa  (red, green, blue levels: 255 170/255 170)
+#
+  0   0   0	 0 . black too: it is color 5 (nothing here is see-through, not a color)
+ 16  48  85	 1 1 dark blue
+122  32  85	 2 2 dark purple
+  0 138  85	 3 3 dark green
+170  85  58	 4 4 brown
+  0   0   0	 5 5 black
+181 181 186	 6 6 light gray
+255 255 244	 7 7 white
+255   0  85	 8 8 red
+255 170   0	 9 9 orange
+255 250  37	10 a yellow
+  0 239  58	11 b green
+ 37 170 255	12 c blue
+133 112 170	13 d lavender
+255 112 170	14 e pink
+255 197 170	15 f peach

@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""The player's programs through the wrapper's pins, with the flash model on them, against the model.
+
+Program 1 (a picture from the flash behind the prisms) is run from reset in fast-clock mode with
+the flash's answers 0, 1 and 2 fast clocks late, and whole frames are compared with the model
+drawing the same picture as its backdrop.  The first frames are left out: the flash is given
+2.6 ms after reset before the chip talks to it, and the program starts with the frame after.
+
+With --gates the same programs run on a hardened netlist (make check_player_gates NETLIST=...):
+the flow's final netlist with plain models of its cells, no delays.  That simulation is several
+times slower, so it compares fewer frames: one flash delay for program 1, and the frames of the
+first event of programs 2 and 3.
+"""
+import os
+import pathlib
+import subprocess
+import sys
+import numpy as np
+
+here = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(here.parent / "model"))
+import prismania
+import flash_image
+
+build = here / "build"
+gates = "--gates" in sys.argv
+simulation = str(build / ("obj_player_gates" if gates else "obj_player") / "Vfp_player_tb")
+raws = build / ("raw_gates" if gates else "raw")           # each kind of run keeps its own frames: the two can run at once
+raws.mkdir(parents=True, exist_ok=True)
+data, backdrop = flash_image.image()
+(build / "flash.hex").write_text("".join(f"{b:02x}\n" for b in data))
+frames = [2, 31, 68]
+bad = 0
+for delay in ((1,) if gates else (0, 1, 2)):
+    raw = raws / f"player_{delay}.raw"
+    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="1", FP_FLASH=str(build / "flash.hex"), FP_DELAY=str(delay))
+    run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+    print(f"flash answers {delay} fast clocks late: {run.stdout.strip()}")
+    bad += run.returncode != 0
+    got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
+    for i, f in enumerate(frames):
+        levels = prismania.render(f, backdrop=backdrop)
+        want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
+        wrong = int((got[i] != want).sum())
+        print(f"   frame {f}: {wrong} mismatching pixels")
+        if wrong:
+            y, x = np.argwhere(got[i] != want)[0]
+            print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
+        bad += wrong
+
+# Program 2: the directed show.  The model's sequencer follows the same script, and the scene of
+# frame f is the one script frame f - 1 names: the city, a fade to black from frame 300, Paris.
+blocks2, setups = flash_image.fireworks()
+frames = [2, 12, 186, 196, 215] if gates else [2, 12, 186, 196, 215, 1010, 1040, 1160, 1161]
+raw = raws / "player_directed.raw"
+env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 2, the directed show: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
+for i, f in enumerate(frames):
+    s = setups[f]
+    picture, colors = flash_image.scene_at(f - 1)
+    dark = bool(blocks2[f - 1][1] & 4)                      # the events' light is left out
+    levels = prismania.render(f, setup=s, backdrop=flash_image.scene_colors(picture, colors), planes_off=True, light_off=dark)
+    want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
+    wrong = int((got[i] != want).sum())
+    what = "events unseen" if dark else "starburst" if s["burst_level"] < 12 else "ray approaching" if s["ray_head"] else f"light age {s['age']}"
+    stars = (s["star_a_age"] != 63) + (s["star_b_age"] != 63)
+    print(f"   frame {f} ({what}, {stars} shooting stars, picture {picture} in colors {colors}): {wrong} mismatching pixels")
+    if wrong:
+        y, x = np.argwhere(got[i] != want)[0]
+        print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
+    bad += wrong
+
+# Program 3: the tunnel.
+blocks, setups = flash_image.tunnel_show()
+memory = flash_image.tunnel_memory()
+frames = [2, 20, 60, 100, 140] if gates else [2, 20, 30, 60, 100, 140, 180]
+raw = raws / "player_tunnel.raw"
+env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 3, the tunnel: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
+for i, f in enumerate(frames):
+    s = setups[f]
+    levels = prismania.render(f, setup=s, backdrop=prismania.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4], bolt=blocks[f - 1][5]), planes_off=True)
+    want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
+    wrong = int((got[i] != want).sum())
+    print(f"   frame {f} (light age {s['age']}, axis at {s['center_x']},{s['center_y']}, turned {blocks[f - 1][4]}, bolts {'in flight' if blocks[f - 1][5] else 'none'}): {wrong} mismatching pixels")
+    if wrong:
+        y, x = np.argwhere(got[i] != want)[0]
+        print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
+    bad += wrong
+
+# Program 4: the same flight, down the wall of twice the detail in four colors.
+memory = flash_image.fine_tunnel_memory()
+frames = [2, 20, 100] if gates else [2, 20, 60, 100, 180]
+raw = raws / "player_fine_tunnel.raw"
+env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="4", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 4, the tunnel with the finer wall: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
+for i, f in enumerate(frames):
+    s = setups[f]
+    levels = prismania.render(f, setup=s, backdrop=prismania.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4], bolt=blocks[f - 1][5], fine=True), planes_off=True)
+    want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
+    wrong = int((got[i] != want).sum())
+    print(f"   frame {f} (light age {s['age']}, axis at {s['center_x']},{s['center_y']}, turned {blocks[f - 1][4]}, bolts {'in flight' if blocks[f - 1][5] else 'none'}): {wrong} mismatching pixels")
+    if wrong:
+        y, x = np.argwhere(got[i] != want)[0]
+        print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
+    bad += wrong
+
+# Program 5: sprites in place of the prisms (flying pigs), over the chip's own sky.  Its script
+# leaves the events' light out and sends shooting stars.
+memory = flash_image.pig_memory()
+blocks, setups = flash_image.pig_show()
+frames = [2, 45, 100] if gates else [2, 3, 45, 100, 110, 200, 290]
+raw = raws / "player_sprites.raw"
+env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="5", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 5, sprites in place of the prisms: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
+for i, f in enumerate(frames):
+    s = setups[f]
+    levels = prismania.render(f, setup=s, sprites=memory, light_off=True)
+    want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
+    wrong = int((got[i] != want).sum())
+    stars = (s["star_a_age"] != 63) + (s["star_b_age"] != 63)
+    print(f"   frame {f} ({stars} shooting stars): {wrong} mismatching pixels")
+    if wrong:
+        y, x = np.argwhere(got[i] != want)[0]
+        print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
+    bad += wrong
+# Programs 6 and 7: the second of each kind, with its own megabyte.  Program 6 is bodies between
+# the wings again (another four, another shower); program 7 a directed show again (the two
+# pictures the other way about under the same script: fireworks over Paris, a shower over the city).
+import player_expected
+for program, name, some, more in ((6, "the second flock", [2, 45, 100], [3, 110, 200, 290]),
+                                  (7, "the second directed show", [2, 12, 196], [186, 215, 1010, 1040, 1160])):
+    frames = sorted(some if gates else some + more)
+    raw = raws / f"player_{program}.raw"
+    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+    run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+    print(f"program {program}, {name}: {run.stdout.strip()}")
+    bad += run.returncode != 0
+    got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
+    for i, f in enumerate(frames):
+        bad += player_expected.compare(got[i], program, f)
+
+print("PASS: the programs from the flash match the model on every pixel" if bad == 0 else "FAIL")
+sys.exit(bad != 0)
