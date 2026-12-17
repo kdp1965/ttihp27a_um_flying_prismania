@@ -30,7 +30,7 @@ module tb ();
   wire vsync = uo_out[3];
   wire [5:0] rgb = {uo_out[0], uo_out[4], uo_out[1], uo_out[5], uo_out[2], uo_out[6]};
 
-  tt_um_pettit_flying_prisms_fancy user_project (
+  tt_um_flying_prismania user_project (
       .ui_in  (ui_in),    // Dedicated inputs
       .uo_out (uo_out),   // Dedicated outputs
       .uio_in (uio_in),   // IOs: Input path

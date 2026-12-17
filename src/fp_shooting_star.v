@@ -19,7 +19,7 @@
  * from them.  The sequencer chooses the path and counts the age.
  *
  * Output: the light to add, saturated at 63 per channel.  Purely combinational.
- * Matches star_pixels() in model/fancy.py bit for bit.
+ * Matches star_pixels() in model/prismania.py bit for bit.
  */
 `default_nettype none
 

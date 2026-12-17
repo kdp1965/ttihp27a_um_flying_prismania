@@ -31,9 +31,9 @@ module fp_player_tb #(
 
     // A hardened netlist has no parameters left to set: its turn is the chip's own 2,048 frames.
 `ifdef FP_GATES
-    tt_um_pettit_flying_prisms_fancy chip (
+    tt_um_flying_prismania chip (
 `else
-    tt_um_pettit_flying_prisms_fancy #(.CYCLE_BITS(CYCLE_BITS)) chip (
+    tt_um_flying_prismania #(.CYCLE_BITS(CYCLE_BITS)) chip (
 `endif
         .ui_in   (ui_in),
         .uo_out  (uo_out),

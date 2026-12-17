@@ -1,4 +1,4 @@
-// Empty stand-ins for the two Xilinx cells fancy_arty_clk.v uses, for the Verilator lint only.
+// Empty stand-ins for the two Xilinx cells prismania_arty_clk.v uses, for the Verilator lint only.
 /* verilator lint_off UNDRIVEN */
 module MMCME2_BASE #(
     parameter BANDWIDTH = "OPTIMIZED", parameter real CLKIN1_PERIOD = 0.0, parameter DIVCLK_DIVIDE = 1,

@@ -18,7 +18,7 @@
  *
  * Output: the light to add, saturated at 63 per channel.  Purely combinational.
  * Signed values are 32 bits wide (see fp_signed.vh).
- * Matches the drawing half of star_pixels() in model/fancy.py bit for bit.
+ * Matches the drawing half of star_pixels() in model/prismania.py bit for bit.
  */
 `default_nettype none
 

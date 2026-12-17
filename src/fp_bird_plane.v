@@ -33,7 +33,7 @@
  * second paints it.
  *
  * Signed values are 32 bits wide (see fp_signed.vh).
- * Matches bird_plane() in model/fancy.py bit for bit.
+ * Matches bird_plane() in model/prismania.py bit for bit.
  */
 `default_nettype none
 

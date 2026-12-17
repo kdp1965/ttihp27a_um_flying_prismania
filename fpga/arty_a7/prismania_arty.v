@@ -1,5 +1,5 @@
 /*
- * Flying Prisms (fancy), with the player, on a Digilent Arty A7-35T.  The chip is the Verilog in
+ * Flying Prismania, with the player, on a Digilent Arty A7-35T.  The chip is the Verilog in
  * src/, unchanged, in its fast-clock mode: 50.35 MHz, ui_in[7] high.
  *
  *   JB            uo_out: a Tiny VGA Pmod here shows the picture
@@ -29,7 +29,7 @@
  */
 `default_nettype none
 
-module fancy_arty #(
+module prismania_arty #(
     parameter [23:0] FLASH_BASE = 24'h000000        // where in the Pmod's flash the player's image begins
 ) (
     input  wire       CLK100MHZ,
@@ -43,7 +43,7 @@ module fancy_arty #(
     output wire [3:0] led
 );
     wire clk, locked;
-    fancy_arty_clk clock (.clk_100mhz(CLK100MHZ), .clk_fast(clk), .locked(locked));
+    prismania_arty_clk clock (.clk_100mhz(CLK100MHZ), .clk_fast(clk), .locked(locked));
 
     // ==============================================================================================
     // The host's line
@@ -161,7 +161,7 @@ module fancy_arty #(
     wire [15:0] frame_number, signature;
     wire [11:0] lines, shortest_line, longest_line;
 
-    fancy_board #(.FLASH_BASE(FLASH_BASE)) board (
+    prismania_board #(.FLASH_BASE(FLASH_BASE)) board (
         .clk           (clk),
         .rst_n         (rst_n),
         .ui_in         (ui_in),

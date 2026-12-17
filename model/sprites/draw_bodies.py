@@ -1,6 +1,6 @@
 """Put together the four bodies the birds wear in program 5, each 32 x 32 texels, as text.
 
-    '.' nothing, and a hexadecimal digit 1..f for a color of the palette (fancy.SPRITE_PALETTE: PICO-8's,
+    '.' nothing, and a hexadecimal digit 1..f for a color of the palette (prismania.SPRITE_PALETTE: PICO-8's,
     but for 5, which is black here):
     1 dark blue   2 dark purple   3 dark green   4 brown    5 black       6 light gray   7 white   8 red
     9 orange      a yellow        b green        c blue     d lavender    e pink         f peach
@@ -25,7 +25,7 @@ import numpy as np
 
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent))
-import fancy
+import prismania
 
 SIDE = 32
 DARK_BLUE, DARK_PURPLE, WHITE, RED, BLUE, PINK, PEACH = 1, 2, 7, 8, 12, 14, 15
@@ -91,7 +91,7 @@ text = "\n\n".join("\n".join("".join(".123456789abcdef"[v] for v in row) for row
 open(sys.argv[1], "w").write(text)
 if len(sys.argv) > 2:
     from PIL import Image
-    shown = (fancy.SPRITE_PALETTE * 255 // 63).astype(np.uint8)
+    shown = (prismania.SPRITE_PALETTE * 255 // 63).astype(np.uint8)
     shown[0] = (40, 30, 80)
     picture = np.zeros((SIDE, 4 * SIDE + 6, 3), np.uint8) + 20
     for n, body in enumerate(bodies):

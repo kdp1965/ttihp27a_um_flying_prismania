@@ -50,9 +50,9 @@ check_buttons: build/obj_top/Vfp_top
 # The same checks through the Tiny Tapeout wrapper's pins (src/project.v).
 # (FP_SRAM_MODEL: the player's SRAM as a plain model; without it the file only declares the macro)
 TT = $(S)/project.v $(S)/fp_clock_gate.v $(S)/fp_top.v $(S)/fp_video.v $(S)/fp_flash.v $(S)/fp_player.v $(S)/fp_sram_512x32.v $(DESIGN)
-build/obj_tt/Vtt_um_pettit_flying_prisms_fancy: $(TT) $(HEADERS) tb_top.cpp Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL --top-module tt_um_pettit_flying_prisms_fancy --Mdir build/obj_tt $(TT) tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)
-check_tt: build/obj_tt/Vtt_um_pettit_flying_prisms_fancy
+build/obj_tt/Vtt_um_flying_prismania: $(TT) $(HEADERS) tb_top.cpp Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL --top-module tt_um_flying_prismania --Mdir build/obj_tt $(TT) tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)
+check_tt: build/obj_tt/Vtt_um_flying_prismania
 	$(PYTHON) check_core.py --tt 0 31 68 350 390
 	$(PYTHON) check_buttons.py --tt
 
@@ -81,12 +81,12 @@ check_cycle: build/obj_cycle/Vfp_player_tb
 # (gen_gate_cells.py), no delays.  make check_gates NETLIST=../runs/<run>/final/nl/<top>.nl.v
 PDK_ROOT ?= $(HOME)/projects/fossi
 LIBERTY  ?= $(firstword $(wildcard $(PDK_ROOT)/ciel/ihp-sg13/versions/*/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib))
-NETLIST  ?= ../runs/wokwi/final/nl/tt_um_pettit_flying_prisms_fancy.nl.v
+NETLIST  ?= ../runs/wokwi/final/nl/tt_um_flying_prismania.nl.v
 build/gate_cells.v: $(NETLIST) gen_gate_cells.py
 	$(PYTHON) gen_gate_cells.py $(LIBERTY) $(NETLIST) $@
-build/obj_gates/Vtt_um_pettit_flying_prisms_fancy: $(NETLIST) build/gate_cells.v tb_top.cpp Makefile
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -Wno-PINMISSING -DFP_SRAM_MODEL --top-module tt_um_pettit_flying_prisms_fancy --Mdir build/obj_gates $(NETLIST) build/gate_cells.v $(S)/fp_sram_512x32.v tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_gates.log 2>&1 || (tail -40 build/verilator_gates.log; false)
-check_gates: build/obj_gates/Vtt_um_pettit_flying_prisms_fancy
+build/obj_gates/Vtt_um_flying_prismania: $(NETLIST) build/gate_cells.v tb_top.cpp Makefile
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -Wno-PINMISSING -DFP_SRAM_MODEL --top-module tt_um_flying_prismania --Mdir build/obj_gates $(NETLIST) build/gate_cells.v $(S)/fp_sram_512x32.v tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_gates.log 2>&1 || (tail -40 build/verilator_gates.log; false)
+check_gates: build/obj_gates/Vtt_um_flying_prismania
 	$(PYTHON) check_core.py --gates 0 31 68 350 390
 	$(PYTHON) check_buttons.py --gates
 

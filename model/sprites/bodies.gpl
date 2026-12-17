@@ -10,7 +10,7 @@ Columns: 8
 # Sixteen entries, so that an entry's place is its color's number.  Entry 0 is black, the same as
 # entry 5, and bodies_tool.py import reads either as color 5.  Texel 0, "nothing here" (the wings
 # and the sky show), is not a color: it is where the picture is see-through (its alpha), so erase
-# for it.  Made by  bodies_tool.py palette  from model/fancy.py.
+# for it.  Made by  bodies_tool.py palette  from model/prismania.py.
 #
 #    0  meant as #000000  held as #000000  shown as #000000  (red, green, blue levels: 0 0 0)
 #    1  meant as #1d2b53  held as #1c2c55  shown as #103055  (red, green, blue levels: 0/85 0/85 85)

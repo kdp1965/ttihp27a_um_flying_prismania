@@ -6,7 +6,7 @@
 # that goes behind its birds if it has one (from +800h), and its script.  This builds the flash
 # image from the model, and if a part of program 5's or 6's differs from what this script last
 # wrote, writes that part and starts the board again.  Nothing else on the flash is touched, and
-# the board's bitstream is the one already built (build/fancy_arty.bit): bodies and pictures are data.
+# the board's bitstream is the one already built (build/prismania_arty.bit): bodies and pictures are data.
 #
 # The flash is written through the PRISM project's bitstream and its Ethernet tool, which is how
 # the whole image got there (README.md): the board shows nothing for about half a minute.

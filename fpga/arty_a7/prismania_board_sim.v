@@ -1,12 +1,12 @@
 /*
- * For the simulation that says what a good board reports: fancy_board with a model of the QSPI
+ * For the simulation that says what a good board reports: prismania_board with a model of the QSPI
  * Pmod's flash on its bidirectional pins, the flash's answers one fast clock late.  (How late
  * they really are on the board does not change what is drawn: the chip finds the delay itself,
  * and a program starts with the first whole frame after it has loaded.)
  */
 `default_nettype none
 
-module fancy_board_sim (
+module prismania_board_sim (
     input  wire        clk,
     input  wire        rst_n,
     input  wire [7:0]  ui_in,
@@ -26,7 +26,7 @@ module fancy_board_sim (
     always @(posedge clk)
         sd_late <= sd_seen;
 
-    fancy_board board (
+    prismania_board board (
         .clk           (clk),
         .rst_n         (rst_n),
         .ui_in         (ui_in),

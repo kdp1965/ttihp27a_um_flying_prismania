@@ -1,4 +1,4 @@
-# Flying Prisms (fancy), with the player, on an FPGA
+# Flying Prismania, with the player, on an FPGA
 
 `arty_a7/` puts the chip (the Verilog in `src/`, unchanged) on a Digilent Arty A7-35T
 (XC7A35T) with Vivado, with a Tiny VGA Pmod on JB and a QSPI Pmod (flash) on JC.
@@ -22,8 +22,8 @@ The chip runs in its fast-clock mode (`ui_in[7]` high): the board's 100 MHz
 through an MMCM, 100 x 9 / 17.875 = 50.3497 MHz, and the chip's own clock gate
 passes every other pulse to the picture logic.  On the FPGA the gate is a
 clock buffer with an enable (`BUFGCE`, under `FP_XILINX` in
-`src/fp_clock_gate.v`), and `fancy_arty.xdc` declares the gated clock as the
-fast one divided by two, as `src/fancy.sdc` does for the chip.  The player's
+`src/fp_clock_gate.v`), and `prismania_arty.xdc` declares the gated clock as the
+fast one divided by two, as `src/prismania.sdc` does for the chip.  The player's
 512 x 32 memory becomes half a block RAM.
 
 Build of 2026-12-14 (Vivado 2024.1, XC7A35T-1L): 10,883 LUTs (52%), 1,284
@@ -35,7 +35,7 @@ and the dither to the output register (about 56 logic levels in 39.7 ns).
 The board runs correctly all the same (below); placement directives move that
 path by a nanosecond from build to build, and none tried so far closes it.
 `build.tcl`'s last optimization after routing is selectable
-(`FANCY_POST_ROUTE`): with `AggressiveExplore` Vivado 2024.1 dies of a
+(`PRISMANIA_POST_ROUTE`): with `AggressiveExplore` Vivado 2024.1 dies of a
 segmentation fault there on some builds.
 
 ## The flash
@@ -86,7 +86,7 @@ Vivado runs on another machine (`HOST` in the Makefile, reached with ssh); the
 Arty is on this one's USB and is loaded with OpenOCD.
 
     make -C fpga/arty_a7 lint          # Verilator, no Vivado
-    make -C fpga/arty_a7 remote-bit    # copy, synthesize, place, route, fetch build/fancy_arty.bit
+    make -C fpga/arty_a7 remote-bit    # copy, synthesize, place, route, fetch build/prismania_arty.bit
     make -C fpga/arty_a7 fpga          # load it into the Arty (volatile: a power cycle clears it)
 
 ## Checking the board without looking at the monitor

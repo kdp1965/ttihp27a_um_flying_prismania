@@ -3,7 +3,7 @@
 
     draw_backdrop6.py OUT.png [--replace]
 
-The picture is 640 x 480 pixels in the bodies' fifteen fixed colors (fancy.SPRITE_PALETTE; in
+The picture is 640 x 480 pixels in the bodies' fifteen fixed colors (prismania.SPRITE_PALETTE; in
 the chip, body_color in fp_frame.v), a nibble a pixel on the flash.  Color number 0 is "nothing
 here": the chip's own sky, with its nebula and its stars, shows through.  From the top:
 

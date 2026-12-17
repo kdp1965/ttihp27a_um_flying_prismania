@@ -21,8 +21,8 @@
 #include "Vfp_player_tb.h"
 typedef Vfp_player_tb Top;
 #else
-#include "Vtt_um_pettit_flying_prisms_fancy.h"
-typedef Vtt_um_pettit_flying_prisms_fancy Top;
+#include "Vtt_um_flying_prismania.h"
+typedef Vtt_um_flying_prismania Top;
 #endif
 static int double_rate = 0, program_select = 0, cycle = 0;
 static void buttons(Top* t, bool freeze, bool burst) { t->ui_in = (freeze ? 1 : 0) | (burst ? 2 : 0) | (program_select << 2) | (cycle ? 0x20 : 0) | (double_rate ? 0x80 : 0); t->ena = 1; t->uio_in = 0; }

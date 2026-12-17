@@ -37,7 +37,7 @@
  * Signed values are 32 bits wide (see fp_signed.vh); the registers that hold a signed number
  * keep it as plain two's complement bits.
  *
- * Matches class Sequencer and sequencer_outputs() in model/fancy.py bit for bit.
+ * Matches class Sequencer and sequencer_outputs() in model/prismania.py bit for bit.
  */
 `default_nettype none
 

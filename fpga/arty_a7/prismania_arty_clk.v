@@ -7,7 +7,7 @@
  */
 `default_nettype none
 
-module fancy_arty_clk (
+module prismania_arty_clk (
     input  wire clk_100mhz,
     output wire clk_fast,
     output wire locked

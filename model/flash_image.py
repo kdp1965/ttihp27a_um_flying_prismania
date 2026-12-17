@@ -32,7 +32,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import fancy
+import prismania
 
 MAGIC = bytes([0x5A, 0xA5, 0x3C, 0xC3, 0x0F, 0xF0, 0x69, 0x96])
 W, H = 640, 480
@@ -235,12 +235,12 @@ def scene_at(k):
 def over_at(machine, k, number):
     """The frame at which the sequencer is ready for its next event, if 'number' is the event's
     last choice, made at frame k.  (Nothing later in the event depends on a number.)"""
-    trial = fancy.Sequencer()
+    trial = prismania.Sequencer()
     trial.s = dict(machine.s)
-    trial.tick(k % fancy.PERIOD, script=(number, None, False))
+    trial.tick(k % prismania.PERIOD, script=(number, None, False))
     while trial.s["phase"] != trial.CHOOSE_A:
         k += 1
-        trial.tick(k % fancy.PERIOD, script=(0xFC00, None, False))
+        trial.tick(k % prismania.PERIOD, script=(0xFC00, None, False))
     return k + 1
 
 
@@ -294,7 +294,7 @@ def fireworks():
     Returns the script as (number, flags, x, y, scene) per frame, and the sequencer's setup for every
     frame of a run that follows it, which is what the chip must draw."""
     spots = [(160, 140), (430, 110), (300, 190), (520, 205), (110, 215), (365, 95), (235, 130), (470, 165)]
-    machine = fancy.Sequencer()
+    machine = prismania.Sequencer()
     state = 0x51F15E
     def rand(n):
         nonlocal state
@@ -304,7 +304,7 @@ def fireworks():
     blocks, setups, event, hidden, star_due = [], [], -1, True, False
     for k in range(SCRIPT_FRAMES):
         s = machine.s
-        setups.append(fancy.sequencer_outputs(s, k % fancy.STAR_PERIOD))
+        setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
         choosing = s["phase"] in (machine.CHOOSE_A, machine.CHOOSE_B, machine.CHOOSE_C)
         number = 0xFC00 | rand(1024)                    # bits 15..10 not all zero: no shooting star
         if s["phase"] == machine.CHOOSE_A:
@@ -354,10 +354,10 @@ def fireworks():
         flags |= 4 if hidden else 0                                     # this event's light is left out
         flags |= 0 if in_city(k + 1) else 8                             # Paris: the stars at half speed
         blocks.append((number, flags, x, y, (colors << 7) | (picture << 5)))
-        machine.tick(k % fancy.PERIOD, script=(number, (x, y), bool(flags & 8)))
+        machine.tick(k % prismania.PERIOD, script=(number, (x, y), bool(flags & 8)))
     end = machine.s
     assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
-    assert end["star_a_age"] == fancy.STAR_IDLE and end["star_b_age"] == fancy.STAR_IDLE, "a shooting star is in flight at the script's end"
+    assert end["star_a_age"] == prismania.STAR_IDLE and end["star_b_age"] == prismania.STAR_IDLE, "a shooting star is in flight at the script's end"
     return blocks, setups
 
 
@@ -556,7 +556,7 @@ def sprite_sheet(name):
 def nearest_body_color(rgb):
     """The number, 1..15, of the bodies' color nearest each pixel of rgb (..., 3) on a screen's
     0..255.  Never 0: "nothing here" is not a color (its black is color 5's)."""
-    shown = (fancy.SPRITE_PALETTE[1:] * 255 // 63).astype(np.int32)
+    shown = (prismania.SPRITE_PALETTE[1:] * 255 // 63).astype(np.int32)
     rgb = np.asarray(rgb, dtype=np.int32)
     best = np.zeros(rgb.shape[:-1], dtype=np.int64)
     least = np.full(rgb.shape[:-1], 1 << 30, dtype=np.int64)
@@ -574,7 +574,7 @@ def backdrop_sheet(name):
     from PIL import Image
     path = pathlib.Path(__file__).resolve().parent / "sprites" / f"{name}.png"
     image = Image.open(path).convert("RGBA")
-    assert image.size == (fancy.W, fancy.H), f"{path.name}: {image.size[0]} x {image.size[1]} pixels, not {fancy.W} x {fancy.H}"
+    assert image.size == (prismania.W, prismania.H), f"{path.name}: {image.size[0]} x {image.size[1]} pixels, not {prismania.W} x {prismania.H}"
     rgba = np.array(image).astype(np.int32)
     return np.where(rgba[..., 3] < 128, 0, nearest_body_color(rgba[..., :3]))
 
@@ -628,7 +628,7 @@ def tunnel_show():
     that has time to reach the far end before the script does.
 
     Returns the script, and the setup for every frame of a run that follows it."""
-    machine = fancy.Sequencer()
+    machine = prismania.Sequencer()
     state = 0x70AA31
     def rand(n):
         nonlocal state
@@ -637,7 +637,7 @@ def tunnel_show():
     blocks, setups, event, turn = [], [], -1, 0
     for k in range(SCRIPT_FRAMES):
         s = machine.s
-        setups.append(fancy.sequencer_outputs(s, k % fancy.STAR_PERIOD))
+        setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
         number = 0xFC00 | rand(1024)
         if s["phase"] == machine.CHOOSE_A:
             # One in three is a starburst (never the first after reset, which cannot be), unless
@@ -673,7 +673,7 @@ def tunnel_show():
         in_time = k - since + 124 <= SCRIPT_FRAMES                      # this pair is gone before the script ends
         bolt = (1 << 11) | ((78 - since // 2) << 4) | 9 if since < 124 and in_time else 0
         blocks.append((number, 3, x, y, turn, bolt))
-        machine.tick(k % fancy.PERIOD, script=(number, (x, y)))
+        machine.tick(k % prismania.PERIOD, script=(number, (x, y)))
     assert machine.s["phase"] == machine.CHOOSE_A and machine.s["age"] == 255, "the script's last event does not end with the script"
     return blocks, setups
 
@@ -700,7 +700,7 @@ def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False, pictu
     star is sent in the script's last 80 frames, so none is in flight when it begins again.
 
     Returns the script, and the setup for every frame of a run that follows it."""
-    machine = fancy.Sequencer()
+    machine = prismania.Sequencer()
     state = seed
     def rand(n):
         nonlocal state
@@ -712,7 +712,7 @@ def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False, pictu
     blocks, setups, event, star_due = [], [], -1, False
     for k in range(SCRIPT_FRAMES):
         s = machine.s
-        setups.append(fancy.sequencer_outputs(s, k % fancy.STAR_PERIOD))
+        setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
         choosing = s["phase"] in (machine.CHOOSE_A, machine.CHOOSE_B, machine.CHOOSE_C)
         number = 0xFC00 | rand(1024)                                    # bits 15..10 not all zero: no shooting star
         if s["phase"] == machine.CHOOSE_A:
@@ -742,10 +742,10 @@ def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False, pictu
             number, star_due = (rand(2) << 7) | (rand(8) << 2) | rand(4), False
             number |= (rand(2) << 8) if fast else 0                     # bit 8: the fast kind of star
         blocks.append((number, flags, 320, 240, field))
-        machine.tick(k % fancy.PERIOD, script=(number, (320, 240), half))
+        machine.tick(k % prismania.PERIOD, script=(number, (320, 240), half))
     end = machine.s
     assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
-    assert end["star_a_age"] == fancy.STAR_IDLE and end["star_b_age"] == fancy.STAR_IDLE, "a shooting star is in flight at the script's end"
+    assert end["star_a_age"] == prismania.STAR_IDLE and end["star_b_age"] == prismania.STAR_IDLE, "a shooting star is in flight at the script's end"
     return blocks, setups
 
 

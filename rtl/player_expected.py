@@ -11,7 +11,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "model"))
-import fancy
+import prismania
 import flash_image
 
 
@@ -45,23 +45,23 @@ def picture():
 
 def expected(program, frame):
     if program == 0:
-        levels = fancy.render(frame)
+        levels = prismania.render(frame)
     elif program == 1:
-        levels = fancy.render(frame, backdrop=picture())
+        levels = prismania.render(frame, backdrop=picture())
     else:
         blocks, setups, memory = show(program)
         s, before = setups[frame], blocks[frame - 1]           # the row of the frame before holds through this one
         if program in (2, 7):
             scene, colors = flash_image.scene_at(frame - 1)
-            levels = fancy.render(frame, setup=s, backdrop=flash_image.scene_colors(scene, colors, other=program == 7),
+            levels = prismania.render(frame, setup=s, backdrop=flash_image.scene_colors(scene, colors, other=program == 7),
                                   planes_off=True, light_off=bool(before[1] & 4))
         elif program in (3, 4):
-            back = fancy.tunnel_backdrop(frame, s, setups[frame - 1], memory, turn=before[4], bolt=before[5], fine=program == 4)
-            levels = fancy.render(frame, setup=s, backdrop=back, planes_off=True)
+            back = prismania.tunnel_backdrop(frame, s, setups[frame - 1], memory, turn=before[4], bolt=before[5], fine=program == 4)
+            levels = prismania.render(frame, setup=s, backdrop=back, planes_off=True)
         else:
             # A sprite program's script can put one of the program's pictures behind the birds.
             behind = flash_image.sprite_backdrop(before[4], pictures(program))
-            levels = fancy.render(frame, setup=s, sprites=memory, light_off=True, backdrop_texels=behind)
+            levels = prismania.render(frame, setup=s, sprites=memory, light_off=True, backdrop_texels=behind)
     return (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
 
 

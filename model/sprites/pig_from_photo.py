@@ -3,7 +3,7 @@
     pig_from_photo.py PHOTO OUT.txt [PREVIEW.png]
 
 The body is written as 32 rows of 32 characters: '.' nothing, and a hexadecimal digit 1..f for a
-color of the palette (fancy.SPRITE_PALETTE: the PICO-8 colors, but for 5, which is black).
+color of the palette (prismania.SPRITE_PALETTE: the PICO-8 colors, but for 5, which is black).
 
 A photo's colors alone do not part the pig from the finger it stands on and the room behind it,
 so where the pig is, and where its snout, legs and tail are, is read off the picture as ellipses.
@@ -104,7 +104,7 @@ open(sys.argv[2], "w").write(text)
 print(text)
 if len(sys.argv) > 3:
     sys.path.insert(0, __import__("pathlib").Path(__file__).resolve().parent.parent.as_posix())
-    import fancy
-    shown = (fancy.SPRITE_PALETTE * 255 // 63).astype(np.uint8)
+    import prismania
+    shown = (prismania.SPRITE_PALETTE * 255 // 63).astype(np.uint8)
     shown[0] = (40, 30, 80)
     Image.fromarray(shown[sheet]).resize((SIDE * 10, SIDE * 10), Image.NEAREST).save(sys.argv[3])

@@ -9,9 +9,9 @@ Reference frames come from ref/frames (fetched on demand through the headless ha
 import pathlib, subprocess, sys
 import numpy as np
 from PIL import Image
-import fancy
+import prismania
 
-root = fancy.ROOT
+root = prismania.ROOT
 args, crop = sys.argv[1:], None
 if args[0] == "--crop":
     crop, args = [int(v) for v in args[1:5]], args[5:]
@@ -21,8 +21,8 @@ if missing:
 (root / "out").mkdir(exist_ok=True)
 for t in args:
     reference = Image.open(root / "ref" / "frames" / f"t{t}.png").convert("RGB")
-    frame = int(round(float(t) * fancy.SECOND))
-    model = fancy.to_image(fancy.render(frame, fancy.page_setup(frame)))      # the page's events, for a like-for-like picture
+    frame = int(round(float(t) * prismania.SECOND))
+    model = prismania.to_image(prismania.render(frame, prismania.page_setup(frame)))      # the page's events, for a like-for-like picture
     if crop:
         x, y, w, h = crop
         reference, model = [im.crop((x, y, x + w, y + h)).resize((2 * w, 2 * h), Image.NEAREST) for im in (reference, model)]

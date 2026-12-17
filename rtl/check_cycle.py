@@ -19,7 +19,7 @@ import numpy as np
 
 here = pathlib.Path(__file__).resolve().parent
 import player_expected
-from player_expected import fancy, flash_image
+from player_expected import prismania, flash_image
 
 build = here / "build"
 data, _ = flash_image.image()
@@ -33,7 +33,7 @@ env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(START), FP_CYCLE="1", FP_FL
 run = subprocess.run([str(build / "obj_cycle" / "Vfp_player_tb"), str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"cycling from program {START}, {LENGTH} frames each: {run.stdout.strip()}")
 bad = run.returncode != 0
-got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 for i, at in enumerate(frames):
     bad += player_expected.compare(got[i], programs[at // LENGTH], at % LENGTH, label=f"frame {at} of the run: ")
 print("PASS: each program follows the last and plays as it does from reset, and the sync pulses never move" if not bad else "FAIL")

@@ -17,7 +17,7 @@
  * The remaining cells are empty.
  *
  * Purely combinational: a function of the pixel position and the frame number.
- * Matches stars() in model/fancy.py bit for bit.
+ * Matches stars() in model/prismania.py bit for bit.
  * Signed values are 32 bits wide (see fp_signed.vh).
  */
 `default_nettype none

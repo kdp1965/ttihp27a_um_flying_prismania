@@ -1,5 +1,5 @@
 # Which texels of each body are always shown ('+') and which are cut off at times ('.'), where two birds
-# of a plane fly so close that their body squares meet (fancy.body_squares).
+# of a plane fly so close that their body squares meet (prismania.body_squares).
 # Made by  bodies_tool.py safe  from the model's flock; it is the same for bodies.txt and bodies6.txt,
 # since a body is worn by the birds whose number's low two bits are the body's.
 #

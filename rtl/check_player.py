@@ -19,7 +19,7 @@ import numpy as np
 
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "model"))
-import fancy
+import prismania
 import flash_image
 
 build = here / "build"
@@ -37,9 +37,9 @@ for delay in ((1,) if gates else (0, 1, 2)):
     run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
     print(f"flash answers {delay} fast clocks late: {run.stdout.strip()}")
     bad += run.returncode != 0
-    got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+    got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
     for i, f in enumerate(frames):
-        levels = fancy.render(f, backdrop=backdrop)
+        levels = prismania.render(f, backdrop=backdrop)
         want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
         wrong = int((got[i] != want).sum())
         print(f"   frame {f}: {wrong} mismatching pixels")
@@ -57,12 +57,12 @@ env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="2", FP_FLASH=str(build / "flas
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 2, the directed show: {run.stdout.strip()}")
 bad += run.returncode != 0
-got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 for i, f in enumerate(frames):
     s = setups[f]
     picture, colors = flash_image.scene_at(f - 1)
     dark = bool(blocks2[f - 1][1] & 4)                      # the events' light is left out
-    levels = fancy.render(f, setup=s, backdrop=flash_image.scene_colors(picture, colors), planes_off=True, light_off=dark)
+    levels = prismania.render(f, setup=s, backdrop=flash_image.scene_colors(picture, colors), planes_off=True, light_off=dark)
     want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
     wrong = int((got[i] != want).sum())
     what = "events unseen" if dark else "starburst" if s["burst_level"] < 12 else "ray approaching" if s["ray_head"] else f"light age {s['age']}"
@@ -82,10 +82,10 @@ env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="3", FP_FLASH=str(build / "flas
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 3, the tunnel: {run.stdout.strip()}")
 bad += run.returncode != 0
-got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 for i, f in enumerate(frames):
     s = setups[f]
-    levels = fancy.render(f, setup=s, backdrop=fancy.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4], bolt=blocks[f - 1][5]), planes_off=True)
+    levels = prismania.render(f, setup=s, backdrop=prismania.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4], bolt=blocks[f - 1][5]), planes_off=True)
     want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
     wrong = int((got[i] != want).sum())
     print(f"   frame {f} (light age {s['age']}, axis at {s['center_x']},{s['center_y']}, turned {blocks[f - 1][4]}, bolts {'in flight' if blocks[f - 1][5] else 'none'}): {wrong} mismatching pixels")
@@ -102,10 +102,10 @@ env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="4", FP_FLASH=str(build / "flas
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 4, the tunnel with the finer wall: {run.stdout.strip()}")
 bad += run.returncode != 0
-got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 for i, f in enumerate(frames):
     s = setups[f]
-    levels = fancy.render(f, setup=s, backdrop=fancy.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4], bolt=blocks[f - 1][5], fine=True), planes_off=True)
+    levels = prismania.render(f, setup=s, backdrop=prismania.tunnel_backdrop(f, s, setups[f - 1], memory, turn=blocks[f - 1][4], bolt=blocks[f - 1][5], fine=True), planes_off=True)
     want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
     wrong = int((got[i] != want).sum())
     print(f"   frame {f} (light age {s['age']}, axis at {s['center_x']},{s['center_y']}, turned {blocks[f - 1][4]}, bolts {'in flight' if blocks[f - 1][5] else 'none'}): {wrong} mismatching pixels")
@@ -124,10 +124,10 @@ env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="5", FP_FLASH=str(build / "flas
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 5, sprites in place of the prisms: {run.stdout.strip()}")
 bad += run.returncode != 0
-got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 for i, f in enumerate(frames):
     s = setups[f]
-    levels = fancy.render(f, setup=s, sprites=memory, light_off=True)
+    levels = prismania.render(f, setup=s, sprites=memory, light_off=True)
     want = (levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2]
     wrong = int((got[i] != want).sum())
     stars = (s["star_a_age"] != 63) + (s["star_b_age"] != 63)
@@ -148,7 +148,7 @@ for program, name, some, more in ((6, "the second flock", [2, 45, 100], [3, 110,
     run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
     print(f"program {program}, {name}: {run.stdout.strip()}")
     bad += run.returncode != 0
-    got = np.fromfile(raw, np.uint8).reshape(len(frames), fancy.H, fancy.W).astype(np.int32)
+    got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
     for i, f in enumerate(frames):
         bad += player_expected.compare(got[i], program, f)
 

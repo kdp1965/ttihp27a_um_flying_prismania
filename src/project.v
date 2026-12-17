@@ -1,5 +1,5 @@
 /*
- * Flying Prisms (fancy): the Tiny Tapeout wrapper.
+ * Flying Prismania: the Tiny Tapeout wrapper.
  *
  * A VGA screen saver: a flock of winged prisms flies across a night sky in three depths.  Now
  * and then a ray of light strikes one and is split into a spray of spectrum, and one time in
@@ -20,7 +20,7 @@
  */
 `default_nettype none
 
-module tt_um_pettit_flying_prisms_fancy #(
+module tt_um_flying_prismania #(
     // Where in the flash the player's image begins: 0 on the chip.  (An FPGA build can share a
     // flash with something else by putting the image in its upper half, at 800000h.)
     parameter [23:0] FLASH_BASE = 24'h000000,

@@ -8,7 +8,7 @@
  */
 `default_nettype none
 
-module fancy_board #(
+module prismania_board #(
     parameter [23:0] FLASH_BASE = 24'h000000        // where in the flash the chip's image begins
 ) (
     input  wire        clk,                 // 50.35 MHz (25.175 MHz if ui_in[7] is low)
@@ -25,7 +25,7 @@ module fancy_board #(
     output wire [11:0] shortest_line,
     output wire [11:0] longest_line
 );
-    tt_um_pettit_flying_prisms_fancy #(.FLASH_BASE(FLASH_BASE)) chip (
+    tt_um_flying_prismania #(.FLASH_BASE(FLASH_BASE)) chip (
         .ui_in   (ui_in),
         .uo_out  (uo_out),
         .uio_in  (uio_in),

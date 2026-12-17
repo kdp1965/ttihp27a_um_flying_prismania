@@ -1,4 +1,4 @@
-# Flying Prisms (fancy) with the player on the Digilent Arty A7-35T.
+# Flying Prismania with the player on the Digilent Arty A7-35T.
 #
 # On the Mac (no Vivado here), with the Arty on USB and a QSPI Pmod on JC:
 #   make lint                      Verilator lint of the chip and the board's files (Xilinx cells left out)
@@ -6,7 +6,7 @@
 #   make expected PROGRAM=n        simulate program n with the flash model: build/expected_p<n>.txt
 #   make check_uart                simulate the serial reporter and read its text back
 #   make remote-synth              copy the sources to $(HOST) and synthesize there
-#   make remote-bit                ... and place, route and fetch build/fancy_arty.bit and the reports
+#   make remote-bit                ... and place, route and fetch build/prismania_arty.bit and the reports
 #   make fpga                      load $(BIT) into the Arty with OpenOCD (volatile: a power cycle clears it)
 #   make check PROGRAM=n           choose program n over the serial port and compare the board's frames
 #   make check-cycle PROGRAM=n     the same with cycling on: program n, and the one that follows it 34 seconds later
@@ -21,10 +21,10 @@ VIVADO     ?= vivado
 PART       ?= xc7a35ticsg324-1L
 HOST       ?= andromeda
 SETTINGS   ?= ~/xilinx/Vivado/2024.1/settings64.sh
-REMOTE_DIR ?= projects/tiny-tapeout/ttihp27a_um_pettit_fancy_prisms_player
+REMOTE_DIR ?= projects/tiny-tapeout/ttihp27a_um_flying_prismania
 FLASH_BASE ?= 24'h800000
 PROGRAM    ?= 0
-BIT        ?= build/fancy_arty.bit
+BIT        ?= build/prismania_arty.bit
 PYTHON     ?= ../../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/python
 # The Arty's USB cable is two serial ports: JTAG first, the UART second.
 PORT       ?= $(lastword $(sort $(wildcard /dev/cu.usbserial-*)))
@@ -33,7 +33,7 @@ SECONDS    ?= 12
 
 SRC   = ../../src
 CHIP  = $(wildcard $(SRC)/*.v)
-BOARD = frame_check.v frame_uart.v host_byte.v fancy_board.v fancy_arty_clk.v fancy_arty.v
+BOARD = frame_check.v frame_uart.v host_byte.v prismania_board.v prismania_arty_clk.v prismania_arty.v
 
 synth bit:
 	mkdir -p build
@@ -41,23 +41,23 @@ synth bit:
 
 lint:
 	verilator --lint-only -Wall -Wno-fatal -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC \
-	    -Wno-PINCONNECTEMPTY --bbox-unsup -I$(SRC) -DFP_SRAM_MODEL -DFP_XILINX --top-module fancy_arty $(CHIP) $(BOARD) lint_cells.v
+	    -Wno-PINCONNECTEMPTY --bbox-unsup -I$(SRC) -DFP_SRAM_MODEL -DFP_XILINX --top-module prismania_arty $(CHIP) $(BOARD) lint_cells.v
 
 # The flash image, from the model.
-build/flash.bin build/flash.hex: ../../model/flash_image.py ../../model/fancy.py $(wildcard ../../model/sprites/*.txt) $(wildcard ../../model/sprites/*.png)
+build/flash.bin build/flash.hex: ../../model/flash_image.py ../../model/prismania.py $(wildcard ../../model/sprites/*.txt) $(wildcard ../../model/sprites/*.png)
 	mkdir -p build
 	$(PYTHON) ../../model/flash_image.py build/flash.bin build/flash.hex
 flash-image: build/flash.bin
 
 # What a good board reports: the chip and its frame checker with a model of the flash on the Pmod's pins.
-SIM = $(CHIP) frame_check.v fancy_board.v fancy_board_sim.v ../../rtl/flash_model.v
-build/obj_board/Vfancy_board_sim: $(SIM) $(wildcard $(SRC)/*.vh) tb_board.cpp Makefile
+SIM = $(CHIP) frame_check.v prismania_board.v prismania_board_sim.v ../../rtl/flash_model.v
+build/obj_board/Vprismania_board_sim: $(SIM) $(wildcard $(SRC)/*.vh) tb_board.cpp Makefile
 	mkdir -p build
-	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(SRC) -DFP_SRAM_MODEL --top-module fancy_board_sim --Mdir build/obj_board \
+	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(SRC) -DFP_SRAM_MODEL --top-module prismania_board_sim --Mdir build/obj_board \
 	    $(SIM) tb_board.cpp > build/verilator_board.log 2>&1 || (tail -40 build/verilator_board.log; false)
 
-build/expected_p$(PROGRAM).txt: build/obj_board/Vfancy_board_sim build/flash.hex
-	build/obj_board/Vfancy_board_sim $(FRAMES) $(PROGRAM) build/flash.hex > $@
+build/expected_p$(PROGRAM).txt: build/obj_board/Vprismania_board_sim build/flash.hex
+	build/obj_board/Vprismania_board_sim $(FRAMES) $(PROGRAM) build/flash.hex > $@
 expected: build/expected_p$(PROGRAM).txt
 
 # The serial reporter alone: its text read back the way a receiver reads it.
@@ -71,13 +71,13 @@ remote-sync:
 	rsync -a --exclude build --exclude .Xil --exclude __pycache__ ./ $(HOST):$(REMOTE_DIR)/fpga/arty_a7/
 
 remote-synth: remote-sync
-	ssh $(HOST) "source $(SETTINGS) && FANCY_FLASH_BASE=\"$(FLASH_BASE)\" make -C $(REMOTE_DIR)/fpga/arty_a7 synth PART=$(PART)"
+	ssh $(HOST) "source $(SETTINGS) && PRISMANIA_FLASH_BASE=\"$(FLASH_BASE)\" make -C $(REMOTE_DIR)/fpga/arty_a7 synth PART=$(PART)"
 	$(MAKE) remote-reports
 
 remote-bit: remote-sync
-	ssh $(HOST) "source $(SETTINGS) && FANCY_FLASH_BASE=\"$(FLASH_BASE)\" make -C $(REMOTE_DIR)/fpga/arty_a7 bit PART=$(PART)"
+	ssh $(HOST) "source $(SETTINGS) && PRISMANIA_FLASH_BASE=\"$(FLASH_BASE)\" make -C $(REMOTE_DIR)/fpga/arty_a7 bit PART=$(PART)"
 	$(MAKE) remote-reports
-	rsync -a $(HOST):$(REMOTE_DIR)/fpga/arty_a7/build/fancy_arty.bit build/
+	rsync -a $(HOST):$(REMOTE_DIR)/fpga/arty_a7/build/prismania_arty.bit build/
 
 remote-reports:
 	mkdir -p build

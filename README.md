@@ -1,4 +1,4 @@
-# Flying Prisms (fancy)
+# Flying Prismania
 
 A Tiny Tapeout VGA screen saver, and a player.  640 x 480 at 60 Hz, 64 colors, no frame buffer.
 
@@ -77,7 +77,7 @@ Everything the player shows is data on the flash, made by `model/flash_image.py`
 |---|---|
 | `src/` | The design: one Verilog file per module, `project.v` on top, and the tables they include (`*.vh`, generated from the model). This is what Tiny Tapeout builds. |
 | `rtl/` | The table generators and the benches that compare the design with the model. |
-| `model/fancy.py` | A Python model that computes every pixel with the same integer steps as the RTL. |
+| `model/prismania.py` | A Python model that computes every pixel with the same integer steps as the RTL. |
 | `model/flash_image.py` | The flash image: the pictures, walls, bodies and scripts of programs 1 to 5. |
 | `model/sprites/` | The birds' bodies (`bodies.txt`) and the tools for them. |
 | `art/` | The wing pictures, baked from the reference page's own drawing code. |

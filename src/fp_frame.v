@@ -16,7 +16,7 @@
  * one table lookup over each cell of its grid and prepares the next line during blanking).
  *
  * The per-frame setup comes from fp_sequencer and is steady while a frame is drawn.
- * Matches render() in model/fancy.py bit for bit.
+ * Matches render() in model/prismania.py bit for bit.
  */
 `default_nettype none
 
@@ -25,7 +25,7 @@ module fp_frame (
     input  wire [9:0]  pixel_x,             // 0..799, visible below 640
     input  wire [9:0]  pixel_y,             // 0..524, visible below 480
     input  wire        backdrop_on,         // the player supplies what is behind everything, in place of sky and stars
-    input  wire [17:0] backdrop,            // ... its color, for the pixel now coming out (two clocks after its position);
+    input  wire [17:0] backdrop,            // ... its color, for the pixel now coming out (two clocks after its position):
                                             // with sprites_on, the number of one of the bodies' colors in the low four bits
     input  wire        planes_off,          // the player's script leaves the prisms out of the picture
     input  wire        light_off,           // ... or the light of the events (shooting stars still show)
@@ -182,6 +182,20 @@ module fp_frame (
     wire [17:0] middle_light;
     wire [17:0] near_light;
 
+    // What the middle and the near plane's first stages found out about the pixel, for a player's
+    // sprite drawn as the body between the wings (see "Sprites as the bodies" below): whether a
+    // bird has the pixel, where the pixel is in that bird's space, and which body the bird wears.
+    // (Declared here, ahead of the planes that drive them: not every simulator takes a net that
+    // is used before its declaration.)
+    wire        near_hit;
+    wire        middle_hit;
+    wire [8:0]  near_u;
+    wire [8:0]  middle_u;
+    wire [8:0]  near_v;
+    wire [8:0]  middle_v;
+    wire [1:0]  near_bird;
+    wire [1:0]  middle_bird;
+
     fp_bird_plane #(.PLANE(1)) far_plane (
         .clk        (clk),
         .pixel_x    (pixel_x),
@@ -258,15 +272,6 @@ module fp_frame (
     // The memory has two reads a pixel, which is one for each of the two planes: that is why
     // the far plane has no bodies (it is left out of the picture), and why a texel's color is
     // not looked up in the memory: its four bits name one of fifteen fixed colors (body_color).
-    wire        near_hit;
-    wire        middle_hit;
-    wire [8:0]  near_u;
-    wire [8:0]  middle_u;
-    wire [8:0]  near_v;
-    wire [8:0]  middle_v;
-    wire [1:0]  near_bird;
-    wire [1:0]  middle_bird;
-
     // The pixel the planes' first stages hold is the one of a clock ago (mid_x).  Outside the
     // picture's 640 columns nothing is to be drawn, and the sprites' texels come out a pixel
     // late (fp_player.v), so what the planes make of the raster's last position would show in

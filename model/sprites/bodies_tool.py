@@ -44,7 +44,7 @@ import numpy as np
 
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent))
-import fancy, flash_image
+import prismania, flash_image
 
 KINDS = flash_image.SPRITE_KINDS
 SHEET = "bodies"                    # which file: bodies.txt (program 5); --sheet bodies6 for program 6's
@@ -52,7 +52,7 @@ if len(sys.argv) > 2 and sys.argv[1] == "--sheet":
     SHEET = sys.argv[2]
     del sys.argv[1:3]
 FILE = here / f"{SHEET}.txt"
-SHOWN = (fancy.SPRITE_PALETTE * 255 // 63).astype(np.uint8)        # the colors as a screen's 0..255
+SHOWN = (prismania.SPRITE_PALETTE * 255 // 63).astype(np.uint8)        # the colors as a screen's 0..255
 
 
 def write(bodies):
@@ -83,18 +83,18 @@ def always_shown(step=2):
 
     The model's own first stage says which bird has each pixel and where the pixel is in that bird's
     space, sway and tilt and body square and all; this looks at every 'step'th frame of the flock's 2,048."""
-    shown = np.ones((len(fancy.BIRDS), 32, 32), dtype=bool)
-    for frame in range(0, fancy.PERIOD, step):
+    shown = np.ones((len(prismania.BIRDS), 32, 32), dtype=bool)
+    for frame in range(0, prismania.PERIOD, step):
         for speed in (2, 3):                                        # the planes that wear bodies
-            hit, u, v, _, _, _, which = fancy.bird_space(speed, frame, bodies=True)
+            hit, u, v, _, _, _, which = prismania.bird_space(speed, frame, bodies=True)
             u, v = ((u + 256) & 511) - 256, ((v + 256) & 511) - 256
             there = hit & (u >= -64) & (u < 64) & (v >= -64) & (v < 64)
             seen = np.zeros_like(shown)
             seen[which[there], (v[there] + 64) >> 2, (u[there] + 64) >> 2] = True
-            for index, b in enumerate(fancy.BIRDS):
+            for index, b in enumerate(prismania.BIRDS):
                 if b["speed"] == speed:
                     shown[index] &= seen[index]
-    wearers = [[i for i, b in enumerate(fancy.BIRDS) if b["speed"] in (2, 3) and i & 3 == body] for body in range(4)]
+    wearers = [[i for i, b in enumerate(prismania.BIRDS) if b["speed"] in (2, 3) and i & 3 == body] for body in range(4)]
     return np.array([np.logical_and.reduce([shown[i] for i in birds]) for birds in wearers]), wearers
 
 
@@ -125,12 +125,12 @@ def main():
                  "# Sixteen entries, so that an entry's place is its color's number.  Entry 0 is black, the same as",
                  "# entry 5, and bodies_tool.py import reads either as color 5.  Texel 0, \"nothing here\" (the wings",
                  "# and the sky show), is not a color: it is where the picture is see-through (its alpha), so erase",
-                 "# for it.  Made by  bodies_tool.py palette  from model/fancy.py.",
+                 "# for it.  Made by  bodies_tool.py palette  from model/prismania.py.",
                  "#"]
-        nominal = fancy.SPRITE_PALETTE * 255 // 63
+        nominal = prismania.SPRITE_PALETTE * 255 // 63
         colors, notes = [], []
         for n in range(16):
-            levels = fancy.dither_rgb222(np.broadcast_to(fancy.SPRITE_PALETTE[n], (fancy.H, fancy.W, 3)).copy())[:4, :4].reshape(16, 3)
+            levels = prismania.dither_rgb222(np.broadcast_to(prismania.SPRITE_PALETTE[n], (prismania.H, prismania.W, 3)).copy())[:4, :4].reshape(16, 3)
             r, g, b = (int(round(v)) for v in levels.mean(axis=0) * 85)
             mix = " ".join("/".join(str(85 * v) for v in sorted(set(levels[:, c].tolist()))) for c in range(3))
             colors.append(f"{r:3d} {g:3d} {b:3d}\t{n:2d} {KINDS[n]} {names[n]}")
@@ -143,7 +143,7 @@ def main():
     if command == "safe":
         safe, wearers = always_shown()
         text = ("# Which texels of each body are always shown ('+') and which are cut off at times ('.'), where two birds\n"
-                "# of a plane fly so close that their body squares meet (fancy.body_squares).\n"
+                "# of a plane fly so close that their body squares meet (prismania.body_squares).\n"
                 "# Made by  bodies_tool.py safe  from the model's flock; it is the same for bodies.txt and bodies6.txt,\n"
                 "# since a body is worn by the birds whose number's low two bits are the body's.\n")
         for body in range(4):

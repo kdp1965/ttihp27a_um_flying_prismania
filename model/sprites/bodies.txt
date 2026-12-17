@@ -7,7 +7,7 @@
 #   1 dark blue    2 dark purple   3 dark green   4 brown    5 black       6 light gray   7 white   8 red
 #   9 orange       a yellow        b green        c blue     d lavender    e pink         f peach
 #
-# The colors are the PICO-8 palette (fancy.SPRITE_PALETTE; in the chip, body_color in fp_frame.v), but
+# The colors are the PICO-8 palette (prismania.SPRITE_PALETTE; in the chip, body_color in fp_frame.v), but
 # for 5: PICO-8 has a dark gray there and no black to paint with, and here 5 is black.
 # A character is four bird-space pixels, so on the screen about four pixels on a near bird and two
 # to three on a middle one.  The body's middle (between columns 15 and 16, rows 15 and 16) is the

@@ -19,14 +19,14 @@
  *
  * Apart from the converter's two pipeline stages nothing here is stored.  What changes with
  * time arrives as the per-frame inputs from the event sequencer (fp_sequencer.v; see
- * sequencer_outputs() in model/fancy.py for their meaning), and what looks random comes from
+ * sequencer_outputs() in model/prismania.py for their meaning), and what looks random comes from
  * a hash of where the pixel is and of the event's seed, which gives the same answer every
  * time it is asked.
  *
  * Output: the color to add, saturated at 63 per channel, two clocks after the pixel goes in
  * (the converter is two pipeline stages).
  * Signed values are 32 bits wide (see fp_signed.vh).
- * Matches impact_pixels() in model/fancy.py bit for bit.
+ * Matches impact_pixels() in model/prismania.py bit for bit.
  */
 `default_nettype none
 

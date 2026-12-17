@@ -6,7 +6,7 @@ mismatch can be pinned to a block."""
 import pathlib, re, sys
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "model"))
-import fancy
+import prismania
 
 src = (here.parent / "src" / "fp_frame.v").read_text()
 header = src[src.index("module fp_frame ("):src.index(");", src.index("module fp_frame ("))]
@@ -17,7 +17,7 @@ for line in header.splitlines():
         ports += [(m.group(1) or "", int(m.group(3) or 0) + 1, n.strip()) for n in m.group(4).split(",") if n.strip()]
 setup = [p for p in ports if p[2] not in ("clk", "pixel_x", "pixel_y", "frame", "backdrop_on", "backdrop", "planes_off", "light_off",
                                            "sprites_on", "near_sprite_texel", "middle_sprite_texel")]
-keys = sorted(k for k in fancy.sequence_setup(0) if k != "frame")
+keys = sorted(k for k in prismania.sequence_setup(0) if k != "frame")
 assert sorted(p[2] for p in setup) == keys, set(keys) ^ set(p[2] for p in setup)
 
 def declare(signed, width, name):

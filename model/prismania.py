@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hardware-shaped model of the fancy Flying Prisms.
+"""Hardware-shaped model of the prismania Flying Prisms.
 
 Every pixel is computed from (x, y, frame) alone, the way a chip without a frame buffer
 has to do it, using only what synthesizes to modest logic: integer adds, compares and
@@ -14,7 +14,7 @@ Not modeled as logic yet (plain Python here, a small sequencer in the chip):
 Time base: the page loops every 36 s; the model loops every 2048 frames, so every scroll
 and phase is a shift of the frame counter.  Frame f corresponds to page time f*36/2048 s.
 
-Usage:  fancy.py OUTDIR FRAME [FRAME ...]      writes OUTDIR/f<frame>.png (RGB222, dithered)
+Usage:  prismania.py OUTDIR FRAME [FRAME ...]      writes OUTDIR/f<frame>.png (RGB222, dithered)
 """
 import json, os, pathlib, sys
 import numpy as np

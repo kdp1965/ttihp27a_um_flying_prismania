@@ -77,7 +77,7 @@ The rest of this page is the reference: the architecture, then the programs, the
 the formats of pictures, walls and bodies, every bit of the script, how the sequencer reads its
 number, and the tools that build the flash image and import and export the bodies.  The Verilog
 says the same things where they are done, in `src/`; the model that computes every pixel the
-same way is `model/fancy.py`, and `model/flash_image.py` builds the flash image.
+same way is `model/prismania.py`, and `model/flash_image.py` builds the flash image.
 
 ## Architecture
 
@@ -704,17 +704,17 @@ Two scripts made the first bodies and are kept for what they show:
 
 ### Pictures of what the chip shows
 
-`fancy.render()` in `model/fancy.py` returns a frame as the pins' levels (480 x 640 x 3, each
+`prismania.render()` in `model/prismania.py` returns a frame as the pins' levels (480 x 640 x 3, each
 0 to 3), pixel for pixel what the chip puts out:
 
 | Call | Draws |
 |:-------------------------------------------|:------------------------------------|
-| `fancy.render(frame)` | Program 0 |
-| `fancy.render(frame, backdrop=colors)` | A picture behind the flock (`colors` is H x W x 3, six bits a channel) |
-| `fancy.render(frame, setup=s, backdrop=b, planes_off=True, light_off=dark)` | A scripted program; `s` is the script function's setup for that frame |
-| `fancy.render(frame, setup=s, sprites=memory, light_off=True)` | Program 5; `memory` is its 512 words |
-| `fancy.render(frame, setup=s, sprites=memory, light_off=True, backdrop_texels=t)` | Program 6; `t` is its picture as color numbers, H x W, 0 where the sky shows |
-| `fancy.tunnel_backdrop(frame, s, before, memory, turn, bolt, fine)` | The tunnel, to pass as the backdrop |
+| `prismania.render(frame)` | Program 0 |
+| `prismania.render(frame, backdrop=colors)` | A picture behind the flock (`colors` is H x W x 3, six bits a channel) |
+| `prismania.render(frame, setup=s, backdrop=b, planes_off=True, light_off=dark)` | A scripted program; `s` is the script function's setup for that frame |
+| `prismania.render(frame, setup=s, sprites=memory, light_off=True)` | Program 5; `memory` is its 512 words |
+| `prismania.render(frame, setup=s, sprites=memory, light_off=True, backdrop_texels=t)` | Program 6; `t` is its picture as color numbers, H x W, 0 where the sky shows |
+| `prismania.tunnel_backdrop(frame, s, before, memory, turn, bolt, fine)` | The tunnel, to pass as the backdrop |
 
 Multiply the levels by 85 for an 8-bit picture.
 

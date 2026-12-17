@@ -1,4 +1,4 @@
-## Flying Prisms (fancy) with the player on the Arty A7-35T (fancy_arty.v); pins from Digilent's
+## Flying Prismania with the player on the Arty A7-35T (prismania_arty.v); pins from Digilent's
 ## Arty-A7-35-Master.xdc.
 
 ## 100 MHz oscillator
