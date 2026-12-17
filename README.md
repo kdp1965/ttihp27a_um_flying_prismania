@@ -20,7 +20,7 @@ and a 512 x 32 bit memory on the chip.
 
 (The pictures are the model's, which is pixel for pixel what the chip puts out.)
 
-**[Watch the chip's own show in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a_um_pettit_fancy_prisms)**
+**[Watch the chip's own show in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a_um_flying_prismania)**
 (`ui[0]` freezes the animation, `ui[1]` makes the next hit a starburst.  The playground has no
 flash, so it shows program 0.)
 

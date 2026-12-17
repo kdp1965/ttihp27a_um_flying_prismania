@@ -21,7 +21,7 @@ from doc_utils import DocsHelper
 
 info_yaml = yaml.safe_load(open("info.yaml"))
 project = info_yaml["project"]
-index = {"address": 0, "clock_hz": project["clock_hz"], "repo": "https://github.com/kdp1965/ttihp27a_um_pettit_fancy_prisms",
+index = {"address": 0, "clock_hz": project["clock_hz"], "repo": "https://github.com/kdp1965/ttihp27a_um_flying_prismania",
          "macro": project["top_module"], "analog_pins": [], "pinout": info_yaml["pinout"]}
 info = DocsHelper.format_project_info(info_yaml, index)
 template = open("tt/docs/user_project.typ.mustache").read()
