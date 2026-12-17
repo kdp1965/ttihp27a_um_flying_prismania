@@ -90,6 +90,25 @@ class CappedGlobalPlacement(GlobalPlacement):
         return os.path.join(os.path.dirname(os.path.abspath(__file__)), "gpl_capped.tcl")
 
 
+# --- the timing report in the middle of place and route, where the place-and-route steps look at
+# more than one corner (PNR_CORNERS).  LibreLane 3.1.0rc1's script for it ends in a plain
+# report_power, which the timing engine refuses with several scenes loaded ([STA-0103] -scene
+# keyword required), and the flow stops at the first of these reports.  sta_mid_scene.tcl gives
+# the command its scene and then runs the flow's own script.  In place of every one of the flow's:
+# meta.substituting_steps "OpenROAD.STAMidPNR*": "Project.STAMidPNR".
+from librelane.steps.openroad import STAMidPNR  # noqa: E402
+
+
+@Step.factory.register()
+class SceneSTAMidPNR(STAMidPNR):
+    id = "Project.STAMidPNR"
+    name = "STA (Mid-PnR)"
+    long_name = "Static Timing Analysis (Mid-PnR), report_power given its scene"
+
+    def get_script_path(self):
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "sta_mid_scene.tcl")
+
+
 # --- placement keep-outs at the CFGMEM mouths (odb_keepouts.py): the rows just
 # outside each column's tile-facing edge, at the height of the gap between the
 # two macros of a pair, capped to a low cell density (or blocked) before global

@@ -286,13 +286,19 @@
   "//": "The macro sits flush left at the bottom, as PRISM's first one does, pins on its top edge (y 195).  The",
   "//": "stripe pitch and offset put the stripes on its supply columns.  Magic knows nothing of the bit cells,",
   "//": "so its DRC is off and KLayout's deck is on.",
+  "//": "Project.STAMidPNR: the flow's timing reports between its steps, with report_power told which corner it is",
+  "//": "for.  With two PNR_CORNERS, LibreLane 3.1.0rc1 as released stops at the first of those reports ([STA-0103]",
+  "//": "-scene keyword required with multi-scene analysis): Tiny Tapeout's GDS action did, five minutes in, on the",
+  "//": "first push of this branch (2026-12-17).  Every run here had passed because this machine's LibreLane carries",
+  "//": "a one-line patch for it.  sta_mid_scene.tcl does the same from the repository.",
   "meta": {
     "version": 1,
     "flow": "SramClassic",
     "substituting_steps": {
       "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
       "OpenROAD.GlobalPlacement": "Project.CappedGlobalPlacement",
-      "+OpenROAD.ResizerTimingPostCTS": "Project.DiodesOnSramPins"
+      "+OpenROAD.ResizerTimingPostCTS": "Project.DiodesOnSramPins",
+      "OpenROAD.STAMidPNR*": "Project.STAMidPNR"
     }
   },
   "MACROS": {
