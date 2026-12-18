@@ -18,7 +18,7 @@ import flash_image
 @functools.lru_cache(maxsize=None)
 def show(program):
     """A program's script and the sequencer's setup for every frame, and its memory if it has one."""
-    if program in (2, 7):
+    if program == 2:
         return flash_image.fireworks() + (None,)
     if program == 3:
         return flash_image.tunnel_show() + (flash_image.tunnel_memory(),)
@@ -28,6 +28,8 @@ def show(program):
         return flash_image.pig_show() + (flash_image.pig_memory(),)
     if program == 6:
         return flash_image.second_flock_show() + (flash_image.second_flock_memory(),)
+    if program == 7:
+        return flash_image.tunnel_show(galaxy=True) + (flash_image.galaxy_memory(),)
     raise ValueError(f"program {program} has no script")
 
 
@@ -51,10 +53,15 @@ def expected(program, frame):
     else:
         blocks, setups, memory = show(program)
         s, before = setups[frame], blocks[frame - 1]           # the row of the frame before holds through this one
-        if program in (2, 7):
+        if program == 2:
             scene, colors = flash_image.scene_at(frame - 1)
-            levels = prismania.render(frame, setup=s, backdrop=flash_image.scene_colors(scene, colors, other=program == 7),
+            levels = prismania.render(frame, setup=s, backdrop=flash_image.scene_colors(scene, colors),
                                   planes_off=True, light_off=bool(before[1] & 4))
+        elif program == 7:
+            # The galaxy: the tunnel's lookup, slid as the script says, with the sky showing through.
+            back, open_to_sky = prismania.tunnel_backdrop(frame, s, setups[frame - 1], memory, turn=before[4], bolt=before[5],
+                                                          galaxy=True, tilt=bool(before[6]))
+            levels = prismania.render(frame, setup=s, backdrop=back, planes_off=True, backdrop_open=open_to_sky, tilt=bool(before[6]))
         elif program in (3, 4):
             back = prismania.tunnel_backdrop(frame, s, setups[frame - 1], memory, turn=before[4], bolt=before[5], fine=program == 4)
             levels = prismania.render(frame, setup=s, backdrop=back, planes_off=True)

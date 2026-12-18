@@ -545,11 +545,19 @@ def glow_level(log_r, log_radius, level):
     d = log_radius - log_r
     return np.where(d <= 0, OFF, add_levels(GLOW_LEVEL[np.clip(d >> 2, 0, 47)], level))
 
-def impact_pixels(s):
+def tilted(dy):
+    """A vertical distance as the polar converter takes it when the script tilts the view: doubled,
+    in the converter's eleven bits (so it wraps beyond 511 lines, which only the blanking has)."""
+    return ((2 * np.asarray(dy, dtype=np.int32) + 1024) & 2047) - 1024
+
+def impact_pixels(s, tilt=False):
     """All light centered on the struck prism, per pixel, from the setup integers.  Returns the
-    additive color, saturated at 63.  This is what rtl/fp_impact.v computes, operation for operation."""
+    additive color, saturated at 63.  This is what rtl/fp_impact.v computes, operation for operation.
+    With 'tilt' (a player's script asks for it) the polar converter is given twice the vertical
+    distance, so everything that goes by radius and angle is half as tall as it is wide; the
+    flares, which go by dx and dy themselves, are not."""
     dx, dy = X - s["center_x"], Y - s["center_y"]
-    r, theta = cordic(dx, dy)
+    r, theta = cordic(dx, tilted(dy) if tilt else dy)
     log_fine = log128(r)
     log_r = log_fine >> 2
     seed, age = s["seed"], s["age"]
@@ -929,7 +937,7 @@ def page_setup(frame):
 BOLT_LENGTH = 160                   # a bolt's length, in log units (128 to the octave)
 BOLT_CORE, BOLT_EDGE = 14, 40       # its white core and its colored edge: angle units to either side
 
-def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False):
+def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False, galaxy=False, tilt=False):
     """Program 3's backdrop (and with 'fine' program 4's): a flight down a tunnel, textured from the player's memory.
 
     The light engine already knows, for every pixel, its angle around the light's center and the
@@ -962,16 +970,39 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False):
     3..0 how far to either side of straight down they are, in steps of 64 angle units.  A bolt
     is a narrow range of angle and a stretch of log-distance behind its head, so it gets shorter
     and thinner on the screen as it recedes, with no arithmetic for it.  It is a light, so it is
-    not dimmed with distance as the wall is: it shrinks to nothing at the end of the tunnel."""
+    not dimmed with distance as the wall is: it shrinks to nothing at the end of the tunnel.
+
+    Program 7 ('galaxy') is the same lookup with three things changed, and a wall whose rows are
+    each the row before moved around is then a spiral:
+
+      the slide   the wall does not slide with the frame number: the script's last eleven bits
+                  (bits 10..0 of 'bolt') say where it has slid to, so the script decides which
+                  way and how fast.
+      the colors  each half octave of distance has its own 16 colors: zone z, log distances
+                  64 z to 64 z + 63, has memory words 16 z to 16 z + 15.  (Sixteen zones: out to
+                  a radius of 256.)
+      brightness  the colors say how bright each zone is.  The chip only dims the outer half
+                  of every zone (the outer quarter octave) by one level, to three quarters, so
+                  the steps are half as far apart as the zones; and from a radius of 256 there
+                  is nothing at all.
+
+    And the sky shows through: a pixel of the galaxy that comes out faint (red, green and blue
+    all under 8 of 63) is not drawn, unless it is within a radius of 16 (log distance 512) of
+    the middle.  So for a galaxy this returns two things: the colors, and where a faint pixel
+    lets the sky show.
+
+    'tilt' is the script's spare bit: the vertical distance is doubled on its way into the polar
+    converter (tilted()), so a circle about the axis is an ellipse half as tall as it is wide."""
     raster_x = np.where(X >= 2, X - 2, X + 798)
     raster_y = np.where(X >= 2, Y, np.where(Y >= 1, Y - 1, 524 & 511))      # the light engine sees 9 bits of the line
     old = (Y == 0) & (X == 0)
     center_x = np.where(old, before["center_x"], setup["center_x"])
     center_y = np.where(old, before["center_y"], setup["center_y"])
-    r, theta = cordic(raster_x - center_x, raster_y - center_y)
+    down = raster_y - center_y
+    r, theta = cordic(raster_x - center_x, tilted(down) if tilt else down)
     log = log128(r)
     turned = (theta + turn) & 4095
-    flown = (log - ((frame << 1) & 2047)) & 2047
+    flown = (log - ((bolt & 2047) if galaxy else ((frame << 1) & 2047))) & 2047
     words = np.asarray(memory, dtype=np.int64)
     if fine:
         around, along = (turned >> 4) & 63, (flown >> 2) & 63
@@ -979,9 +1010,12 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False):
     else:
         around, along = (turned >> 5) & 63, (flown >> 3) & 31
         texel = (words[256 + along * 8 + (around >> 3)] >> (28 - 4 * (around & 7))) & 15
-    packed = words[texel] & 0x3FFFF
+    packed = words[((((log >> 6) & 15) << 4) if galaxy else 0) | texel] & 0x3FFFF
     color = np.stack([(packed >> 12) & 63, (packed >> 6) & 63, packed & 63], axis=-1)
-    level = np.where(log >= 1024, 0, np.minimum((1024 - log) >> 6, 15))
+    if galaxy:
+        level = np.where(log >= 1024, 15, (log >> 5) & 1)
+    else:
+        level = np.where(log >= 1024, 0, np.minimum((1024 - log) >> 6, 15))
     shaded = at_level(color, level)
     if bolt >> 11:
         head, aside = ((bolt >> 4) & 127) << 4, (bolt & 15) << 6
@@ -989,22 +1023,31 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False):
         off = np.minimum(np.abs(angle_diff(theta, 1024 - aside)), np.abs(angle_diff(theta, 1024 + aside)))
         shaded = np.where((along_it & (off < BOLT_EDGE))[..., None], c6('#ff5a1e'), shaded)
         shaded = np.where((along_it & (off < BOLT_CORE))[..., None], WHITE, shaded)
+    if galaxy:
+        return shaded, log >= 512
     return shaded
 
 
 # ---------------------------------------------------------------- one frame
-def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False, sprites=None, backdrop_texels=None):
+BACKDROP_FAINT = 8                  # a galaxy's pixel is not drawn if red, green and blue are all under this
+def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False, sprites=None, backdrop_texels=None,
+           backdrop_open=None, tilt=False):
     """The whole picture of frame 'frame' counted from reset, as RGB222 levels: what the chip puts
     out, pixel for pixel.  Pass a setup (page_setup) to draw other events over the same birds.
     Pass a backdrop (H x W x 3, six bits a channel) for a player program whose own picture takes
     the place of the sky and the stars.  Pass sprites (the memory's 512 words) for a program that
     flies its own picture in place of the prisms; such a program can have a picture behind its
     birds too, in the bodies' fixed colors: pass that as backdrop_texels (H x W, each 0..15,
-    where 0 lets the sky and the stars show)."""
+    where 0 lets the sky and the stars show).  A galaxy's backdrop comes with backdrop_open
+    (H x W): where that is set, a faint pixel of the backdrop is the sky and the stars.  'tilt'
+    is the script's tilt, for the events' light."""
     setup = setup or sequence_setup(frame)
     star_frame = frame % STAR_PERIOD
     frame %= PERIOD
-    color = np.minimum(sky() + stars(star_frame), 63) if backdrop is None else np.array(backdrop, dtype=np.int32)
+    own_sky = np.minimum(sky() + stars(star_frame), 63)
+    color = own_sky if backdrop is None else np.array(backdrop, dtype=np.int32)
+    if backdrop_open is not None:
+        color = np.where((np.asarray(backdrop_open) & (color.max(axis=-1) < BACKDROP_FAINT))[..., None], own_sky, color)
     if backdrop_texels is not None:
         texels = np.asarray(backdrop_texels, dtype=np.int64)
         color = np.where((texels > 0)[..., None], SPRITE_PALETTE[texels], color)
@@ -1013,7 +1056,7 @@ def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False, 
     else:
         for speed in (() if planes_off else (1, 2, 3)):
             composite(speed, frame, color)
-    color = np.minimum(color + (0 if light_off else impact_pixels(setup)) + star_pixels(setup["star_a_age"], setup["star_a_path"], setup["star_half_step"])
+    color = np.minimum(color + (0 if light_off else impact_pixels(setup, tilt)) + star_pixels(setup["star_a_age"], setup["star_a_path"], setup["star_half_step"])
                        + star_pixels(setup["star_b_age"], setup["star_b_path"], setup["star_half_step"]), 63)
     return dither_rgb222(color)
 

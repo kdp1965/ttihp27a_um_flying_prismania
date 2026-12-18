@@ -367,14 +367,18 @@ def script_bytes(blocks):
         nibbles 0..3     the number the sequencer uses in place of its random one
         nibble  4        flags: bit 0 the light's center is the script's, bit 1 the prisms are left out,
                          bit 2 the events' light is left out, bit 3 the shooting stars fly at half speed
-        nibbles 5..9     the center: x in ten bits, y in nine, a spare bit
+        nibbles 5..9     the center: x in ten bits, y in nine, and the tilt (the view from a slant: the
+                         polar converter is given twice the vertical distance)
         nibbles 10..12   program 3: the tunnel's turn, in 4096ths of a turn
                          program 2: the set of colors in the top five bits, the picture in the next two
         nibbles 13..15   program 3: a pair of bolts fired down the tunnel (bit 11 there, bits 10..4 how
-                         far they have got, bits 3..0 how far to either side of straight down)"""
+                         far they have got, bits 3..0 how far to either side of straight down)
+                         program 7: bits 10..0 where the galaxy's wall has slid to, in log units
+
+    A block is (number, flags, x, y, field), then if it has them the last twelve bits, then the tilt."""
     data = bytearray()
     for number, flags, x, y, field, *more in blocks:
-        center, bolt = (x << 10) | (y << 1), (more[0] if more else 0)
+        center, bolt = (x << 10) | (y << 1) | (more[1] if len(more) > 1 else 0), (more[0] if more else 0)
         data += number.to_bytes(2, "big")
         data += bytes([(flags << 4) | (center >> 16), (center >> 8) & 255, center & 255,
                        (field >> 4) & 255, ((field & 15) << 4) | (bolt >> 8), bolt & 255])
@@ -534,6 +538,90 @@ def fine_tunnel_memory():
     return words
 
 
+def galaxy_wall():
+    """Program 7's wall, 32 rows along by 64 texels around, 4 bits a texel: one arm of a spiral.
+
+    Each row is the row before moved two texels around, 64 texels in the wall's 32 rows, so the
+    wall joins up with itself and the arm is a logarithmic spiral: it goes a quarter of a turn
+    around for every octave out.  The 64 texels are half a turn, so the galaxy has two arms.
+
+    The texels' numbers are kinds, and what color a kind has depends on how far out it is
+    (galaxy_colors()):
+
+        0         nothing: between the arms
+        1 to 8    across the arm, from its faint trailing skirt up to its ridge
+        9 to 11   young stars: pale blue, blue, dim blue
+        13, 14    a glowing cloud, a bright knot
+        15        the faintest edge of the skirt"""
+    across = [0] * 20 + [15, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 7, 6, 5, 3, 0, 0, 0, 3, 2, 1] + [0] * 11
+    assert len(across) == 64
+    wall = np.array([np.roll(across, 2 * row) for row in range(32)], dtype=np.int64)
+    random = np.random.default_rng(7)
+    for _ in range(22):                                         # knots and clouds along the arm
+        row = int(random.integers(32))
+        wall[row, (int(random.integers(30, 46)) + 2 * row) % 64] = random.choice([14, 13, 9, 9, 10, 10])
+    for _ in range(10):                                         # stray young stars trailing it
+        row = int(random.integers(32))
+        wall[row, (int(random.integers(8, 28)) + 2 * row) % 64] = random.choice([11, 10, 2])
+    return wall
+
+
+DISK_BRIGHTNESS = [1.0, .82, .62, .45, .32]      # the disk's zones, 11 to 15, from the bulge outward
+
+
+def galaxy_colors():
+    """Program 7's colors: 16 zones of 16, zone z for log distances 64 z to 64 z + 63 (half an
+    octave each: zone z begins at a radius of 2 ^ (z / 2) pixels).
+
+        zones 0 to 6    radius under 11: black.  The black hole.
+        zone 7          11 to 16: white.  The ring of light around it.
+        zones 8 to 10   16 to 45: the bulge.  The arm's colors washed toward a warm white, and a
+                        glow between the arms that fades outward.
+        zones 11 to 15  45 to 256: the disk.  The arm's own colors, dimmer and a little bluer
+                        with every zone.
+
+    The chip does not draw a color of the disk that is faint (red, green and blue all under 8):
+    the sky and the stars show there.  So between the arms, which is black, and more and more
+    of the arm's skirt as the disk dims outward: the arms taper."""
+    arm = [(0, 0, 0), (10, 6, 16), (18, 11, 22), (28, 18, 24), (38, 26, 24), (48, 36, 28), (56, 46, 34), (63, 58, 44),
+           (63, 63, 58), (40, 52, 63), (22, 36, 63), (12, 18, 44), (0, 0, 0), (63, 30, 46), (63, 63, 63), (6, 4, 10)]
+    #         washed toward     by   glow between the arms
+    bulge = {8:  ((63, 62, 50), .80, (63, 56, 38)),
+             9:  ((63, 56, 36), .55, (46, 34, 18)),
+             10: ((60, 48, 30), .25, (20, 13, 8))}
+    zones = []
+    for z in range(16):
+        if z < 7:
+            zones.append([(0, 0, 0)] * 16)
+        elif z == 7:
+            zones.append([(63, 63, 63)] * 16)
+        elif z in bulge:
+            toward, by, glow = bulge[z]
+            washed = [tuple(int(round(c + (t - c) * by)) for c, t in zip(color, toward)) for color in arm]
+            zones.append([glow if k in (0, 12) else washed[k] for k in range(16)])
+        else:
+            out = z - 11
+            bright = DISK_BRIGHTNESS[out]
+            zones.append([(0, 0, 0) if k in (0, 12) else
+                          (int(round(r * bright * (1 - .06 * out))), int(round(g * bright)), min(63, int(round(b * bright * (1 + .08 * out)))))
+                          for k, (r, g, b) in enumerate(arm)])
+    return zones
+
+
+def galaxy_memory():
+    """Program 7's memory: 16 zones of 16 colors in words 0..255 (zone z's color k is word
+    16 z + k), and the wall in words 256..511, laid out as program 3's is."""
+    words = [0] * 512
+    for z, zone in enumerate(galaxy_colors()):
+        for k, (r, g, b) in enumerate(zone):
+            words[16 * z + k] = (r << 12) | (g << 6) | b
+    wall = galaxy_wall()
+    for row in range(32):
+        for k in range(8):
+            words[256 + row * 8 + k] = int(sum(int(wall[row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
+    return words
+
+
 SPRITE_KINDS = ".123456789abcdef"    # a body's characters: nothing, and the fifteen colors as hexadecimal digits
 
 
@@ -615,7 +703,7 @@ def second_flock_memory():
     return sprite_memory(sprite_sheet("bodies6"))
 
 
-def tunnel_show():
+def tunnel_show(galaxy=False):
     """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
     tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
     events play at its far end; one in three is a starburst.  No prisms.  Every two and a
@@ -626,6 +714,8 @@ def tunnel_show():
     for whole events before the end, and near the end an event is a starburst or a spray as
     the room left requires (a starburst lasts 32 frames longer).  The last pair of bolts is one
     that has time to reach the far end before the script does.
+
+    With 'galaxy' it is program 7's script: the same events, at the middle of a galaxy (see below).
 
     Returns the script, and the setup for every frame of a run that follows it."""
     machine = prismania.Sequencer()
@@ -672,7 +762,21 @@ def tunnel_show():
         since = k % 150
         in_time = k - since + 124 <= SCRIPT_FRAMES                      # this pair is gone before the script ends
         bolt = (1 << 11) | ((78 - since // 2) << 4) | 9 if since < 124 and in_time else 0
-        blocks.append((number, 3, x, y, turn, bolt))
+        if galaxy:
+            # The galaxy drifts a little about the middle of the screen, seen from a slant.
+            x = 320 + int(round(36 * np.sin(2 * np.pi * k / 2048)))
+            y = 240 + int(round(20 * np.sin(2 * np.pi * k / 1024)))
+            # Its wall slides inward half a log unit a frame: what is on an arm falls toward the
+            # middle, an octave nearer every 256 frames.  On this wall a slide of one log unit
+            # is the same as a turn of 8 angle units, so the slide alone would turn the arms 4
+            # units a frame one way; the turn of 6 a frame the other way leaves them going
+            # around at 2 a frame, a turn in 34 seconds, with their outer ends trailing.  Both
+            # come back to where they began in the script's 4,096 frames.
+            turn = (6 * k) & 4095
+            slid = (-(k >> 1)) & 2047
+            blocks.append((number, 3, x, y, turn, slid, 1))
+        else:
+            blocks.append((number, 3, x, y, turn, bolt))
         machine.tick(k % prismania.PERIOD, script=(number, (x, y)))
     assert machine.s["phase"] == machine.CHOOSE_A and machine.s["age"] == 255, "the script's last event does not end with the script"
     return blocks, setups
@@ -790,7 +894,7 @@ def image():
     data += bytes(0x600000 - len(data))
     data += program_tunnel(second_flock_memory(), second_flock_show()[0], second_flock_pictures())   # program 6: the second flock, over a picture
     data += bytes(0x700000 - len(data))
-    data += program_directed(*scenes(other=True), fireworks()[0])       # program 7: the second directed show
+    data += program_tunnel(galaxy_memory(), tunnel_show(galaxy=True)[0])    # program 7: the galaxy
     return bytes(data), palette[indices]
 
 

@@ -27,6 +27,8 @@ module fp_frame (
     input  wire        backdrop_on,         // the player supplies what is behind everything, in place of sky and stars
     input  wire [17:0] backdrop,            // ... its color, for the pixel now coming out (two clocks after its position):
                                             // with sprites_on, the number of one of the bodies' colors in the low four bits
+    input  wire        backdrop_open,       // ... and, for a galaxy, that the sky shows where this pixel of it is faint
+    input  wire        tilt,                // the player's script tilts the view of all that goes by radius and angle
     input  wire        planes_off,          // the player's script leaves the prisms out of the picture
     input  wire        light_off,           // ... or the light of the events (shooting stars still show)
     input  wire        sprites_on,          // the player flies sprites from its memory as the bodies between the wings
@@ -334,6 +336,7 @@ module fp_frame (
         .pixel_y           (pixel_y[8:0]),
         .late_x            (late_x),
         .late_y            (late_y[8:0]),
+        .tilt              (tilt),
         .frame             (frame[10:0]),
         .center_x          (center_x),
         .center_y          (center_y),
@@ -451,9 +454,16 @@ module fp_frame (
     wire [17:0] own_sky      = add_color(sky_color, star_light);
     wire        fixed_colors = backdrop_on && sprites_on;
     wire        picture_here = backdrop[3:0] != 4'd0;
-    wire [17:0] background   = fixed_colors ? (picture_here ? body_color(backdrop[3:0]) : own_sky)
-                             : backdrop_on  ? backdrop
-                             :                own_sky;
+    //
+    // A galaxy is a third kind: its colors are whole ones, as a tunnel's are, but it does not
+    // fill the screen.  Where the player says so ('backdrop_open'), a pixel of it that is faint,
+    // red, green and blue all under 8 of 63, is not drawn, and the sky shows.  (Faint and not
+    // just black: a dim pixel in front of a bright cloud of the sky would be a dark mark on it.)
+    wire        backdrop_faint = {backdrop[17:15], backdrop[11:9], backdrop[5:3]} == 9'd0;
+    wire        backdrop_shown = backdrop_on && !(backdrop_open && backdrop_faint);
+    wire [17:0] background   = fixed_colors   ? (picture_here ? body_color(backdrop[3:0]) : own_sky)
+                             : backdrop_shown ? backdrop
+                             :                  own_sky;
 
     wire [17:0] veiled     = {veil(background[17:12], far_paint[17:12]),
                               veil(background[11:6],  far_paint[11:6]),

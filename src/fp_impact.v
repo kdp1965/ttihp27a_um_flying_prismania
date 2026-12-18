@@ -48,6 +48,7 @@ module fp_impact #(
     input  wire [8:0]  pixel_y,
     input  wire [9:0]  late_x,              // the same pixel two clocks later, when its light comes out
     input  wire [8:0]  late_y,
+    input  wire        tilt,                // the view from a slant: the converter is given twice the vertical distance
     // ---- per-frame setup
     input  wire [9:0]  center_x,            // the struck prism
     input  wire [8:0]  center_y,
@@ -122,7 +123,10 @@ module fp_impact #(
     fp_polar polar (
         .clk    (clk),
         .dx     (early_dx[10:0]),
-        .dy     (early_dy[10:0]),
+        // Tilted, a circle about the center comes out an ellipse half as tall as it is wide.
+        // (The line is nine bits here and the center's is under 480, so twice the distance
+        // still fits the converter's eleven.  The flares below go by dx and dy and stay round.)
+        .dy     (tilt ? {early_dy[9:0], 1'b0} : early_dy[10:0]),
         .radius (radius),
         .theta  (theta)
     );

@@ -127,6 +127,8 @@ module fp_player #(
     output wire        backdrop_on,         // the player supplies what is behind everything
     output reg  [17:0] backdrop,            // its color, two clocks after the raster position it belongs to
                                             // (with sprites_on: a color's number in the low four bits)
+    output reg         backdrop_open,       // the galaxy: where this pixel of the backdrop is faint, the sky shows
+    output wire        tilt,                // the script tilts the view: twice the vertical distance into the polar converter
     output wire        planes_off,          // the script leaves the prisms out
     output wire        light_off,           // the script leaves the events' light out
     output wire        script_on,           // the script directs the sequencer
@@ -192,9 +194,10 @@ module fp_player #(
     // reader fetches the frame's script block: sixteen nibbles, shifted into one register.
 
     wire        tunnel_fine   = program_select == 3'd4;       // the tunnel with the 64 x 64 wall in four colors
-    wire        tunnel        = program_select == 3'd3 || tunnel_fine;
+    wire        galaxy        = program_select == 3'd7;       // the tunnel's lookup as a galaxy (see "The galaxy" below)
+    wire        tunnel        = program_select == 3'd3 || tunnel_fine || galaxy;
     wire        sprites       = program_select == 3'd5 || program_select == 3'd6;     // bodies between the prisms' wings
-    wire        directed      = program_select == 3'd2 || program_select == 3'd7;     // pictures, sets of colors, a script
+    wire        directed      = program_select == 3'd2;       // pictures, sets of colors, a script
     wire        scripted      = directed || tunnel || sprites;
     wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
     reg  [63:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare, turn[11:0], bolts[11:0]}
@@ -206,6 +209,7 @@ module fp_player #(
     assign planes_off       = script_on && streaming && script_block[45];
     assign light_off        = script_on && streaming && script_block[46];
     assign star_half        = script_on && script_block[47];
+    assign tilt             = script_on && streaming && script_block[24];
     assign script_center_x  = script_block[43:34];
     assign script_center_y  = script_block[33:25];
     wire [11:0] script_turn   = script_block[23:12];      // programs 3 and 4
@@ -250,16 +254,34 @@ module fp_player #(
     // units around (turned[7:0] is the place in the word).  So the two layouts share all of the
     // word's address but one bit: program 3 has eight words to a row (turned[10:8]) and program 4
     // four (turned[9:8]), with the row's extra bit, flown[2], in the place of turned[10].
+    //
+    // The galaxy (program 7) is the same lookup.  Its wall does not slide with the frame number:
+    // the script says where it has slid to (the row's last eleven bits, where a tunnel's script
+    // has its bolts; a galaxy's leaves bit 11, "bolts are there", clear).
     wire [11:0] turned       = polar_theta + script_turn;
-    wire [10:0] flown        = polar_log - {frame_number[9:0], 1'b0};
+    wire [10:0] slid         = galaxy ? script_block[10:0] : {frame_number[9:0], 1'b0};
+    wire [10:0] flown        = polar_log - slid;
     wire [8:0]  wall_address = {1'b1, flown[7:3], tunnel_fine ? flown[2] : turned[10], turned[9:8]};
 
     // How far off, as a brightness level: a radius of 256 (log 1024) and beyond is full
     // brightness; each 64 log units (half an octave) nearer the middle is a level dimmer.
+    //
+    // The galaxy has 16 colors for every half octave of distance (zone z, log distances 64 z to
+    // 64 z + 63, in words 16 z to 16 z + 15: see slot B's address), and they say how bright each
+    // zone is.  Here the outer half of every zone is dimmed one level, so the steps are a quarter
+    // octave apart; and from a radius of 256 there is nothing (level 15 is black).
+    //
+    // A galaxy's pixel that comes out faint is not drawn: the sky and the stars show there
+    // (fp_frame.v does that, where 'backdrop_open' is set).  Not within a radius of 16, log
+    // distance 512, of the middle: the black hole there is black.
     wire [10:0] inward       = 11'd1024 - polar_log;
-    wire [3:0]  level_now    = polar_log[10]      ? 4'd0
+    wire [3:0]  level_now    = galaxy             ? (polar_log[10] ? 4'd15 : {3'b000, polar_log[5]})
+                             : polar_log[10]      ? 4'd0
                              : (inward[10] ? 4'd15 : inward[9:6]);
+    wire [3:0]  galaxy_zone  = galaxy ? polar_log[9:6] : 4'd0;
+    wire        open_now     = galaxy && polar_log[10:9] != 2'b00;
     reg  [3:0]  wall_level;                             // the level of the texel whose color is being looked up
+    reg         wall_open;                              // held with wall_level, for the same pixel
 
     // The bolts.  One flies down the tunnel to the right of straight down (angle 1024) and one,
     // its mirror image, to the left.  A pixel is on a bolt if its angle is within a little of the
@@ -335,7 +357,7 @@ module fp_player #(
                                : sprites   ? near_word_held
                                :             wall_address;
     wire [8:0]  slot_b_address = sprites ? middle_sprite_word
-                               : tunnel  ? {5'd0, wall_texel}
+                               : tunnel  ? {1'b0, galaxy_zone, wall_texel}
                                :           {scene_colors, flash_nibble};
 
     RM_IHPSG13_1P_512x32_c2_bm_bist sram (
@@ -383,7 +405,9 @@ module fp_player #(
             write_address  <= 9'd0;
             write_word     <= 32'd0;
             backdrop       <= 18'd0;
+            backdrop_open  <= 1'b0;
             wall_level     <= 4'd0;
+            wall_open      <= 1'b0;
             script_block   <= 64'd0;
             script_left    <= 5'd0;
             bolt_core      <= 1'b0;
@@ -409,6 +433,8 @@ module fp_player #(
             flash_take  <= use_now;
             write_now   <= 1'b0;
             wall_level  <= level_now;
+            wall_open   <= open_now;
+            backdrop_open <= wall_open;
             bolt_core   <= core_now;
             bolt_edge   <= edge_now;
             picture_nibble <= (sprite_picture && in_picture && use_now) ? flash_nibble : 4'd0;
