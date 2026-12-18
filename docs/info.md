@@ -47,7 +47,7 @@ of 64 bits a frame for 4,096 frames (68 seconds), which then repeats.
 | 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. |
 | 5 | "Fly anything": the flock with bodies from the flash between the prisms' wings (four bodies of 32 x 32 texels in 15 fixed colors), through a shower of shooting stars.  On the flash: pigs, the logo and a cube. |
 | 6 | A second flock with four bodies of its own, over a picture from the flash in the same fifteen colors.  On the flash: a heart, a star, a face and a ring, at dusk over a line of hills, with Jupiter close by and the chip's stars around it. |
-| 7 | A second directed show.  On the flash: fireworks over Paris, then a meteor shower over the city. |
+| 7 | A spiral galaxy turning around a black hole, seen from a slant in the chip's own sky.  It is the tunnel's lookup with a wall that winds; the black hole swallows most of what the events send at it. |
 
 How the pieces work:
 
@@ -66,6 +66,9 @@ How the pieces work:
   the prisms or the events' light out.
 - **The tunnel** costs almost nothing: the light engine already has every pixel's angle and
   log-distance around the light's center, and those are the wall's two coordinates.
+- **The galaxy** is the tunnel again.  A wall of diagonal stripes is a spiral in those two
+  coordinates; the script slides and turns it, each band of distance has its own colors, the
+  sky shows where it is faint, and the view can be tilted.
 - **The bodies** ride the planes that fly the prisms: the plane paints its wings, and the body
   is looked up at the pixel's place in the bird's own space, so it is scaled and tilted with
   the bird for nothing.
@@ -192,8 +195,9 @@ the picture can use.  Each program uses some of them:
 
 | Program | Slot A reads | Slot B reads | Gives the picture |
 |:----------|:-------------------|:-----------------------|:------------------------|
-| 1, 2, 7 | nothing | the color of the flash's nibble | the backdrop |
+| 1, 2 | nothing | the color of the flash's nibble | the backdrop |
 | 3, 4 | the wall word the pixel falls in | the color of the texel picked from that word | the backdrop, dimmed by distance, bolts over it |
+| 7 | the wall word the pixel falls in | the color of that texel in the pixel's zone of distance | the backdrop, and where it is faint enough for the sky to show |
 | 5, 6 | the near plane's body word | the middle plane's body word | a body texel for each plane |
 
 ![](player_arch.png)
@@ -201,9 +205,9 @@ the picture can use.  Each program uses some of them:
 ## Programs in detail
 
 The program is the number on `ui_in[4:2]`, read once, as the chip comes out of reset.  There
-are two of each kind that needs a script: two directed shows (2 and 7), two tunnels (3 and 4)
-and two flocks with bodies (5 and 6).  Each has its own megabyte of the flash, so its own
-pictures, colors, bodies and script.
+are two tunnels (3 and 4) and two flocks with bodies (5 and 6), a directed show (2) and a
+galaxy (7).  Each has its own megabyte of the flash, so its own pictures, colors, bodies and
+script.
 
 | Program | What it shows | Memory holds | Flash stream | Script |
 |:-------------|:----------------------------------|:-------------------|:-------------------|:-----------|
@@ -214,7 +218,7 @@ pictures, colors, bodies and script.
 | 4 | The same flight with a finer wall in four colors (the Tiny Tapeout logo) | 4 colors and a 64 x 64 wall | none | yes |
 | 5 | The flock with bodies of its own between the prisms' wings (pigs, the logo, a cube), over the sky, with a shower of shooting stars | four 32 x 32 bodies | none (it could have pictures, as program 6) | yes |
 | 6 | A second flock with bodies: as program 5, from its own megabyte (a heart, a star, a face, a ring; a livelier shower), over a picture in the bodies' fixed colors | four 32 x 32 bodies | up to four pictures | yes |
-| 7 | A second directed show: as program 2, from its own megabyte (fireworks over Paris, a meteor shower over the city) | up to 32 sets of 16 colors | up to four pictures | yes |
+| 7 | A spiral galaxy around a black hole: the tunnel's lookup, slid and turned by the script, in the chip's own sky | 16 zones of 16 colors and a wall in either tunnel's format | none | yes |
 
 A program other than 0 needs the flash.  Until the flash has answered and the memory is loaded
 (a few milliseconds), and for good if there is no flash of ours, the chip's own show plays.
@@ -292,9 +296,9 @@ stays low and the chip shows its own show.
 | Offset | Size | What |
 |:----------------------|:------------------------|:--------------------------------|
 | `+000000h` | 2 KB | The memory's contents: 512 words of 32 bits, each most significant byte first |
-| `+000800h` | 153,600 bytes | The stream: program 1's picture; the first picture of programs 2, 5, 6 and 7 |
+| `+000800h` | 153,600 bytes | The stream: program 1's picture; the first picture of programs 2, 5 and 6 |
 | `+030000h` | 32 KB | The script: 8 bytes for each of 4,096 frames (programs 2 to 7) |
-| `+040800h`, `+080800h`, `+0C0800h` | 153,600 bytes each | The second, third and fourth pictures of programs 2, 5, 6 and 7 |
+| `+040800h`, `+080800h`, `+0C0800h` | 153,600 bytes each | The second, third and fourth pictures of programs 2, 5 and 6 |
 
 (A first picture is 153,600 bytes from `+000800h`, which ends below the script.)
 
@@ -336,7 +340,7 @@ it as in the chip's own show.  There is no script: the sequencer throws its own 
 One read of the flash serves a whole frame: it is begun in the blanking before the first line,
 and the reader's four-nibble queue holds the stream still between lines.
 
-## Programs 2 and 7: a directed show
+## Program 2: a directed show
 
 | | |
 |:---------|:-----------------------------------------------------------------------|
@@ -363,10 +367,6 @@ light is centered.
 
 Sets 0 to 7 are the city's colors from full brightness to black, 8 to 15 Paris's.  The other 16
 sets are free.  The prisms are left out for the whole show.
-
-**Program 7** is the same kind of program with its own megabyte.  On the flash it has the same
-two pictures the other way about (`scenes(other=True)`) under the same script, which names
-pictures and sets by number: so it is fireworks over Paris, then the shower over the city.
 
 ## Programs 3 and 4: the tunnel
 
@@ -412,6 +412,77 @@ script places it frame by frame (the last 12 bits of a script row).
 7 angle units a frame, one event in three is a starburst, and a pair of bolts leaves every 150
 frames and takes 124 to reach the far end.  Program 3's wall is panels with lights and a
 striped strip (`panel_wall()`); program 4's is the logo (`logo_wall()`).
+
+## Program 7: the galaxy
+
+The tunnel's lookup again, with four things changed.  They turn a wall into a spiral galaxy
+with a black hole in the middle, seen from a slant, in the chip's own sky.
+
+![](screenshot_galaxy.png)
+
+| | |
+|:---------|:-----------------------------------------------------------------------|
+| Memory | words 0 to 255: 16 zones of 16 colors.  Words 256 to 511: the wall, in the format of program 3 or of program 4, as the script says |
+| Stream | none |
+| Script | at `+030000h` (see "The script" below) |
+
+    turned = angle + the script's turn            (12 bits, wraps: as the tunnel)
+    flown  = log distance - the script's slide    (11 bits, wraps: the script's, not the frame number)
+
+**Why it is a spiral.**  Nothing draws the curve.  In the wall on the flash, each row is the row
+before moved two texels around: a diagonal stripe.  A diagonal in angle against the logarithm of
+distance is a logarithmic spiral on the screen: here the arm goes a quarter of a turn around for
+every octave out.  The turn spins it.
+
+**The slide.**  A tunnel's wall slides outward two log units a frame, which is the flight.  The
+galaxy's script says where its wall has slid to, frame by frame, in the eleven bits where a
+tunnel's script has its bolts.  So the script decides which way things on the arms move, and
+how fast.  (On a wall of diagonal stripes a slide is also a turn: sliding it one log unit turns
+the arms 8 angle units.  The script's turn can add to that or cancel it.)
+
+**The wall's format** is the script's choice too, bit 11 of the row:
+
+| Bit 11 | The wall | A texel | Around | Arms |
+|:---------|:-------------------------------|:----------------------------|:-----------|:----------|
+| clear | 32 rows by 64 texels of 4 bits (program 3's) | 32 angle units by 8 log units, 16 kinds | half a turn | two, or four if two are drawn across the wall |
+| set | 64 rows by 64 texels of 2 bits (program 4's) | 16 angle units by 4 log units, 4 kinds | a quarter turn | four |
+
+The memory holds one wall, so a script names one format throughout.
+
+**The colors.**  Each half octave of distance is a zone with 16 colors of its own: zone `z` is
+log distances `64 z` to `64 z + 63` (it begins at a radius of 2^(z/2) pixels), and its color `k`
+is word `16 z + k`.  Sixteen zones reach a radius of 256.  A texel's number is a kind (between
+the arms, the arm's skirt, its ridge, a knot of young stars) and the zone says what color that
+kind has there.  So the black hole (zones of black), the ring of light around it (a zone of
+white), the bulge and the fading disk are all colors, and nothing in the chip is particular to
+them.  With the finer wall a zone has four colors, in the first four of its words.
+
+**Brightness.**  The chip dims the outer half of every zone by one level, to three quarters, so
+the steps are a quarter octave apart.  From a radius of 256 (log distance 1,024) it draws nothing.
+
+**The sky shows through.**  A pixel of the galaxy that comes out faint (red, green and blue all
+under 8 of 63) is not drawn: the chip's sky and stars are there instead.  So between the arms,
+and more of each arm's skirt as the disk dims outward, which tapers the arms.  Not within a
+radius of 16 of the middle: the black hole is black.  (Faint and not only black: a dim pixel in
+front of a bright cloud of the sky would be a dark mark on it.)
+
+**The tilt** is the script's bit 24, and any program with a script can use it.  The light
+engine's polar converter is given twice the pixel's vertical distance from the center, so a
+circle about the center comes out an ellipse half as tall as it is wide: the galaxy, a tunnel,
+and the events' light, which goes by angle and distance too.  Only the light's flares stay
+round (they go by the two distances themselves).  With the tilt on, keep the center between
+lines 82 and 397: the converter's distance has ten bits, and beyond 1,023 it wraps.
+
+**The show on the flash** (`tunnel_show(galaxy=True)`, with `galaxy_fine_wall()` and
+`galaxy_colors()`): the finer wall, four arms, seen tilted.  The galaxy drifts a little about
+the middle of the screen.  Its wall slides inward half a log unit a frame, so what is on an arm
+falls toward the black hole, an octave nearer every 256 frames; the turn of 6 angle units a
+frame leaves the arms going around once in 34 seconds with their outer ends trailing.  The
+sequencer's events are centered on the black hole, and what falls into one does not come out:
+of every three, two are swallowed.  Their ray comes in, and from the frame it arrives the
+script leaves the events' light out (flag 2) until the next event.  The third is a starburst,
+and is shown.  `GALAXY_FINE` in `model/flash_image.py` chooses the wall; `galaxy_wall()` is the
+16-color one, with two arms.
 
 ## Programs 5 and 6: bodies between the wings
 
@@ -527,9 +598,9 @@ The row of frame `f` is read in the blanking after `f`'s last line.
 | 47 to 44 | flags | See below |
 | 43 to 34 | center x | 0 to 639 |
 | 33 to 25 | center y | 0 to 479 |
-| 24 | spare | Not used |
-| 23 to 12 | field | Programs 2 and 7: bits 23 to 19 the set of colors, bits 18 and 17 the picture.  Programs 3 and 4: the tunnel's turn, in 4,096ths of a turn.  Programs 5 and 6: bit 16 a picture is behind the birds, bits 18 and 17 which one |
-| 11 to 0 | bolts | Programs 3 and 4: bit 11 a pair of bolts is there; bits 10 to 4 how far they have got (the log distance of their heads from the axis, in sixteenths: 16 log units a step); bits 3 to 0 how far to either side of straight down, in steps of 64 angle units |
+| 24 | tilt | The view from a slant: the polar converter is given twice the vertical distance (see "Program 7: the galaxy") |
+| 23 to 12 | field | Program 2: bits 23 to 19 the set of colors, bits 18 and 17 the picture.  Programs 3, 4 and 7: the turn of the tunnel or the galaxy, in 4,096ths of a turn.  Programs 5 and 6: bit 16 a picture is behind the birds, bits 18 and 17 which one |
+| 11 to 0 | bolts | Programs 3 and 4: bit 11 a pair of bolts is there; bits 10 to 4 how far they have got (the log distance of their heads from the axis, in sixteenths: 16 log units a step); bits 3 to 0 how far to either side of straight down, in steps of 64 angle units.  Program 7: bit 11 the wall's format (set: the finer wall); bits 10 to 0 where the wall has slid to, in log units |
 
 The row is stored most significant byte first: bytes 0 and 1 are the number, the high nibble of
 byte 2 the flags, and so on down to the bolts in the last twelve bits.  (The chip takes it in as
@@ -628,17 +699,18 @@ All of these are run from the project's top directory with the project's Python
 
     python model/flash_image.py OUT.bin [OUT.hex]
 
-writes the whole image: MAGIC and the five programs.  The `.hex` (a byte a line) is what the
+writes the whole image: MAGIC and the seven programs.  The `.hex` (a byte a line) is what the
 benches' flash model reads.  Everything in the image is made by a function of that file, which
 is the place to change a show:
 
 | Function | Makes |
 |:-----------------------------------|:--------------------------------------------|
 | `skyline()`, `paris()` | The two pictures, drawn by the code: 640 x 480 color numbers and a palette |
-| `scenes()` | The pictures and sets of colors (the fades) of program 2, and with `other=True` of program 7 |
-| `fireworks()` | The script of programs 2 and 7 |
+| `scenes()` | The pictures and sets of colors (the fades) of program 2 |
+| `fireworks()` | The script of program 2 |
 | `panel_wall()`, `logo_wall()` | The two tunnels' walls and colors.  The logo is the character picture `LOGO_TEXELS` |
-| `tunnel_show()` | The tunnels' script (the same for both) |
+| `tunnel_show()` | The tunnels' script (the same for both), and with `galaxy=True` the galaxy's |
+| `galaxy_fine_wall()`, `galaxy_wall()`, `galaxy_colors()`, `galaxy_memory()` | The galaxy's wall in its two formats (`GALAXY_FINE` says which is on the flash), its 16 zones of colors, and its memory |
 | `sprite_sheet()`, `sprite_memory()` | The bodies of programs 5 and 6, from `model/sprites/bodies.txt` and `bodies6.txt` |
 | `backdrop_sheet()`, `second_flock_pictures()` | The picture behind program 6's birds, from `model/sprites/backdrop6.png` |
 | `pig_show()`, `second_flock_show()` | The scripts of programs 5 and 6 |
@@ -742,7 +814,7 @@ In `rtl/`.  Each compares the Verilog with the model, pixel for pixel or frame f
 | `make check_buttons` | The freeze and starburst pins |
 | `make check_tt` | The same through the Tiny Tapeout wrapper's pins |
 | `make check_flash` | The flash reader alone against a model of the flash, at every read latency |
-| `make check_player` | Programs 1 to 7 through the wrapper's pins in fast-clock mode, with the flash model on them: whole frames against the model, at three read latencies for program 1 |
+| `make check_player` | Programs 1 to 7 through the wrapper's pins in fast-clock mode, with the flash model on them: whole frames against the model, at three read latencies for program 1, and the galaxy on both of its wall formats |
 | `make check_cycle` | Cycling (`ui[5]`), with a program's turn cut to 8 frames: four changes of program, each program's frames against the model's from reset, and the sync pulses on every clock across the changes |
 | `make check_gates NETLIST=...` | `check_top` and `check_buttons` on a hardened netlist, with plain models of its cells |
 | `make check_player_gates NETLIST=...` | `check_player` on a hardened netlist (fewer frames: it is slow) |

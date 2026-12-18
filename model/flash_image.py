@@ -26,6 +26,13 @@ Program 2 is a directed show: a script of eight bytes for each of 4,096 frames a
 the sequencer follows in place of its dice (fireworks(), below), and up to four pictures, at
 p00800h, p40800h, p80800h and pC0800h.  Its memory holds up to 32 sets of 16 colors; the script
 says, frame by frame, which picture and which set.  That is how it changes scene and fades.
+
+Program 6 is a second flock with bodies (sprites/bodies6.txt), over a picture in the bodies'
+fixed colors (sprites/backdrop6.png).
+
+Program 7 is a galaxy: the tunnel's lookup with a wall that winds (galaxy_fine_wall(), or
+galaxy_wall()), 16 zones of colors by distance (galaxy_colors()), and a script that slides and
+turns it and tilts the view (tunnel_show(galaxy=True)).
 """
 import pathlib
 import sys
@@ -153,9 +160,10 @@ def scenes(other=False):
     """Program 2's pictures and its memory: for each scene eight sets of its 16 colors, from full
     brightness to black.  Sets 0..7 are the city's, 8..15 Paris's.
 
-    With 'other' it is program 7's, the second directed show: the same two pictures the other way
-    about, so that the one script (fireworks(), which names pictures and sets by number) gives
-    fireworks over Paris and then a shower of shooting stars over the city."""
+    With 'other' the two pictures are the other way about, so that the one script (fireworks(),
+    which names pictures and sets by number) gives fireworks over Paris and then a shower of
+    shooting stars over the city.  (No program on the flash is that show now: it was program 7
+    before the galaxy.)"""
     city, city_palette = skyline()
     tower, tower_palette = paris()
     pictures = [(tower, tower_palette), (city, city_palette)] if other else [(city, city_palette), (tower, tower_palette)]
@@ -165,7 +173,7 @@ def scenes(other=False):
 
 def scene_colors(picture, colors, other=False):
     """A scene as the chip shows it: picture 'picture' in the set of colors 'colors' (of program 2,
-    or with 'other' of program 7)."""
+    or with 'other' of the same show with its pictures the other way about)."""
     pictures, sets = scenes(other)
     return sets[colors][pictures[picture]]
 

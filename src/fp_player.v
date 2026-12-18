@@ -19,8 +19,7 @@
  *   The picture takes the place of the sky and the stars; the prisms and the light are drawn
  *   over it as ever, and the dither turns its 18-bit colors into the pins' six bits.
  *
- * Programs 2 and 7, a directed show: pictures, sets of colors, and a script.  (Two programs of
- * the one kind, each with its own megabyte.)
+ * Program 2, a directed show: pictures, sets of colors, and a script.
  *   memory   up to 32 sets of 16 colors, set s in words 16 s .. 16 s + 15
  *   stream   up to four pictures like program 1's, at +000800h, +040800h, +080800h and +0C0800h
  *   +030000h the script: eight bytes for every frame, 4,096 frames (68 seconds), which then repeat.
@@ -31,7 +30,8 @@
  *                             prisms are left out of the picture, bit 2 the events' light is
  *                             left out (they run unseen; shooting stars still show), bit 3
  *                             the shooting stars fly at half their speed
- *              nibbles 5..9   the center: x in ten bits, y in nine, and a spare bit
+ *              nibbles 5..9   the center: x in ten bits, y in nine, and the tilt (the view from
+ *                             a slant: see fp_impact.v)
  *              nibbles 10..12 program 2: the set of colors in the top five bits, the picture in the
  *                             next two.  Program 3: the tunnel's turn, in 4096ths of a turn.
  *              nibbles 13..15 program 3: a pair of bolts fired down the tunnel.  Bit 11: they are
@@ -88,6 +88,16 @@
  *   times) and 64 rows are two octaves, as program 3's 32 are.  So a picture 64 texels square
  *   takes the place on the screen that one of 32 texels square takes in program 3, at twice the
  *   detail: the same 256 words, spent on detail in place of colors.
+ *
+ * Program 7, a galaxy: the tunnel's lookup with a wall that winds.  All as program 3 or, if the
+ * script sets bit 11 of its last twelve, as program 4, but
+ *   memory   words 0..255: 16 zones of 16 colors, one zone for each half octave of distance
+ *            (with program 4's wall a zone's four colors are the first four of its words).
+ *   script   the last eleven bits say where the wall has slid to: it does not slide with the
+ *            frame number.  No bolts.
+ *   The colors say how bright each zone is, and the chip dims the outer half of each by one
+ *   level; from a radius of 256 there is nothing.  Where a pixel of it comes out faint, the
+ *   chip's own sky shows (but not within a radius of 16 of the middle).  See "The galaxy" below.
  *
  * Clocks.  The player's own registers run on the picture's clock.  The memory runs on the fast
  * clock, so it can be used twice in every pixel: once on the clock edge the picture does not
