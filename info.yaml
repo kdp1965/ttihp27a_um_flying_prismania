@@ -44,12 +44,12 @@ project:
 pinout:
   # Inputs
   ui[0]: "Freeze the animation"
-  ui[1]: "Make the next hit a starburst"
+  ui[1]: "Make the next hit a starburst; at reset: galaxy bit 0"
   ui[2]: "Program bit 0 (read at reset)"
   ui[3]: "Program bit 1 (read at reset)"
   ui[4]: "Program bit 2 (read at reset)"
   ui[5]: "Cycle through the programs (read at reset)"
-  ui[6]: ""
+  ui[6]: "Galaxy bit 1 (program 7; read at reset)"
   ui[7]: "Clock rate: 0 = 25.175 MHz, 1 = 50.35 MHz"
 
   # Outputs

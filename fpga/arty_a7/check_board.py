@@ -5,7 +5,11 @@ Chooses a program over the serial port, then listens to the port (one line per f
 frame_uart.v) and compares every frame with build/expected_p<PROGRAM>.txt (make expected
 PROGRAM=n), which the same checker wrote in the simulation with a model of the flash.
 
-    check_board.py PORT [SECONDS [PROGRAM [cycle]]]
+    check_board.py PORT [SECONDS [PROGRAM [cycle] [galaxy=N]]]
+
+With 'galaxy=N' the board is told which of program 7's four galaxies to play (the byte C0h + N,
+the pins {ui_in[6], ui_in[1]}), and the frames are compared with the simulation that held those
+pins: build/expected_p<PROGRAM>_g<N>.txt for N of 1 to 3.
 
 With 'cycle' the board is told to cycle through its programs (the byte B1h, ui_in[5]): PROGRAM
 plays for 2,048 frames and then the next one, and so on.  The chip resets itself at each
@@ -27,13 +31,14 @@ import serial
 port     = sys.argv[1]
 seconds  = float(sys.argv[2]) if len(sys.argv) > 2 else 12.0
 program  = int(sys.argv[3]) if len(sys.argv) > 3 else 0
-cycle    = len(sys.argv) > 4 and sys.argv[4] == 'cycle'
+cycle    = 'cycle' in sys.argv[4:]
+galaxy   = max([int(a[7:]) for a in sys.argv[4:] if a.startswith('galaxy=')] + [0])
 TURN     = 2048                                                           # frames a program plays when cycling
 
 def simulated(which):
     """A program's frames from the simulation: frame number -> the fields of its line."""
     frames = {}
-    for line in open(f'build/expected_p{which}.txt'):
+    for line in open(f"build/expected_p{which}{f'_g{galaxy}' if galaxy else ''}.txt"):
         fields = line.split()
         frames[int(fields[0], 16)] = fields
     return frames
@@ -53,6 +58,9 @@ for n, show in enumerate(shows):
 link = serial.Serial(port, 115200, timeout=0.5)
 time.sleep(0.5)                                                           # the board comes out of the port's reset
 link.write(bytes([0xB1 if cycle else 0xB0]))                              # cycling on or off (a board without it takes no notice)
+link.flush()
+time.sleep(0.05)
+link.write(bytes([0xC0 | galaxy]))                                        # which galaxy (the same)
 link.flush()
 time.sleep(0.05)
 link.write(bytes([0xA0 | program]))                                       # the program; the chip restarts
@@ -88,7 +96,9 @@ for line in lines:
     frames.append(number)
     if number > 0 and fields[2:5] != ['20d', '640', '640']:                # 525 lines of 1,600 fast clocks
         bad_timing.append(line)
-    if int(fields[5], 16) & 3:                                             # what the chip itself was given
+    # What the chip itself was given: no freeze, and on the starburst button's pin only the
+    # galaxy's low bit, which the chip takes at reset for a setting.
+    if int(fields[5], 16) & 3 != (galaxy & 1) << 1:
         bad_buttons.append(line)
     board_inputs = int(fields[5], 16)
     if number not in expected:
@@ -105,7 +115,10 @@ missing = sum(1 for a, b in zip(frames, frames[1:]) if b != a + 1)
 print(f"  gaps in the frame numbers: {missing}")
 print(f"  frames with the wrong sync timing: {len(bad_timing)}" + (f"   first: {bad_timing[0]}" if bad_timing else ''))
 print(f"  frames in which the chip was given a button: {len(bad_buttons)}")
-print(f"  the board in the last frame: program {board_inputs >> 5}{' (chosen over the serial port)' if board_inputs & 16 else ' (from the switches)'}")
+print(f"  the board in the last frame: program {board_inputs >> 5}{' (chosen over the serial port)' if board_inputs & 16 else ' (from the switches)'}, galaxy {(board_inputs >> 2) & 3}")
+if (board_inputs >> 2) & 3 != galaxy:
+    print(f"DISTURBED: the board is on galaxy {(board_inputs >> 2) & 3}, not {galaxy}: BTN3 was pressed during the check, or the board did not take the galaxy's byte; run it again")
+    sys.exit(2)
 if not board_inputs & 16:
     # Moving SW1, SW3 or SW2 resets the chip and takes the choice of program back from the serial port.
     print("DISTURBED: a program switch (SW1, SW3, SW2) was moved during the check, or the board did not take the program byte; run it again")

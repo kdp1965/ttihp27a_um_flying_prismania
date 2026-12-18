@@ -11,8 +11,9 @@
 | BTN2 | cycle (`ui_in[5]`): each press turns cycling through the programs on or off (34 seconds each, starting with the one on the switches) and resets the chip.  Off at power-up |
 | SW0, BTN0 | freeze (`ui_in[0]`) |
 | BTN1 | starburst (`ui_in[1]`) |
+| BTN3 | the galaxy (`{ui_in[6], ui_in[1]}` at reset): each press goes to the next of program 7's four galaxies and resets the chip.  Galaxy 0 at power-up.  While the galaxy's number is odd its low bit holds `ui_in[1]` high, as a switch on the demo board would, and the chip does not take BTN1 for the starburst button |
 | RESET | reset |
-| USB serial | 115200 baud.  Out: one line per frame from the frame checker.  In: a byte A0h..A7h chooses program 0..7 in place of the switches and resets the chip (until a program switch moves, or RESET); a break holds freeze and starburst at 0.  A byte B0h or B1h turns cycling off or on, and resets the chip |
+| USB serial | 115200 baud.  Out: one line per frame from the frame checker.  In: a byte A0h..A7h chooses program 0..7 in place of the switches and resets the chip (until a program switch moves, or RESET); a break holds freeze and starburst at 0.  A byte B0h or B1h turns cycling off or on, and resets the chip.  A byte C0h..C3h chooses galaxy 0..3, and resets the chip |
 | LD4 | the clock is locked |
 | LD5 | the chip is in reset |
 | LD6 | freeze |
@@ -40,7 +41,7 @@ segmentation fault there on some builds.
 
 ## The flash
 
-`model/flash_image.py` writes the player's image (7.8 MB: it reaches the last megabyte of the Pmod's 16 MB flash, F65FFFh): each program has
+`model/flash_image.py` writes the player's image (8.0 MB: it reaches the end of the Pmod's 16 MB flash, FF7FFFh): each program has
 its own megabyte ([docs/info.md](../docs/info.md) has the layout and the
 formats).  The board's chip looks for it at `FLASH_BASE`, a parameter
 of the chip's top level that is 0 on the real chip and 800000h here, the upper
@@ -100,7 +101,9 @@ frame:
                                  in (fast) clocks, inputs: all hexadecimal
 
 The inputs, from the left: the program (three bits), whether the host chose
-it, SW3 and SW2, then starburst and freeze as the chip gets them.
+it, the galaxy (two bits), then starburst and freeze as the chip gets them
+(with an odd galaxy the starburst bit is high: the galaxy's low bit is on that
+pin).
 
 The same checker runs in the simulation from the same reset, with a model of
 the flash (`rtl/flash_model.v`) holding the same image, so a good board prints
@@ -108,6 +111,7 @@ the simulation's lines:
 
     make -C fpga/arty_a7 expected PROGRAM=2    # simulate 700 frames: build/expected_p2.txt
     make -C fpga/arty_a7 check PROGRAM=2       # choose program 2, listen for 12 seconds and compare
+    make -C fpga/arty_a7 check PROGRAM=7 GALAXY=3    # the same for one of program 7's four galaxies
     make -C fpga/arty_a7 check_uart            # the serial reporter alone, in simulation
 
 The check resets the Arty through the serial port (its JP2 jumper ties the
@@ -159,3 +163,17 @@ and a starburst.  Cycling from program 6 into the galaxy and from the galaxy
 into program 0 (`make check-cycle PROGRAM=6` and `PROGRAM=7`): 2,706
 consecutive frames each with the sync timing right in every one; the first
 700 frames and the 657 after the change of program, none differing.
+
+2026-12-18, with program 7's four galaxies chosen by `{ui_in[6], ui_in[1]}` at
+reset (11,106 LUTs; Vivado's timing missed by 0.74 ns on six paths) and
+galaxies 1, 2 and 3 on the flash at F40000h, F80000h and FC0000h beside galaxy
+0: program 7 with each of the four galaxies, 700 consecutive frames each (699
+for galaxy 0), none differing from the simulation, whose signatures differ
+from one galaxy to the next in 699 of the 700 frames.  Programs 0, 3 and 6:
+none differing.  Program 0 with the galaxy's low bit held high on the
+starburst button's pin from reset: 700 frames, none differing, and the
+simulation's frames are the ones it gives without the bit (the pin is a
+setting until the next reset).  Cycling with that bit held, from program 6
+into the galaxy and from the galaxy into program 0: the sync timing right in
+every frame; the first 700 frames and the 660 and 659 after the change of
+program, none differing.

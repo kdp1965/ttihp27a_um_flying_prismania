@@ -89,8 +89,10 @@
  *   takes the place on the screen that one of 32 texels square takes in program 3, at twice the
  *   detail: the same 256 words, spent on detail in place of colors.
  *
- * Program 7, a galaxy: the tunnel's lookup with a wall that winds.  All as program 3 or, if the
- * script sets bit 11 of its last twelve, as program 4, but
+ * Program 7, a galaxy: the tunnel's lookup with a wall that winds.  Its megabyte holds four of
+ * them, each in a quarter of it: memory at +000000h, +040000h, +080000h and +0C0000h, and each
+ * one's script 030000h after its memory.  'galaxy_select' says which one plays.  All as program
+ * 3 or, if the script sets bit 11 of its last twelve, as program 4, but
  *   memory   words 0..255: 16 zones of 16 colors, one zone for each half octave of distance
  *            (with program 4's wall a zone's four colors are the first four of its words).
  *   script   the last eleven bits say where the wall has slid to: it does not slide with the
@@ -119,6 +121,7 @@ module fp_player #(
     input  wire        phase,               // 1: the next fast clock edge is one the picture gets too
     input  wire        reset_n,
     input  wire [2:0]  program_select,      // 0: the chip's own show
+    input  wire [1:0]  galaxy_select,       // program 7: which of its megabyte's four galaxies
     input  wire [9:0]  raster_x,            // 0..799, the picture is 0..639
     input  wire [9:0]  raster_y,            // 0..524, the picture is 0..479
     input  wire [14:0] frame_number,        // which picture this is
@@ -168,7 +171,10 @@ module fp_player #(
 
     reg  [1:0]  state;
     reg         streaming;                  // a frame's stream has been asked for since the program began
-    wire [23:0] program_base = FLASH_BASE | {1'b0, program_select, 20'd0};
+    // Where the program's memory contents are in the flash, and 030000h before its script: the
+    // start of its megabyte, or for program 7 of the quarter of it that holds the chosen galaxy.
+    wire [1:0]  quarter      = (program_select == 3'd7) ? galaxy_select : 2'd0;
+    wire [23:0] program_base = FLASH_BASE | {1'b0, program_select, quarter, 18'd0};
 
     // ==============================================================================================
     // Loading

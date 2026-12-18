@@ -6,9 +6,12 @@
  * eight the hit is a starburst toward the viewer.  Shooting stars cross behind it all.
  *
  *   ui_in[0]     freeze: hold the animation still (the picture stays on screen)
- *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit)
+ *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit).
+ *                Also the low bit of the galaxy's number, read at reset (see ui_in[6]): high at
+ *                reset it is a setting and not the button, until the next reset
  *   ui_in[4:2]   program, read at reset: 0 is the show above; 1..7 are read from the flash of a QSPI Pmod
  *   ui_in[5]     cycle, read at reset: play each program for 2,048 frames (34 seconds), then the next
+ *   ui_in[6]     with ui_in[1], read at reset: which of program 7's four galaxies, {ui_in[6], ui_in[1]}
  *   ui_in[7]     clock: low for a 25.175 MHz clock, high for 50.35 MHz (needed for the flash)
  *
  *   uo_out       the Tiny VGA Pmod:  [0] R1  [1] G1  [2] B1  [3] vsync  [4] R0  [5] G0  [6] B0  [7] hsync
@@ -112,6 +115,7 @@ module tt_um_flying_prismania #(
 
     reg [1:0] freeze_sync;
     reg [1:0] starburst_sync;
+    wire      burst_request;                // the starburst button, where it is one (see "The galaxy's number")
 
     always @(posedge pixel_clk) begin
         if (!reset_n) begin
@@ -161,7 +165,7 @@ module tt_um_flying_prismania #(
         .clk           (pixel_clk),
         .rst_n         (reset_n),
         .freeze        (freeze_sync[1]),
-        .burst_request (starburst_sync[1]),
+        .burst_request (burst_request),
         .hsync         (hsync),
         .vsync         (vsync),
         .rgb           (rgb),
@@ -258,8 +262,18 @@ module tt_um_flying_prismania #(
     //
     // Without a flash of ours there is nothing to cycle through, and the chip's own show plays on
     // without a break.  Freeze holds the frame number, and so the change too.
+    //
+    // The galaxy's number.  Program 7's megabyte holds four galaxies, and two more pins, taken at
+    // reset like the program's, say which one plays: the player puts them into its flash
+    // addresses.  One of the two is the starburst button's pin.  A pin that is high at reset is
+    // a setting (a switch, on the demo board), so then it is not a button until the next reset:
+    // the other programs, which the chip may be cycling through, do not get a starburst at
+    // every hit.  And in program 7 it is never one: there the pin belongs to the galaxy.
     reg  [2:0]  program_held;
     reg         cycle_held;
+    reg  [1:0]  galaxy_held;
+
+    assign burst_request = starburst_sync[1] && !galaxy_held[0] && program_held != 3'd7;
 
     wire        cycle_ends = frame_number[CYCLE_BITS-1:0] == {CYCLE_BITS{1'b1}}
                           && raster_y == 10'd524 && raster_x == 10'd636;
@@ -268,6 +282,7 @@ module tt_um_flying_prismania #(
         if (!pin_reset_n) begin
             program_held <= ui_in[4:2];
             cycle_held   <= ui_in[5];
+            galaxy_held  <= {ui_in[6], ui_in[1]};
         end else if (restart_due)
             program_held <= program_held + 3'd1;
 
@@ -283,6 +298,7 @@ module tt_um_flying_prismania #(
         .phase          (phase),
         .reset_n        (reset_n),
         .program_select (program_held),
+        .galaxy_select  (galaxy_held),
         .raster_x       (raster_x),
         .raster_y       (raster_y),
         .frame_number   (frame_number),
@@ -346,6 +362,6 @@ module tt_um_flying_prismania #(
                                  : 8'd0;
 
     // Inputs this design does not use, gathered so the tools do not warn about them.
-    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], ui_in[6], 1'b0};
+    wire _unused = &{ena, uio_in[7:6], uio_in[3], uio_in[0], 1'b0};
 
 endmodule

@@ -4,11 +4,13 @@
 #   make lint                      Verilator lint of the chip and the board's files (Xilinx cells left out)
 #   make flash-image               the player's flash image: build/flash.bin (and .hex for the simulation)
 #   make expected PROGRAM=n        simulate program n with the flash model: build/expected_p<n>.txt
+#                                  (GALAXY=g, 1..3: with that one of program 7's galaxies on the pins: ..._g<g>.txt)
 #   make check_uart                simulate the serial reporter and read its text back
 #   make remote-synth              copy the sources to $(HOST) and synthesize there
 #   make remote-bit                ... and place, route and fetch build/prismania_arty.bit and the reports
 #   make fpga                      load $(BIT) into the Arty with OpenOCD (volatile: a power cycle clears it)
 #   make check PROGRAM=n           choose program n over the serial port and compare the board's frames
+#                                  (GALAXY=g: tell the board that galaxy too)
 #   make check-cycle PROGRAM=n     the same with cycling on: program n, and the one that follows it 34 seconds later
 # On a machine with Vivado on the PATH (source $(SETTINGS) first):
 #   make synth | bit
@@ -24,6 +26,10 @@ SETTINGS   ?= ~/xilinx/Vivado/2024.1/settings64.sh
 REMOTE_DIR ?= projects/tiny-tapeout/ttihp27a_um_flying_prismania
 FLASH_BASE ?= 24'h800000
 PROGRAM    ?= 0
+# Which of program 7's four galaxies: the pins {ui_in[6], ui_in[1]}.  The simulation holds them,
+# and the board is told over the serial port.  A run with another galaxy than 0 has its own file.
+GALAXY     ?= 0
+GALAXY_TAG  = $(if $(filter-out 0,$(GALAXY)),_g$(GALAXY))
 BIT        ?= build/prismania_arty.bit
 PYTHON     ?= ../../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/python
 # The Arty's USB cable is two serial ports: JTAG first, the UART second.
@@ -56,9 +62,9 @@ build/obj_board/Vprismania_board_sim: $(SIM) $(wildcard $(SRC)/*.vh) tb_board.cp
 	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(SRC) -DFP_SRAM_MODEL --top-module prismania_board_sim --Mdir build/obj_board \
 	    $(SIM) tb_board.cpp > build/verilator_board.log 2>&1 || (tail -40 build/verilator_board.log; false)
 
-build/expected_p$(PROGRAM).txt: build/obj_board/Vprismania_board_sim build/flash.hex
-	build/obj_board/Vprismania_board_sim $(FRAMES) $(PROGRAM) build/flash.hex > $@
-expected: build/expected_p$(PROGRAM).txt
+build/expected_p$(PROGRAM)$(GALAXY_TAG).txt: build/obj_board/Vprismania_board_sim build/flash.hex
+	build/obj_board/Vprismania_board_sim $(FRAMES) $(PROGRAM) build/flash.hex $(GALAXY) > $@
+expected: build/expected_p$(PROGRAM)$(GALAXY_TAG).txt
 
 # The serial reporter alone: its text read back the way a receiver reads it.
 check_uart:
@@ -92,11 +98,11 @@ check-cycle:
 	$(MAKE) expected PROGRAM=$(PROGRAM)
 	$(MAKE) expected PROGRAM=$(NEXT_PROGRAM)
 	@test -n "$(PORT)" || { echo "no /dev/cu.usbserial-* port: is the Arty plugged in? (or PORT=...)"; exit 1; }
-	$(PYTHON) check_board.py $(PORT) 45 $(PROGRAM) cycle
+	$(PYTHON) check_board.py $(PORT) 45 $(PROGRAM) cycle galaxy=$(GALAXY)
 
-check: build/expected_p$(PROGRAM).txt
+check: build/expected_p$(PROGRAM)$(GALAXY_TAG).txt
 	@test -n "$(PORT)" || { echo "no /dev/cu.usbserial-* port: is the Arty plugged in? (or PORT=...)"; exit 1; }
-	$(PYTHON) check_board.py $(PORT) $(SECONDS) $(PROGRAM)
+	$(PYTHON) check_board.py $(PORT) $(SECONDS) $(PROGRAM) galaxy=$(GALAXY)
 
 clean:
 	rm -rf build .Xil vivado*.jou vivado*.log
