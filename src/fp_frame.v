@@ -295,6 +295,17 @@ module fp_frame (
     // which drawing programs know), six bits a channel; as in PICO-8, color 0 is "nothing here".
     // That leaves PICO-8 no black to paint with, so one color is changed: 5, its dark gray
     // (#5f574f), is black here.
+    //
+    // Where this is called, the texel is not handed over as it comes from its register: it is
+    // ANDed with the condition under which the color is used at all ('texel_if' below).  That
+    // changes nothing in the picture, and it saves flops.  Yosys makes a ROM of a table of
+    // constants (memory_bmux2rom, or proc_rom for a case), and where the ROM's address comes
+    // straight from a register it moves the register to the ROM's outputs (memory_dff): 17
+    // flops in place of 4, for each of the three uses.  With a gate between, it leaves them be.
+    function automatic [3:0] texel_if(input [3:0] texel, input used);
+        texel_if = texel & {4{used}};
+    endfunction
+
     function automatic [17:0] body_color(input [3:0] texel);
         begin
             case (texel)
@@ -461,7 +472,7 @@ module fp_frame (
     // just black: a dim pixel in front of a bright cloud of the sky would be a dark mark on it.)
     wire        backdrop_faint = {backdrop[17:15], backdrop[11:9], backdrop[5:3]} == 9'd0;
     wire        backdrop_shown = backdrop_on && !(backdrop_open && backdrop_faint);
-    wire [17:0] background   = fixed_colors   ? (picture_here ? body_color(backdrop[3:0]) : own_sky)
+    wire [17:0] background   = fixed_colors   ? (picture_here ? body_color(texel_if(backdrop[3:0], fixed_colors)) : own_sky)
                              : backdrop_shown ? backdrop
                              :                  own_sky;
 
@@ -477,8 +488,8 @@ module fp_frame (
     wire        near_body    = sprites_on && near_sprite_texel   != 4'd0;
     wire        middle_there = middle_opaque || middle_body;
     wire        near_there   = near_opaque   || near_body;
-    wire [17:0] middle_color = middle_body ? body_color(middle_sprite_texel) : middle_paint;
-    wire [17:0] near_color   = near_body   ? body_color(near_sprite_texel)   : near_paint;
+    wire [17:0] middle_color = middle_body ? body_color(texel_if(middle_sprite_texel, sprites_on)) : middle_paint;
+    wire [17:0] near_color   = near_body   ? body_color(texel_if(near_sprite_texel,   sprites_on)) : near_paint;
 
     // (A player's script can leave the prisms out: then each plane is passed over, glints and all.)
     wire [17:0] over_far   = add_color(far_opaque   ? veiled       : background, far_light);
