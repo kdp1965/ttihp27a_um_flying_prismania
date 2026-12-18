@@ -101,7 +101,9 @@ frame:
                                  in (fast) clocks, inputs: all hexadecimal
 
 The inputs, from the left: the program (three bits), whether the host chose
-it, SW3 and SW2, then starburst and freeze as the chip gets them.
+it, the galaxy (two bits), then starburst and freeze as the chip gets them
+(with an odd galaxy the starburst bit is high: the galaxy's low bit is on that
+pin).
 
 The same checker runs in the simulation from the same reset, with a model of
 the flash (`rtl/flash_model.v`) holding the same image, so a good board prints
@@ -109,6 +111,7 @@ the simulation's lines:
 
     make -C fpga/arty_a7 expected PROGRAM=2    # simulate 700 frames: build/expected_p2.txt
     make -C fpga/arty_a7 check PROGRAM=2       # choose program 2, listen for 12 seconds and compare
+    make -C fpga/arty_a7 check PROGRAM=7 GALAXY=3    # the same for one of program 7's four galaxies
     make -C fpga/arty_a7 check_uart            # the serial reporter alone, in simulation
 
 The check resets the Arty through the serial port (its JP2 jumper ties the
@@ -160,3 +163,17 @@ and a starburst.  Cycling from program 6 into the galaxy and from the galaxy
 into program 0 (`make check-cycle PROGRAM=6` and `PROGRAM=7`): 2,706
 consecutive frames each with the sync timing right in every one; the first
 700 frames and the 657 after the change of program, none differing.
+
+2026-12-18, with program 7's four galaxies chosen by `{ui_in[6], ui_in[1]}` at
+reset (11,106 LUTs; Vivado's timing missed by 0.74 ns on six paths) and
+galaxies 1, 2 and 3 on the flash at F40000h, F80000h and FC0000h beside galaxy
+0: program 7 with each of the four galaxies, 700 consecutive frames each (699
+for galaxy 0), none differing from the simulation, whose signatures differ
+from one galaxy to the next in 699 of the 700 frames.  Programs 0, 3 and 6:
+none differing.  Program 0 with the galaxy's low bit held high on the
+starburst button's pin from reset: 700 frames, none differing, and the
+simulation's frames are the ones it gives without the bit (the pin is a
+setting until the next reset).  Cycling with that bit held, from program 6
+into the galaxy and from the galaxy into program 0: the sync timing right in
+every frame; the first 700 frames and the 660 and 659 after the change of
+program, none differing.
