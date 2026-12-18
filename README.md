@@ -35,7 +35,7 @@ flash, so it shows program 0.)
 | `docs/build_datasheet.py` | Builds this project's pages of the datasheet as a PDF, the way the shuttle does (pandoc, Typst, the tools' template), to see how `docs/info.md` lays out: `python docs/build_datasheet.py out/datasheet.pdf`. |
 | [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
 | `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
-| `local_build/` | The layout that is submitted: the `final/` directory of harden run w18 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here. |
+| `local_build/` | The layout that is submitted: the `final/` directory of harden run w19 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here. |
 
 ## Pins
 
