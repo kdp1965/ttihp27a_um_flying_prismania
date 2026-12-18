@@ -16,6 +16,8 @@ module fp_core (
     input  wire [14:0] frame,               // counts frames, wraps at 32768
     input  wire        backdrop_on,         // the player's picture replaces sky and stars
     input  wire [17:0] backdrop,            // ... its color, two clocks after its position
+    input  wire        backdrop_open,       // ... and, for a galaxy, that the sky shows where it is faint
+    input  wire        tilt,                // the player's script tilts the view
     input  wire        planes_off,          // the player's script leaves the prisms out
     input  wire        light_off,           // ... or the events' light
     input  wire        script_on,           // the player directs the show: the sequencer's random number is the script's
@@ -151,6 +153,8 @@ module fp_core (
         .frame             (frame),
         .backdrop_on       (backdrop_on),
         .backdrop          (backdrop),
+        .backdrop_open     (backdrop_open),
+        .tilt              (tilt),
         .planes_off        (planes_off),
         .light_off         (light_off),
         .sprites_on        (sprites_on),

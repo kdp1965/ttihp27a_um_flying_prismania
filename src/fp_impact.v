@@ -48,6 +48,7 @@ module fp_impact #(
     input  wire [8:0]  pixel_y,
     input  wire [9:0]  late_x,              // the same pixel two clocks later, when its light comes out
     input  wire [8:0]  late_y,
+    input  wire        tilt,                // the view from a slant: the converter is given twice the vertical distance
     // ---- per-frame setup
     input  wire [9:0]  center_x,            // the struck prism
     input  wire [8:0]  center_y,
@@ -122,7 +123,10 @@ module fp_impact #(
     fp_polar polar (
         .clk    (clk),
         .dx     (early_dx[10:0]),
-        .dy     (early_dy[10:0]),
+        // Tilted, a circle about the center comes out an ellipse half as tall as it is wide.
+        // (The line is nine bits here and the center's is under 480, so twice the distance
+        // still fits the converter's eleven.  The flares below go by dx and dy and stay round.)
+        .dy     (tilt ? {early_dy[9:0], 1'b0} : early_dy[10:0]),
         .radius (radius),
         .theta  (theta)
     );
@@ -621,7 +625,11 @@ module fp_impact #(
     wire [29:0] total_3  = add_term(total_2,  at_level(C_477CFF, glow0_now));
     wire [29:0] total_4  = add_term(total_3,  at_level(C_FFBEF7, glow1_now));
     wire [29:0] total_5  = add_term(total_4,  at_level(burst_glow_inner ? C_7ECAFF : C_F281CB, burst_glow_now));
-    wire [29:0] total_6  = add_term(total_5,  at_level(spectrum(spark_bin[2:0]), spark_color_level));
+    // (The sparks' color: its place in the spectrum is ANDed with 'spark_on', without which the
+    // level is OFF and the color is not looked at.  The place comes straight from the polar
+    // converter's register, and a table of constants addressed straight from a register has
+    // that register moved to its 18 outputs by Yosys: see body_color() in fp_frame.v.)
+    wire [29:0] total_6  = add_term(total_5,  at_level(spectrum(spark_bin[2:0] & {3{spark_on}}), spark_color_level));
     wire [29:0] total_7  = add_term(total_6,  at_level(spectrum(spoke_tint[2:0]), spoke_color_level[3:0]));
     wire [29:0] total_8  = add_term(total_7,  at_level(spectrum(spoke_tint[5:3]), spoke_color_level[7:4]));
     wire [29:0] total_9  = add_term(total_8,  at_level(spectrum(ring), ring_color_level));

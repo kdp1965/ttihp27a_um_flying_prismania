@@ -134,6 +134,8 @@ module tt_um_flying_prismania #(
     wire [9:0]  raster_y;
     wire        backdrop_on;                // the player's picture replaces sky and stars
     wire [17:0] backdrop;
+    wire        backdrop_open;              // a galaxy: the sky shows where the backdrop is faint
+    wire        tilt;                       // the player's script tilts the view
     wire        planes_off;                 // the player's script leaves the prisms out
     wire        light_off;                  // ... or the events' light
     wire        script_on;                  // the player's script directs the sequencer
@@ -167,6 +169,8 @@ module tt_um_flying_prismania #(
         .raster_y      (raster_y),
         .backdrop_on      (backdrop_on),
         .backdrop         (backdrop),
+        .backdrop_open    (backdrop_open),
+        .tilt             (tilt),
         .planes_off       (planes_off),
         .light_off        (light_off),
         .script_on        (script_on),
@@ -292,6 +296,8 @@ module tt_um_flying_prismania #(
         .flash_take     (flash_take),
         .backdrop_on      (backdrop_on),
         .backdrop         (backdrop),
+        .backdrop_open    (backdrop_open),
+        .tilt             (tilt),
         .planes_off       (planes_off),
         .light_off        (light_off),
         .script_on        (script_on),

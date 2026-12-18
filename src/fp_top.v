@@ -34,6 +34,8 @@ module fp_top (
     output wire [9:0] raster_y,
     input  wire        backdrop_on,        // the player's picture replaces sky and stars
     input  wire [17:0] backdrop,           // ... its color, two clocks after the raster position it belongs to
+    input  wire        backdrop_open,      // ... and, for a galaxy, that the sky shows where it is faint
+    input  wire        tilt,               // the player's script tilts the view (see fp_impact.v)
     input  wire        planes_off,         // the player's script leaves the prisms out
     input  wire        light_off,          // ... or the events' light
     input  wire        script_on,          // the player directs the show (see fp_sequencer.v)
@@ -104,6 +106,8 @@ module fp_top (
         .frame         (frame),
         .backdrop_on   (backdrop_on),
         .backdrop      (backdrop),
+        .backdrop_open (backdrop_open),
+        .tilt          (tilt),
         .planes_off    (planes_off),
         .light_off     (light_off),
         .script_on        (script_on),

@@ -1,12 +1,14 @@
 #!/bin/sh
 # load_bodies.sh : put the birds' bodies as they are in model/sprites/bodies.txt (program 5) and
 # bodies6.txt (program 6) onto the board, and the picture behind program 6's birds (backdrop6.png).
+# And the galaxy (program 7) as model/flash_image.py makes it: its colors and wall, and its script.
 #
 # A sprite program's megabyte of the Pmod's flash holds its bodies (the first 2 KB), the picture
 # that goes behind its birds if it has one (from +800h), and its script.  This builds the flash
-# image from the model, and if a part of program 5's or 6's differs from what this script last
+# image from the model, and if a part of program 5's, 6's or 7's differs from what this script last
 # wrote, writes that part and starts the board again.  Nothing else on the flash is touched, and
-# the board's bitstream is the one already built (build/prismania_arty.bit): bodies and pictures are data.
+# the board's bitstream is the one already built (build/prismania_arty.bit): bodies, pictures, the
+# galaxy's wall and colors, and the scripts are data.
 #
 # The flash is written through the PRISM project's bitstream and its Ethernet tool, which is how
 # the whole image got there (README.md): the board shows nothing for about half a minute.
@@ -26,14 +28,17 @@ make flash-image
 # megabyte's first 64 KB block, with the first rows of the first picture after it; the rest of
 # that picture in the next two blocks; the script at +30000h.  (A second to fourth picture, at
 # +40800h and on, is not looked at here.)  A part that is all zeros has nothing in it and is
-# left alone: a program with no picture.
+# left alone: a program with no picture.  Program 7, the galaxy, is at 700000h: its memory (16
+# zones of colors and the wall) in the first block, its script at +30000h, and no picture.
 $PYTHON - "$BASE" <<'PY'
 import pathlib, sys
 image = pathlib.Path("build/flash.bin").read_bytes()
 base = int(sys.argv[1], 16)
 todo = []
-for program in (5, 6):
-    for what, offset, length in (("bodies", 0, 0x10000), ("picture", 0x10000, 0x20000), ("script", 0x30000, 0x8000)):
+flock = (("bodies", 0, 0x10000), ("picture", 0x10000, 0x20000), ("script", 0x30000, 0x8000))
+parts = {5: flock, 6: flock, 7: (("galaxy", 0, 0x10000), ("script", 0x30000, 0x8000))}
+for program in sorted(parts):
+    for what, offset, length in parts[program]:
         name, start = f"p{program}_{what}", program * 0x100000 + offset
         part = image[start:start + length]
         kept = pathlib.Path(f"build/on_board_{name}.bin")
@@ -43,16 +48,29 @@ for program in (5, 6):
             pathlib.Path(f"build/to_write_{name}.bin").write_bytes(part)
             todo.append(f"{name} {base + start:06x}")
 pathlib.Path("build/to_write_bodies.txt").write_text("\n".join(todo) + ("\n" if todo else ""))
-print("to write:", ", ".join(todo) if todo else "nothing (the board has these bodies, pictures and scripts already)")
+print("to write:", ", ".join(todo) if todo else "nothing (the board has these bodies, pictures, galaxy and scripts already)")
 PY
 if [ ! -s build/to_write_bodies.txt ]; then exit 0; fi
 
+# A part is recorded as on the board only when its write has succeeded: with the board unplugged
+# or off the network nothing is written, and the next run has to try again.
 here=$(pwd)
-(cd "$PRISM" && openocd -f arty_openocd.cfg -f cpld/xilinx-xc7.cfg -c "init; pld load 0 bitstreams/prism_arty_rewind60c.bit; shutdown" 2>&1 | tail -1)
+if ! (cd "$PRISM" && openocd -f arty_openocd.cfg -f cpld/xilinx-xc7.cfg -c "init; pld load 0 bitstreams/prism_arty_rewind60c.bit; shutdown" > "$here/build/load_writer.log" 2>&1); then
+    tail -3 build/load_writer.log
+    echo "The board did not take the flash writer's bitstream (is its USB cable in?): nothing was written."
+    exit 1
+fi
+tail -1 build/load_writer.log
 sleep 3
 while read -r name address; do
-    (cd "$PRISM" && python3 prism_eth.py flash write "$here/build/to_write_$name.bin" "$address" 2>&1 | tail -2)
-    mv "build/to_write_$name.bin" "build/on_board_$name.bin"
+    if (cd "$PRISM" && python3 prism_eth.py flash write "$here/build/to_write_$name.bin" "$address" > "$here/build/flash_write.log" 2>&1); then
+        tail -2 build/flash_write.log
+        mv "build/to_write_$name.bin" "build/on_board_$name.bin"
+    else
+        tail -2 build/flash_write.log
+        echo "Writing $name at $address failed (is the board on the network?): it is not recorded as written.  Run this again."
+        exit 1
+    fi
 done < build/to_write_bodies.txt
 make fpga 2>&1 | tail -1
-echo "The board is running again.  Program 5 is SW1 and SW2 up; program 6 is SW1 and SW3 up."
+echo "The board is running again.  Program 5 is SW1 and SW2 up; program 6 is SW1 and SW3 up; program 7 is all three up."

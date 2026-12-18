@@ -26,6 +26,13 @@ Program 2 is a directed show: a script of eight bytes for each of 4,096 frames a
 the sequencer follows in place of its dice (fireworks(), below), and up to four pictures, at
 p00800h, p40800h, p80800h and pC0800h.  Its memory holds up to 32 sets of 16 colors; the script
 says, frame by frame, which picture and which set.  That is how it changes scene and fades.
+
+Program 6 is a second flock with bodies (sprites/bodies6.txt), over a picture in the bodies'
+fixed colors (sprites/backdrop6.png).
+
+Program 7 is a galaxy: the tunnel's lookup with a wall that winds (galaxy_fine_wall(), or
+galaxy_wall()), 16 zones of colors by distance (galaxy_colors()), and a script that slides and
+turns it and tilts the view (tunnel_show(galaxy=True)).
 """
 import pathlib
 import sys
@@ -153,9 +160,10 @@ def scenes(other=False):
     """Program 2's pictures and its memory: for each scene eight sets of its 16 colors, from full
     brightness to black.  Sets 0..7 are the city's, 8..15 Paris's.
 
-    With 'other' it is program 7's, the second directed show: the same two pictures the other way
-    about, so that the one script (fireworks(), which names pictures and sets by number) gives
-    fireworks over Paris and then a shower of shooting stars over the city."""
+    With 'other' the two pictures are the other way about, so that the one script (fireworks(),
+    which names pictures and sets by number) gives fireworks over Paris and then a shower of
+    shooting stars over the city.  (No program on the flash is that show now: it was program 7
+    before the galaxy.)"""
     city, city_palette = skyline()
     tower, tower_palette = paris()
     pictures = [(tower, tower_palette), (city, city_palette)] if other else [(city, city_palette), (tower, tower_palette)]
@@ -165,7 +173,7 @@ def scenes(other=False):
 
 def scene_colors(picture, colors, other=False):
     """A scene as the chip shows it: picture 'picture' in the set of colors 'colors' (of program 2,
-    or with 'other' of program 7)."""
+    or with 'other' of the same show with its pictures the other way about)."""
     pictures, sets = scenes(other)
     return sets[colors][pictures[picture]]
 
@@ -367,14 +375,19 @@ def script_bytes(blocks):
         nibbles 0..3     the number the sequencer uses in place of its random one
         nibble  4        flags: bit 0 the light's center is the script's, bit 1 the prisms are left out,
                          bit 2 the events' light is left out, bit 3 the shooting stars fly at half speed
-        nibbles 5..9     the center: x in ten bits, y in nine, a spare bit
+        nibbles 5..9     the center: x in ten bits, y in nine, and the tilt (the view from a slant: the
+                         polar converter is given twice the vertical distance)
         nibbles 10..12   program 3: the tunnel's turn, in 4096ths of a turn
                          program 2: the set of colors in the top five bits, the picture in the next two
         nibbles 13..15   program 3: a pair of bolts fired down the tunnel (bit 11 there, bits 10..4 how
-                         far they have got, bits 3..0 how far to either side of straight down)"""
+                         far they have got, bits 3..0 how far to either side of straight down)
+                         program 7: bits 10..0 where the galaxy's wall has slid to, in log units; bit 11
+                         its wall's format (set: the finer wall in four colors)
+
+    A block is (number, flags, x, y, field), then if it has them the last twelve bits, then the tilt."""
     data = bytearray()
     for number, flags, x, y, field, *more in blocks:
-        center, bolt = (x << 10) | (y << 1), (more[0] if more else 0)
+        center, bolt = (x << 10) | (y << 1) | (more[1] if len(more) > 1 else 0), (more[0] if more else 0)
         data += number.to_bytes(2, "big")
         data += bytes([(flags << 4) | (center >> 16), (center >> 8) & 255, center & 255,
                        (field >> 4) & 255, ((field & 15) << 4) | (bolt >> 8), bolt & 255])
@@ -534,6 +547,125 @@ def fine_tunnel_memory():
     return words
 
 
+GALAXY_FINE = True          # which of its two walls the galaxy on the flash has: the finer one (four arms)
+
+
+def galaxy_fine_wall():
+    """Program 7's wall in the finer format, 64 rows along by 64 texels around, 2 bits a texel:
+    one arm of a spiral.
+
+    A texel is half the size both ways (program 4's format), and has four kinds: 0 nothing, 1
+    the arm's skirt, 2 the arm, 3 its ridge.  Each row is the row before moved two texels
+    around, 128 texels in the wall's 64 rows, so the wall joins up with itself and the arm goes
+    a quarter of a turn around for every octave out, as the 16-color wall's does.  Here the 64
+    texels are a quarter of a turn: the galaxy has four arms."""
+    across = [0] * 24 + [1] * 9 + [2] * 11 + [3] * 9 + [2] * 3 + [0] * 4 + [1] * 2 + [0] * 2
+    assert len(across) == 64
+    wall = np.array([np.roll(across, 2 * row) for row in range(64)], dtype=np.int64)
+    random = np.random.default_rng(7)
+    for _ in range(70):                                         # bright knots along the arm, and gaps in it
+        row = int(random.integers(64))
+        wall[row, (int(random.integers(28, 54)) + 2 * row) % 64] = random.choice([3, 3, 3, 1])
+    return wall
+
+
+FINE_KINDS = (0, 2, 5, 8)   # the finer wall's four kinds have the colors of these kinds of the 16-color wall
+
+
+def galaxy_wall():
+    """Program 7's wall, 32 rows along by 64 texels around, 4 bits a texel: one arm of a spiral.
+
+    Each row is the row before moved two texels around, 64 texels in the wall's 32 rows, so the
+    wall joins up with itself and the arm is a logarithmic spiral: it goes a quarter of a turn
+    around for every octave out.  The 64 texels are half a turn, so the galaxy has two arms.
+
+    The texels' numbers are kinds, and what color a kind has depends on how far out it is
+    (galaxy_colors()):
+
+        0         nothing: between the arms
+        1 to 8    across the arm, from its faint trailing skirt up to its ridge
+        9 to 11   young stars: pale blue, blue, dim blue
+        13, 14    a glowing cloud, a bright knot
+        15        the faintest edge of the skirt"""
+    across = [0] * 20 + [15, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 7, 6, 5, 3, 0, 0, 0, 3, 2, 1] + [0] * 11
+    assert len(across) == 64
+    wall = np.array([np.roll(across, 2 * row) for row in range(32)], dtype=np.int64)
+    random = np.random.default_rng(7)
+    for _ in range(22):                                         # knots and clouds along the arm
+        row = int(random.integers(32))
+        wall[row, (int(random.integers(30, 46)) + 2 * row) % 64] = random.choice([14, 13, 9, 9, 10, 10])
+    for _ in range(10):                                         # stray young stars trailing it
+        row = int(random.integers(32))
+        wall[row, (int(random.integers(8, 28)) + 2 * row) % 64] = random.choice([11, 10, 2])
+    return wall
+
+
+DISK_BRIGHTNESS = [1.0, .82, .62, .45, .32]      # the disk's zones, 11 to 15, from the bulge outward
+
+
+def galaxy_colors():
+    """Program 7's colors: 16 zones of 16, zone z for log distances 64 z to 64 z + 63 (half an
+    octave each: zone z begins at a radius of 2 ^ (z / 2) pixels).
+
+        zones 0 to 6    radius under 11: black.  The black hole.
+        zone 7          11 to 16: white.  The ring of light around it.
+        zones 8 to 10   16 to 45: the bulge.  The arm's colors washed toward a warm white, and a
+                        glow between the arms that fades outward.
+        zones 11 to 15  45 to 256: the disk.  The arm's own colors, dimmer and a little bluer
+                        with every zone.
+
+    The chip does not draw a color of the disk that is faint (red, green and blue all under 8):
+    the sky and the stars show there.  So between the arms, which is black, and more and more
+    of the arm's skirt as the disk dims outward: the arms taper."""
+    arm = [(0, 0, 0), (10, 6, 16), (18, 11, 22), (28, 18, 24), (38, 26, 24), (48, 36, 28), (56, 46, 34), (63, 58, 44),
+           (63, 63, 58), (40, 52, 63), (22, 36, 63), (12, 18, 44), (0, 0, 0), (63, 30, 46), (63, 63, 63), (6, 4, 10)]
+    #         washed toward     by   glow between the arms
+    bulge = {8:  ((63, 62, 50), .80, (63, 56, 38)),
+             9:  ((63, 56, 36), .55, (46, 34, 18)),
+             10: ((60, 48, 30), .25, (20, 13, 8))}
+    zones = []
+    for z in range(16):
+        if z < 7:
+            zones.append([(0, 0, 0)] * 16)
+        elif z == 7:
+            zones.append([(63, 63, 63)] * 16)
+        elif z in bulge:
+            toward, by, glow = bulge[z]
+            washed = [tuple(int(round(c + (t - c) * by)) for c, t in zip(color, toward)) for color in arm]
+            zones.append([glow if k in (0, 12) else washed[k] for k in range(16)])
+        else:
+            out = z - 11
+            bright = DISK_BRIGHTNESS[out]
+            zones.append([(0, 0, 0) if k in (0, 12) else
+                          (int(round(r * bright * (1 - .06 * out))), int(round(g * bright)), min(63, int(round(b * bright * (1 + .08 * out)))))
+                          for k, (r, g, b) in enumerate(arm)])
+    return zones
+
+
+def galaxy_memory(fine=GALAXY_FINE):
+    """Program 7's memory: 16 zones of 16 colors in words 0..255 (zone z's color k is word
+    16 z + k), and the wall in words 256..511, laid out as program 3's is.
+
+    With 'fine' it is the finer wall, laid out as program 4's is, and a zone has four colors,
+    in its first four words (FINE_KINDS says which of the sixteen they are).  The script has to
+    say which format the memory holds: tunnel_show(galaxy=True, fine=...)."""
+    words = [0] * 512
+    for z, zone in enumerate(galaxy_colors()):
+        for k, (r, g, b) in enumerate([zone[kind] for kind in FINE_KINDS] if fine else zone):
+            words[16 * z + k] = (r << 12) | (g << 6) | b
+    if fine:
+        wall = galaxy_fine_wall()
+        for row in range(64):
+            for k in range(4):
+                words[256 + row * 4 + k] = int(sum(int(wall[row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
+    else:
+        wall = galaxy_wall()
+        for row in range(32):
+            for k in range(8):
+                words[256 + row * 8 + k] = int(sum(int(wall[row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
+    return words
+
+
 SPRITE_KINDS = ".123456789abcdef"    # a body's characters: nothing, and the fifteen colors as hexadecimal digits
 
 
@@ -615,7 +747,7 @@ def second_flock_memory():
     return sprite_memory(sprite_sheet("bodies6"))
 
 
-def tunnel_show():
+def tunnel_show(galaxy=False, fine=GALAXY_FINE):
     """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
     tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
     events play at its far end; one in three is a starburst.  No prisms.  Every two and a
@@ -627,6 +759,14 @@ def tunnel_show():
     the room left requires (a starburst lasts 32 frames longer).  The last pair of bolts is one
     that has time to reach the far end before the script does.
 
+    With 'galaxy' it is program 7's script: the same events, at the middle of a galaxy (see below).
+    There the middle is a black hole, and what falls into one does not come out: of every three
+    events two are swallowed.  Their ray comes in, and from the frame it arrives the script
+    leaves the events' light out (flag 2) until the next event, so there is no fan of colors
+    and there are no sparks.  The third is a starburst, and is shown: the black hole flares.
+    'fine' is the galaxy's wall format, which every row of its script names (bit 11 of the last
+    twelve): it has to be the one galaxy_memory() was made in.
+
     Returns the script, and the setup for every frame of a run that follows it."""
     machine = prismania.Sequencer()
     state = 0x70AA31
@@ -635,9 +775,16 @@ def tunnel_show():
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF
         return (state >> 12) % n
     blocks, setups, event, turn = [], [], -1, 0
+    swallowed = False                                   # the galaxy: nothing comes out of the event now playing
     for k in range(SCRIPT_FRAMES):
         s = machine.s
         setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
+        # A row's flags hold through the frame after it, so the row before this one says whether
+        # this frame's light is left out: it is if the ray of a swallowed event has arrived
+        # (the event's age counts up from 0 at the hit; before it, while the ray flies, it is negative).
+        if galaxy and k > 0 and swallowed and s["age"] >= 0:
+            before = blocks[k - 1]
+            blocks[k - 1] = before[:1] + (before[1] | 4,) + before[2:]
         number = 0xFC00 | rand(1024)
         if s["phase"] == machine.CHOOSE_A:
             # One in three is a starburst (never the first after reset, which cannot be), unless
@@ -649,6 +796,7 @@ def tunnel_show():
             fits = {kind: any(can_fill(left - own, 144, 207) for own in range(176 if kind else 144, (207 if kind else 175) + 1)) for kind in (False, True)}
             if not fits[burst] and fits[not burst] and k > 0:
                 burst = not burst
+            swallowed = not burst
             number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (0 if burst else 1 + rand(7))
         elif s["phase"] == machine.CHOOSE_B:
             number = 0x8000 | rand(0x8000)
@@ -672,7 +820,21 @@ def tunnel_show():
         since = k % 150
         in_time = k - since + 124 <= SCRIPT_FRAMES                      # this pair is gone before the script ends
         bolt = (1 << 11) | ((78 - since // 2) << 4) | 9 if since < 124 and in_time else 0
-        blocks.append((number, 3, x, y, turn, bolt))
+        if galaxy:
+            # The galaxy drifts a little about the middle of the screen, seen from a slant.
+            x = 320 + int(round(36 * np.sin(2 * np.pi * k / 2048)))
+            y = 240 + int(round(20 * np.sin(2 * np.pi * k / 1024)))
+            # Its wall slides inward half a log unit a frame: what is on an arm falls toward the
+            # middle, an octave nearer every 256 frames.  On this wall a slide of one log unit
+            # is the same as a turn of 8 angle units, so the slide alone would turn the arms 4
+            # units a frame one way; the turn of 6 a frame the other way leaves them going
+            # around at 2 a frame, a turn in 34 seconds, with their outer ends trailing.  Both
+            # come back to where they began in the script's 4,096 frames.
+            turn = (6 * k) & 4095
+            slid = (-(k >> 1)) & 2047
+            blocks.append((number, 3, x, y, turn, slid | (0x800 if fine else 0), 1))
+        else:
+            blocks.append((number, 3, x, y, turn, bolt))
         machine.tick(k % prismania.PERIOD, script=(number, (x, y)))
     assert machine.s["phase"] == machine.CHOOSE_A and machine.s["age"] == 255, "the script's last event does not end with the script"
     return blocks, setups
@@ -773,8 +935,9 @@ def program_tunnel(words, blocks, pictures=()):
     return bytes(data)
 
 
-def image():
-    """The whole flash image, and for the checks what the programs' picture is as colors."""
+def image(galaxy_fine=GALAXY_FINE):
+    """The whole flash image, and for the checks what the programs' picture is as colors.
+    'galaxy_fine' is the format of program 7's wall (the checks try both)."""
     indices, palette = skyline()
     data = bytearray(MAGIC)
     data += bytes(0x100000 - len(data))
@@ -790,7 +953,7 @@ def image():
     data += bytes(0x600000 - len(data))
     data += program_tunnel(second_flock_memory(), second_flock_show()[0], second_flock_pictures())   # program 6: the second flock, over a picture
     data += bytes(0x700000 - len(data))
-    data += program_directed(*scenes(other=True), fireworks()[0])       # program 7: the second directed show
+    data += program_tunnel(galaxy_memory(galaxy_fine), tunnel_show(galaxy=True, fine=galaxy_fine)[0])    # program 7: the galaxy
     return bytes(data), palette[indices]
 
 

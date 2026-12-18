@@ -16,7 +16,7 @@ and a 512 x 32 bit memory on the chip.
 | 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. | ![The logo tunnel](docs/screenshot_tunnel_logo.png) |
 | 5 | "Fly anything": bodies from the flash between the prisms' wings, four of 32 x 32 texels in 15 fixed colors, through a shower of shooting stars. | ![The winged flock](docs/screenshot_bodies.png) |
 | 6 | A second flock: four more bodies, over a picture from the flash in the same 15 colors, with the chip's own stars where the picture is see-through. | ![The second flock at dusk](docs/screenshot_flock.png) |
-| 7 | A second directed show: fireworks over Paris, then the shower over the city. | |
+| 7 | A spiral galaxy turning around a black hole, seen from a slant in the chip's own sky. | ![The galaxy](docs/screenshot_galaxy.png) |
 
 (The pictures are the model's, which is pixel for pixel what the chip puts out.)
 
@@ -35,7 +35,7 @@ flash, so it shows program 0.)
 | `docs/build_datasheet.py` | Builds this project's pages of the datasheet as a PDF, the way the shuttle does (pandoc, Typst, the tools' template), to see how `docs/info.md` lays out: `python docs/build_datasheet.py out/datasheet.pdf`. |
 | [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
 | `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
-| `local_build/` | The layout that is submitted: the `final/` directory of harden run w15 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here. |
+| `local_build/` | The layout that is submitted: the `final/` directory of harden run w18 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here. |
 
 ## Pins
 
