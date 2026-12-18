@@ -325,8 +325,9 @@
   "//": "everything after it was another draw: GRT 59.9% (56.4% here), 33,241 violations after the router's first",
   "//": "pass (28,918), and a pass took six times as long on the runner's 4 threads (22 minutes against 3:36).  It",
   "//": "was at 5 violations, about 60 passes in, when GitHub's six hours ran out.  So the layout is committed:",
-  "//": "local_build/ is w15's final/ directory, and .github/workflows/gds.yaml publishes it (custom_gds) for the",
-  "//": "precheck, the gate-level test and the viewer.  A new run is submitted by copying its final/ there.",
+  "//": "local_build/ is the submitted run's final/ directory (w15's then; w18's, with the galaxy, since 2026-12-18),",
+  "//": "and .github/workflows/gds.yaml publishes it (custom_gds) for the precheck, the gate-level test and the",
+  "//": "viewer.  A new run is submitted by copying its final/ there.",
   "meta": {
     "version": 1,
     "flow": "SramClassic",
