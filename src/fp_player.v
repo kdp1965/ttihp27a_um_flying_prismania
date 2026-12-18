@@ -193,9 +193,9 @@ module fp_player #(
     // Between the last line of a frame and the read of the next frame's picture, the same flash
     // reader fetches the frame's script block: sixteen nibbles, shifted into one register.
 
-    wire        tunnel_fine   = program_select == 3'd4;       // the tunnel with the 64 x 64 wall in four colors
+    wire        fine_program  = program_select == 3'd4;       // the tunnel with the 64 x 64 wall in four colors
     wire        galaxy        = program_select == 3'd7;       // the tunnel's lookup as a galaxy (see "The galaxy" below)
-    wire        tunnel        = program_select == 3'd3 || tunnel_fine || galaxy;
+    wire        tunnel        = program_select == 3'd3 || fine_program || galaxy;
     wire        sprites       = program_select == 3'd5 || program_select == 3'd6;     // bodies between the prisms' wings
     wire        directed      = program_select == 3'd2;       // pictures, sets of colors, a script
     wire        scripted      = directed || tunnel || sprites;
@@ -217,7 +217,11 @@ module fp_player #(
     wire [1:0]  scene_picture = script_block[18:17];      // ... and which picture (programs 5 and 6 too)
     wire        sprite_picture = sprites && script_block[16];             // programs 5 and 6: a picture is behind the birds
     wire        pictured      = program_select == 3'd1 || directed || sprite_picture;     // a stream is read as the frame is drawn
-    wire        bolts_on      = script_block[11];         // programs 3 and 4: a pair of bolts is in flight ...
+    // Bit 11 of the row.  For the tunnels (programs 3 and 4): a pair of bolts is in flight.  The
+    // galaxy has no bolts, and its script uses the bit to choose the wall's format: clear, the
+    // 16-color wall of program 3; set, the finer wall in four colors of program 4.
+    wire        bolts_on      = script_block[11] && !galaxy;
+    wire        tunnel_fine   = fine_program || (galaxy && script_block[11]);
     wire [10:0] bolts_head    = {script_block[10:4], 4'b0};       // ... their heads' log-distance from the axis ...
     wire [11:0] bolts_aside   = {2'b0, script_block[3:0], 6'b0};  // ... and their angle to either side of straight down
 
@@ -257,7 +261,7 @@ module fp_player #(
     //
     // The galaxy (program 7) is the same lookup.  Its wall does not slide with the frame number:
     // the script says where it has slid to (the row's last eleven bits, where a tunnel's script
-    // has its bolts; a galaxy's leaves bit 11, "bolts are there", clear).
+    // has its bolts; bit 11, a tunnel's "bolts are there", chooses the galaxy's wall format).
     wire [11:0] turned       = polar_theta + script_turn;
     wire [10:0] slid         = galaxy ? script_block[10:0] : {frame_number[9:0], 1'b0};
     wire [10:0] flown        = polar_log - slid;

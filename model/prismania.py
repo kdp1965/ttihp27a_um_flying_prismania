@@ -978,6 +978,10 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False, ga
       the slide   the wall does not slide with the frame number: the script's last eleven bits
                   (bits 10..0 of 'bolt') say where it has slid to, so the script decides which
                   way and how fast.
+      the format  a galaxy has no bolts, and bit 11 of 'bolt' chooses its wall's format instead:
+                  clear, the 16-color wall; set, the finer one in four colors.  The caller
+                  passes that bit as 'fine'.  (On the finer wall a zone has four colors, in the
+                  first four of its sixteen words.)
       the colors  each half octave of distance has its own 16 colors: zone z, log distances
                   64 z to 64 z + 63, has memory words 16 z to 16 z + 15.  (Sixteen zones: out to
                   a radius of 256.)
@@ -1017,7 +1021,7 @@ def tunnel_backdrop(frame, setup, before, memory, turn=0, bolt=0, fine=False, ga
     else:
         level = np.where(log >= 1024, 0, np.minimum((1024 - log) >> 6, 15))
     shaded = at_level(color, level)
-    if bolt >> 11:
+    if bolt >> 11 and not galaxy:
         head, aside = ((bolt >> 4) & 127) << 4, (bolt & 15) << 6
         along_it = (log >= head) & (log < head + BOLT_LENGTH)
         off = np.minimum(np.abs(angle_diff(theta, 1024 - aside)), np.abs(angle_diff(theta, 1024 + aside)))

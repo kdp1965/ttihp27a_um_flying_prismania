@@ -373,7 +373,8 @@ def script_bytes(blocks):
                          program 2: the set of colors in the top five bits, the picture in the next two
         nibbles 13..15   program 3: a pair of bolts fired down the tunnel (bit 11 there, bits 10..4 how
                          far they have got, bits 3..0 how far to either side of straight down)
-                         program 7: bits 10..0 where the galaxy's wall has slid to, in log units
+                         program 7: bits 10..0 where the galaxy's wall has slid to, in log units; bit 11
+                         its wall's format (set: the finer wall in four colors)
 
     A block is (number, flags, x, y, field), then if it has them the last twelve bits, then the tilt."""
     data = bytearray()
@@ -538,6 +539,31 @@ def fine_tunnel_memory():
     return words
 
 
+GALAXY_FINE = True          # which of its two walls the galaxy on the flash has: the finer one (four arms)
+
+
+def galaxy_fine_wall():
+    """Program 7's wall in the finer format, 64 rows along by 64 texels around, 2 bits a texel:
+    one arm of a spiral.
+
+    A texel is half the size both ways (program 4's format), and has four kinds: 0 nothing, 1
+    the arm's skirt, 2 the arm, 3 its ridge.  Each row is the row before moved two texels
+    around, 128 texels in the wall's 64 rows, so the wall joins up with itself and the arm goes
+    a quarter of a turn around for every octave out, as the 16-color wall's does.  Here the 64
+    texels are a quarter of a turn: the galaxy has four arms."""
+    across = [0] * 24 + [1] * 9 + [2] * 11 + [3] * 9 + [2] * 3 + [0] * 4 + [1] * 2 + [0] * 2
+    assert len(across) == 64
+    wall = np.array([np.roll(across, 2 * row) for row in range(64)], dtype=np.int64)
+    random = np.random.default_rng(7)
+    for _ in range(70):                                         # bright knots along the arm, and gaps in it
+        row = int(random.integers(64))
+        wall[row, (int(random.integers(28, 54)) + 2 * row) % 64] = random.choice([3, 3, 3, 1])
+    return wall
+
+
+FINE_KINDS = (0, 2, 5, 8)   # the finer wall's four kinds have the colors of these kinds of the 16-color wall
+
+
 def galaxy_wall():
     """Program 7's wall, 32 rows along by 64 texels around, 4 bits a texel: one arm of a spiral.
 
@@ -608,17 +634,27 @@ def galaxy_colors():
     return zones
 
 
-def galaxy_memory():
+def galaxy_memory(fine=GALAXY_FINE):
     """Program 7's memory: 16 zones of 16 colors in words 0..255 (zone z's color k is word
-    16 z + k), and the wall in words 256..511, laid out as program 3's is."""
+    16 z + k), and the wall in words 256..511, laid out as program 3's is.
+
+    With 'fine' it is the finer wall, laid out as program 4's is, and a zone has four colors,
+    in its first four words (FINE_KINDS says which of the sixteen they are).  The script has to
+    say which format the memory holds: tunnel_show(galaxy=True, fine=...)."""
     words = [0] * 512
     for z, zone in enumerate(galaxy_colors()):
-        for k, (r, g, b) in enumerate(zone):
+        for k, (r, g, b) in enumerate([zone[kind] for kind in FINE_KINDS] if fine else zone):
             words[16 * z + k] = (r << 12) | (g << 6) | b
-    wall = galaxy_wall()
-    for row in range(32):
-        for k in range(8):
-            words[256 + row * 8 + k] = int(sum(int(wall[row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
+    if fine:
+        wall = galaxy_fine_wall()
+        for row in range(64):
+            for k in range(4):
+                words[256 + row * 4 + k] = int(sum(int(wall[row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
+    else:
+        wall = galaxy_wall()
+        for row in range(32):
+            for k in range(8):
+                words[256 + row * 8 + k] = int(sum(int(wall[row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
     return words
 
 
@@ -703,7 +739,7 @@ def second_flock_memory():
     return sprite_memory(sprite_sheet("bodies6"))
 
 
-def tunnel_show(galaxy=False):
+def tunnel_show(galaxy=False, fine=GALAXY_FINE):
     """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
     tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
     events play at its far end; one in three is a starburst.  No prisms.  Every two and a
@@ -720,6 +756,8 @@ def tunnel_show(galaxy=False):
     events two are swallowed.  Their ray comes in, and from the frame it arrives the script
     leaves the events' light out (flag 2) until the next event, so there is no fan of colors
     and there are no sparks.  The third is a starburst, and is shown: the black hole flares.
+    'fine' is the galaxy's wall format, which every row of its script names (bit 11 of the last
+    twelve): it has to be the one galaxy_memory() was made in.
 
     Returns the script, and the setup for every frame of a run that follows it."""
     machine = prismania.Sequencer()
@@ -786,7 +824,7 @@ def tunnel_show(galaxy=False):
             # come back to where they began in the script's 4,096 frames.
             turn = (6 * k) & 4095
             slid = (-(k >> 1)) & 2047
-            blocks.append((number, 3, x, y, turn, slid, 1))
+            blocks.append((number, 3, x, y, turn, slid | (0x800 if fine else 0), 1))
         else:
             blocks.append((number, 3, x, y, turn, bolt))
         machine.tick(k % prismania.PERIOD, script=(number, (x, y)))
@@ -889,8 +927,9 @@ def program_tunnel(words, blocks, pictures=()):
     return bytes(data)
 
 
-def image():
-    """The whole flash image, and for the checks what the programs' picture is as colors."""
+def image(galaxy_fine=GALAXY_FINE):
+    """The whole flash image, and for the checks what the programs' picture is as colors.
+    'galaxy_fine' is the format of program 7's wall (the checks try both)."""
     indices, palette = skyline()
     data = bytearray(MAGIC)
     data += bytes(0x100000 - len(data))
@@ -906,7 +945,7 @@ def image():
     data += bytes(0x600000 - len(data))
     data += program_tunnel(second_flock_memory(), second_flock_show()[0], second_flock_pictures())   # program 6: the second flock, over a picture
     data += bytes(0x700000 - len(data))
-    data += program_tunnel(galaxy_memory(), tunnel_show(galaxy=True)[0])    # program 7: the galaxy
+    data += program_tunnel(galaxy_memory(galaxy_fine), tunnel_show(galaxy=True, fine=galaxy_fine)[0])    # program 7: the galaxy
     return bytes(data), palette[indices]
 
 

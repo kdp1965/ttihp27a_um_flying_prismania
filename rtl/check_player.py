@@ -143,17 +143,24 @@ for i, f in enumerate(frames):
 # the galaxy alone (160), the ray of the event that is shown (350), its starburst (420), and
 # two later ones (700, a ray again; 1100, a swallowed event's light left out).
 import player_expected
-for program, name, some, more in ((6, "the second flock", [2, 45, 100], [3, 110, 200, 290]),
-                                  (7, "the galaxy", [2, 20, 32, 160], [3, 33, 350, 420, 700, 1100])):
+# The galaxy's script chooses its wall's format, and the flash has one of the two.  The other is
+# checked from a second flash image, the same but for program 7's megabyte.
+other = not flash_image.GALAXY_FINE
+(build / "flash_other_galaxy.hex").write_text("".join(f"{b:02x}\n" for b in flash_image.image(galaxy_fine=other)[0]))
+walls = {True: "the finer wall in four colors", False: "the 16-color wall"}
+for program, name, some, more, flash, fine in (
+        (6, "the second flock", [2, 45, 100], [3, 110, 200, 290], "flash.hex", None),
+        (7, f"the galaxy, {walls[flash_image.GALAXY_FINE]}", [2, 20, 32, 160], [3, 33, 350, 420, 700, 1100], "flash.hex", None),
+        (7, f"the galaxy, {walls[other]}", [2, 160], [20, 420], "flash_other_galaxy.hex", other)):
     frames = sorted(some if gates else some + more)
-    raw = raws / f"player_{program}.raw"
-    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+    raw = raws / f"player_{program}{'' if fine is None else '_other'}.raw"
+    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_FLASH=str(build / flash), FP_DELAY="1")
     run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
     print(f"program {program}, {name}: {run.stdout.strip()}")
     bad += run.returncode != 0
     got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
     for i, f in enumerate(frames):
-        bad += player_expected.compare(got[i], program, f)
+        bad += player_expected.compare(got[i], program, f, galaxy_fine=fine)
 
 print("PASS: the programs from the flash match the model on every pixel" if bad == 0 else "FAIL")
 sys.exit(bad != 0)
