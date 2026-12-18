@@ -16,7 +16,7 @@ and a 512 x 32 bit memory on the chip.
 | 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. | ![The logo tunnel](docs/screenshot_tunnel_logo.png) |
 | 5 | "Fly anything": bodies from the flash between the prisms' wings, four of 32 x 32 texels in 15 fixed colors, through a shower of shooting stars. | ![The winged flock](docs/screenshot_bodies.png) |
 | 6 | A second flock: four more bodies, over a picture from the flash in the same 15 colors, with the chip's own stars where the picture is see-through. | ![The second flock at dusk](docs/screenshot_flock.png) |
-| 7 | A spiral galaxy turning around a black hole, seen from a slant in the chip's own sky. | ![The galaxy](docs/screenshot_galaxy.png) |
+| 7 | A spiral galaxy turning around a black hole, seen from a slant in the chip's own sky.  Four of them, chosen with two pins: four arms or two, and two arms that thin out into scattered stars. | ![The galaxy](docs/screenshot_galaxy.png) |
 
 (The pictures are the model's, which is pixel for pixel what the chip puts out.)
 
@@ -42,9 +42,10 @@ flash, so it shows program 0.)
 | Pin | |
 |---|---|
 | `ui[0]` | Freeze the animation |
-| `ui[1]` | Make the next hit a starburst |
+| `ui[1]` | Make the next hit a starburst.  High at reset it is the low bit of the galaxy's number instead, and no button until the next reset |
 | `ui[4:2]` | The program, 0 to 7, read at reset |
 | `ui[5]` | Cycle: play every program in turn, 34 seconds each |
+| `ui[6]` | With `ui[1]`, read at reset: which of program 7's four galaxies |
 | `ui[7]` | The clock: low 25.175 MHz (program 0 only), high 50.35 MHz (all programs) |
 | `uo[7:0]` | The Tiny VGA Pmod |
 | `uio[7:0]` | The Tiny Tapeout QSPI Pmod (its flash) |
@@ -53,7 +54,7 @@ flash, so it shows program 0.)
 
 Everything the player shows is data on the flash, made by `model/flash_image.py`:
 
-    python model/flash_image.py flash.bin          # the whole image, 7.8 MB, for address 0 of the flash
+    python model/flash_image.py flash.bin          # the whole image, 8.0 MB, for address 0 of the flash
 
 - **The birds' bodies** (programs 5 and 6) are `model/sprites/bodies.txt` and `bodies6.txt`, each four pictures of 32 x 32
   characters that can be edited in a text editor, or as PNGs with

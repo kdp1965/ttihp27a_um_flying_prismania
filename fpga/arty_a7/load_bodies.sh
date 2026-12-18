@@ -28,15 +28,19 @@ make flash-image
 # megabyte's first 64 KB block, with the first rows of the first picture after it; the rest of
 # that picture in the next two blocks; the script at +30000h.  (A second to fourth picture, at
 # +40800h and on, is not looked at here.)  A part that is all zeros has nothing in it and is
-# left alone: a program with no picture.  Program 7, the galaxy, is at 700000h: its memory (16
-# zones of colors and the wall) in the first block, its script at +30000h, and no picture.
+# left alone: a program with no picture.  Program 7 is at 700000h, four galaxies each in a
+# quarter of the megabyte: a galaxy's memory (16 zones of colors and the wall) in its quarter's
+# first block, its script at +30000h, and no picture.
 $PYTHON - "$BASE" <<'PY'
 import pathlib, sys
 image = pathlib.Path("build/flash.bin").read_bytes()
 base = int(sys.argv[1], 16)
 todo = []
 flock = (("bodies", 0, 0x10000), ("picture", 0x10000, 0x20000), ("script", 0x30000, 0x8000))
-parts = {5: flock, 6: flock, 7: (("galaxy", 0, 0x10000), ("script", 0x30000, 0x8000))}
+# Galaxy 0's parts are "galaxy" and "script", and galaxy g's "galaxy<g>" and "script<g>".
+galaxies = tuple((f"{what}{g or ''}", g * 0x40000 + offset, length)
+                 for g in range(4) for what, offset, length in (("galaxy", 0, 0x10000), ("script", 0x30000, 0x8000)))
+parts = {5: flock, 6: flock, 7: galaxies}
 for program in sorted(parts):
     for what, offset, length in parts[program]:
         name, start = f"p{program}_{what}", program * 0x100000 + offset
@@ -73,4 +77,4 @@ while read -r name address; do
     fi
 done < build/to_write_bodies.txt
 make fpga 2>&1 | tail -1
-echo "The board is running again.  Program 5 is SW1 and SW2 up; program 6 is SW1 and SW3 up; program 7 is all three up."
+echo "The board is running again.  Program 5 is SW1 and SW2 up; program 6 is SW1 and SW3 up; program 7 is all three up (BTN3: its next galaxy)."

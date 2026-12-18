@@ -30,10 +30,13 @@ says, frame by frame, which picture and which set.  That is how it changes scene
 Program 6 is a second flock with bodies (sprites/bodies6.txt), over a picture in the bodies'
 fixed colors (sprites/backdrop6.png).
 
-Program 7 is a galaxy: the tunnel's lookup with a wall that winds (galaxy_fine_wall(), or
-galaxy_wall()), 16 zones of colors by distance (galaxy_colors()), and a script that slides and
-turns it and tilts the view (tunnel_show(galaxy=True)).
+Program 7 is a galaxy: the tunnel's lookup with a wall that winds, 16 zones of colors by distance
+(galaxy_colors()), and a script that slides and turns it and tilts the view
+(tunnel_show(galaxy=True)).  Its megabyte holds four galaxies, each in a quarter of it (memory at
+p00000h, p40000h, p80000h and pC0000h; each one's script 30000h after its memory), and two pins,
+read at reset, choose which one plays: see GALAXY_NAMES.
 """
+import functools
 import pathlib
 import sys
 import numpy as np
@@ -547,11 +550,18 @@ def fine_tunnel_memory():
     return words
 
 
-GALAXY_FINE = True          # which of its two walls the galaxy on the flash has: the finer one (four arms)
+# Program 7's megabyte holds four galaxies.  The pins {ui_in[6], ui_in[1]}, read at reset, choose.
+GALAXY_NAMES = ["four arms on the finer wall, in four colors",
+                "two arms, in 16 colors",
+                "four arms, in 16 colors",
+                "two arms that thin out into scattered stars, in 16 colors"]
+GALAXY_VERSIONS = len(GALAXY_NAMES)
+GALAXY_FINE = [True, False, False, False]       # which of them have the finer wall (their scripts name the format too)
+GALAXY_QUARTER = 0x40000                        # each has a quarter of the megabyte: its memory first, its script at +30000h
 
 
 def galaxy_fine_wall():
-    """Program 7's wall in the finer format, 64 rows along by 64 texels around, 2 bits a texel:
+    """Galaxy 0's wall, in the finer format: 64 rows along by 64 texels around, 2 bits a texel:
     one arm of a spiral.
 
     A texel is half the size both ways (program 4's format), and has four kinds: 0 nothing, 1
@@ -573,7 +583,7 @@ FINE_KINDS = (0, 2, 5, 8)   # the finer wall's four kinds have the colors of the
 
 
 def galaxy_wall():
-    """Program 7's wall, 32 rows along by 64 texels around, 4 bits a texel: one arm of a spiral.
+    """Galaxy 1's wall, 32 rows along by 64 texels around, 4 bits a texel: one arm of a spiral.
 
     Each row is the row before moved two texels around, 64 texels in the wall's 32 rows, so the
     wall joins up with itself and the arm is a logarithmic spiral: it goes a quarter of a turn
@@ -600,11 +610,89 @@ def galaxy_wall():
     return wall
 
 
+def galaxy_four_arm_wall():
+    """Galaxy 2's wall, in the same format and the same kinds as galaxy 1's: two arms across the
+    64 texels, each half as wide (galaxy 1's arm in 32 texels), so the galaxy has four."""
+    arm = [0] * 9 + [15, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 7, 5, 0, 0, 3, 1] + [0] * 2
+    assert len(arm) == 32
+    across = arm + arm
+    wall = np.array([np.roll(across, 2 * row) for row in range(32)], dtype=np.int64)
+    random = np.random.default_rng(7)
+    for _ in range(30):                                         # knots and clouds along the arms
+        row = int(random.integers(32))
+        wall[row, (int(random.integers(14, 24)) + 32 * int(random.integers(2)) + 2 * row) % 64] = random.choice([14, 13, 9, 9, 10, 10])
+    return wall
+
+
+# Galaxy 3's kinds.  An arm texel has one of three brightnesses and one of four reaches: how far
+# out it is still seen.  Further out than its reach a texel is nothing, and the sky shows there.
+STAR_REACH = (15, 14, 13, 12)       # the last zone a texel of reach 0, 1, 2, 3 is seen in
+#                 reach 0   1     2     3      of the skirt's texels, the arm's and the ridge's
+STAR_SHARES = ((.06, .14, .30, .50),
+               (.18, .27, .30, .25),
+               (.40, .30, .20, .10))
+
+
+def galaxy_star_wall():
+    """Galaxy 3's wall, in galaxy 1's format: one arm across the 64 texels (two arms), made of
+    texels that drop out one by one toward the rim, so the arms thin into scattered stars.
+
+        0          nothing: between the arms
+        1 to 12    the arm: kind 1 + 3 * reach + brightness.  Brightness 0 is the skirt, 1 the
+                   arm, 2 its ridge.  Reach 0 is seen all the way out, reach 1 as far as zone
+                   14, reach 2 as far as zone 13, and reach 3 in zones 11 and 12 only
+                   (galaxy_star_colors()).
+        13         a young star, pale blue: seen all the way out
+        14         a bright star, white: seen all the way out
+        15         the faintest edge of the skirt: zones 11 and 12 only
+
+    Which reach a texel has is drawn at random, with the odds of STAR_SHARES: half of the skirt
+    is gone by zone 13, and two texels in five of the ridge last to the rim.  So in zones 11
+    and 12 the arm is whole, and each zone further out has fewer of its texels, the bright ones
+    longest; and what is left is drawn more and more as stars (galaxy_star_colors()).  A few
+    stars stand alone between the arms."""
+    #          the skirt, the arm and the ridge, across the arm
+    bright = [None] * 20 + [15, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, None, None, None, 0, 0, 0] + [None] * 11
+    assert len(bright) == 64
+    random = np.random.default_rng(11)
+    wall = np.zeros((32, 64), dtype=np.int64)
+    for row in range(32):
+        for n, level in enumerate(bright):
+            if level == 15:
+                kind = 15
+            elif level is None:
+                kind = 0
+            else:
+                kind = 1 + 3 * int(random.choice(4, p=STAR_SHARES[level])) + level
+            wall[row, (n + 2 * row) % 64] = kind
+    for _ in range(26):                                         # young stars and bright ones along the arm
+        row = int(random.integers(32))
+        wall[row, (int(random.integers(27, 46)) + 2 * row) % 64] = random.choice([13, 13, 14])
+    for _ in range(18):                                         # and alone, between the arms
+        row = int(random.integers(32))
+        wall[row, (int(random.integers(54, 82)) + 2 * row) % 64] = random.choice([13, 14, 3, 3])
+    return wall
+
+
+# The 16-color walls' kinds (galaxy_wall()) at their brightest, in zone 11.
+ARM_COLORS = [(0, 0, 0), (10, 6, 16), (18, 11, 22), (28, 18, 24), (38, 26, 24), (48, 36, 28), (56, 46, 34), (63, 58, 44),
+              (63, 63, 58), (40, 52, 63), (22, 36, 63), (12, 18, 44), (0, 0, 0), (63, 30, 46), (63, 63, 63), (6, 4, 10)]
 DISK_BRIGHTNESS = [1.0, .82, .62, .45, .32]      # the disk's zones, 11 to 15, from the bulge outward
 
+# Galaxy 3's kinds at their brightest (galaxy_star_wall()): the skirt, the arm and the ridge, the
+# same three for each reach; then the young star, the bright star and the skirt's edge.
+STAR_COLORS = [(0, 0, 0)] + [(26, 17, 26), (46, 35, 30), (63, 58, 46)] * 4 + [(40, 52, 63), (63, 63, 63), (10, 6, 14)]
+STAR_LAST_ZONE = [15] + [reach for reach in STAR_REACH for _ in range(3)] + [15, 15, 12]
+# What is left of an arm further out is stars: each kind's color as a star (a blue one where the
+# skirt was, a warm one for the arm, a white one for the ridge), how far toward it each zone of
+# the disk has gone, and how bright each zone is (it dims less than the other galaxies' disks).
+STAR_AS_STARS = [(0, 0, 0)] + [(34, 42, 63), (63, 54, 38), (63, 63, 60)] * 4 + [(40, 52, 63), (63, 63, 63), (10, 6, 14)]
+STAR_SHARE_OF_STAR = [0, 0, .3, .6, .85]
+STAR_BRIGHTNESS = [1.0, .90, .80, .76, .72]
 
-def galaxy_colors():
-    """Program 7's colors: 16 zones of 16, zone z for log distances 64 z to 64 z + 63 (half an
+
+def galaxy_colors(arm=ARM_COLORS, between=(0, 12), disk=DISK_BRIGHTNESS, last_zone=None, as_stars=None, star_share=None):
+    """A galaxy's colors: 16 zones of 16, zone z for log distances 64 z to 64 z + 63 (half an
     octave each: zone z begins at a radius of 2 ^ (z / 2) pixels).
 
         zones 0 to 6    radius under 11: black.  The black hole.
@@ -616,9 +704,13 @@ def galaxy_colors():
 
     The chip does not draw a color of the disk that is faint (red, green and blue all under 8):
     the sky and the stars show there.  So between the arms, which is black, and more and more
-    of the arm's skirt as the disk dims outward: the arms taper."""
-    arm = [(0, 0, 0), (10, 6, 16), (18, 11, 22), (28, 18, 24), (38, 26, 24), (48, 36, 28), (56, 46, 34), (63, 58, 44),
-           (63, 63, 58), (40, 52, 63), (22, 36, 63), (12, 18, 44), (0, 0, 0), (63, 30, 46), (63, 63, 63), (6, 4, 10)]
+    of the arm's skirt as the disk dims outward: the arms taper.
+
+    'arm' is each kind's color at its brightest, 'between' the kinds that are nothing, 'disk'
+    how bright each zone of the disk is, and 'last_zone', if given, the last zone each kind is
+    seen in: further out it is black, so the sky shows (galaxy 3's thinning arms).  With
+    'as_stars', a second color for each kind, a zone of the disk mixes each kind's color that
+    far toward it as 'star_share' says for the zone."""
     #         washed toward     by   glow between the arms
     bulge = {8:  ((63, 62, 50), .80, (63, 56, 38)),
              9:  ((63, 56, 36), .55, (46, 34, 18)),
@@ -632,34 +724,52 @@ def galaxy_colors():
         elif z in bulge:
             toward, by, glow = bulge[z]
             washed = [tuple(int(round(c + (t - c) * by)) for c, t in zip(color, toward)) for color in arm]
-            zones.append([glow if k in (0, 12) else washed[k] for k in range(16)])
+            zones.append([glow if k in between else washed[k] for k in range(16)])
         else:
             out = z - 11
-            bright = DISK_BRIGHTNESS[out]
-            zones.append([(0, 0, 0) if k in (0, 12) else
+            bright = disk[out]
+            here = arm if as_stars is None else [tuple(c + (s - c) * star_share[out] for c, s in zip(color, star)) for color, star in zip(arm, as_stars)]
+            zones.append([(0, 0, 0) if k in between or (last_zone is not None and z > last_zone[k]) else
                           (int(round(r * bright * (1 - .06 * out))), int(round(g * bright)), min(63, int(round(b * bright * (1 + .08 * out)))))
-                          for k, (r, g, b) in enumerate(arm)])
+                          for k, (r, g, b) in enumerate(here)])
     return zones
 
 
-def galaxy_memory(fine=GALAXY_FINE):
-    """Program 7's memory: 16 zones of 16 colors in words 0..255 (zone z's color k is word
-    16 z + k), and the wall in words 256..511, laid out as program 3's is.
+def galaxy_star_colors():
+    """Galaxy 3's colors: as galaxy_colors(), with its own kinds, each kind black beyond the last
+    zone it is seen in, and drawn more as a star with every zone outward."""
+    return galaxy_colors(arm=STAR_COLORS, between=(0,), disk=STAR_BRIGHTNESS, last_zone=STAR_LAST_ZONE,
+                         as_stars=STAR_AS_STARS, star_share=STAR_SHARE_OF_STAR)
 
-    With 'fine' it is the finer wall, laid out as program 4's is, and a zone has four colors,
-    in its first four words (FINE_KINDS says which of the sixteen they are).  The script has to
-    say which format the memory holds: tunnel_show(galaxy=True, fine=...)."""
+
+def galaxy_parts(version):
+    """One of program 7's galaxies: whether its wall is the finer one, the wall, and its colors."""
+    if version == 0:
+        return True, galaxy_fine_wall(), galaxy_colors()
+    if version == 1:
+        return False, galaxy_wall(), galaxy_colors()
+    if version == 2:
+        return False, galaxy_four_arm_wall(), galaxy_colors()
+    return False, galaxy_star_wall(), galaxy_star_colors()
+
+
+def galaxy_memory(version=0):
+    """The memory of one of program 7's galaxies: 16 zones of 16 colors in words 0..255 (zone z's
+    color k is word 16 z + k), and the wall in words 256..511, laid out as program 3's is.
+
+    The finer wall is laid out as program 4's is, and a zone has four colors, in its first four
+    words (FINE_KINDS says which of the sixteen they are).  The script has to say which format
+    the memory holds: galaxy_show() makes it so."""
+    fine, wall, zones = galaxy_parts(version)
     words = [0] * 512
-    for z, zone in enumerate(galaxy_colors()):
+    for z, zone in enumerate(zones):
         for k, (r, g, b) in enumerate([zone[kind] for kind in FINE_KINDS] if fine else zone):
             words[16 * z + k] = (r << 12) | (g << 6) | b
     if fine:
-        wall = galaxy_fine_wall()
         for row in range(64):
             for k in range(4):
                 words[256 + row * 4 + k] = int(sum(int(wall[row, k * 16 + n]) << (30 - 2 * n) for n in range(16)))
     else:
-        wall = galaxy_wall()
         for row in range(32):
             for k in range(8):
                 words[256 + row * 8 + k] = int(sum(int(wall[row, k * 8 + n]) << (28 - 4 * n) for n in range(8)))
@@ -747,7 +857,7 @@ def second_flock_memory():
     return sprite_memory(sprite_sheet("bodies6"))
 
 
-def tunnel_show(galaxy=False, fine=GALAXY_FINE):
+def tunnel_show(galaxy=False, fine=False):
     """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
     tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
     events play at its far end; one in three is a starburst.  No prisms.  Every two and a
@@ -765,7 +875,7 @@ def tunnel_show(galaxy=False, fine=GALAXY_FINE):
     leaves the events' light out (flag 2) until the next event, so there is no fan of colors
     and there are no sparks.  The third is a starburst, and is shown: the black hole flares.
     'fine' is the galaxy's wall format, which every row of its script names (bit 11 of the last
-    twelve): it has to be the one galaxy_memory() was made in.
+    twelve): it has to be the one the galaxy's memory was made in (galaxy_show()).
 
     Returns the script, and the setup for every frame of a run that follows it."""
     machine = prismania.Sequencer()
@@ -838,6 +948,19 @@ def tunnel_show(galaxy=False, fine=GALAXY_FINE):
         machine.tick(k % prismania.PERIOD, script=(number, (x, y)))
     assert machine.s["phase"] == machine.CHOOSE_A and machine.s["age"] == 255, "the script's last event does not end with the script"
     return blocks, setups
+
+
+@functools.lru_cache(maxsize=None)
+def galaxy_script(fine):
+    """The galaxies' script, for one wall format or the other, and the setup for every frame."""
+    blocks, setups = tunnel_show(galaxy=True, fine=fine)
+    return tuple(blocks), tuple(setups)
+
+
+def galaxy_show(version):
+    """The script of one of program 7's galaxies, and the setup for every frame of a run that
+    follows it.  The four have the same script, but for the wall format it names."""
+    return galaxy_script(GALAXY_FINE[version])
 
 
 def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False, picture=None):
@@ -935,9 +1058,19 @@ def program_tunnel(words, blocks, pictures=()):
     return bytes(data)
 
 
-def image(galaxy_fine=GALAXY_FINE):
-    """The whole flash image, and for the checks what the programs' picture is as colors.
-    'galaxy_fine' is the format of program 7's wall (the checks try both)."""
+def program_galaxy():
+    """Program 7's megabyte: four galaxies, each in a quarter of it, laid out there as a tunnel's
+    megabyte is (its memory's 2 KB, and its script 30000h further on).  The chip puts the pins
+    {ui_in[6], ui_in[1]}, as they were at reset, into the two address bits that name the quarter."""
+    data = bytearray()
+    for version in range(GALAXY_VERSIONS):
+        data += bytes(version * GALAXY_QUARTER - len(data))
+        data += program_tunnel(galaxy_memory(version), galaxy_show(version)[0])
+    return bytes(data)
+
+
+def image():
+    """The whole flash image, and for the checks what the programs' picture is as colors."""
     indices, palette = skyline()
     data = bytearray(MAGIC)
     data += bytes(0x100000 - len(data))
@@ -953,7 +1086,7 @@ def image(galaxy_fine=GALAXY_FINE):
     data += bytes(0x600000 - len(data))
     data += program_tunnel(second_flock_memory(), second_flock_show()[0], second_flock_pictures())   # program 6: the second flock, over a picture
     data += bytes(0x700000 - len(data))
-    data += program_tunnel(galaxy_memory(galaxy_fine), tunnel_show(galaxy=True, fine=galaxy_fine)[0])    # program 7: the galaxy
+    data += program_galaxy()                                            # program 7: four galaxies
     return bytes(data), palette[indices]
 
 

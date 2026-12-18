@@ -11,8 +11,9 @@
 | BTN2 | cycle (`ui_in[5]`): each press turns cycling through the programs on or off (34 seconds each, starting with the one on the switches) and resets the chip.  Off at power-up |
 | SW0, BTN0 | freeze (`ui_in[0]`) |
 | BTN1 | starburst (`ui_in[1]`) |
+| BTN3 | the galaxy (`{ui_in[6], ui_in[1]}` at reset): each press goes to the next of program 7's four galaxies and resets the chip.  Galaxy 0 at power-up.  While the galaxy's number is odd its low bit holds `ui_in[1]` high, as a switch on the demo board would, and the chip does not take BTN1 for the starburst button |
 | RESET | reset |
-| USB serial | 115200 baud.  Out: one line per frame from the frame checker.  In: a byte A0h..A7h chooses program 0..7 in place of the switches and resets the chip (until a program switch moves, or RESET); a break holds freeze and starburst at 0.  A byte B0h or B1h turns cycling off or on, and resets the chip |
+| USB serial | 115200 baud.  Out: one line per frame from the frame checker.  In: a byte A0h..A7h chooses program 0..7 in place of the switches and resets the chip (until a program switch moves, or RESET); a break holds freeze and starburst at 0.  A byte B0h or B1h turns cycling off or on, and resets the chip.  A byte C0h..C3h chooses galaxy 0..3, and resets the chip |
 | LD4 | the clock is locked |
 | LD5 | the chip is in reset |
 | LD6 | freeze |
@@ -40,7 +41,7 @@ segmentation fault there on some builds.
 
 ## The flash
 
-`model/flash_image.py` writes the player's image (7.8 MB: it reaches the last megabyte of the Pmod's 16 MB flash, F65FFFh): each program has
+`model/flash_image.py` writes the player's image (8.0 MB: it reaches the end of the Pmod's 16 MB flash, FF7FFFh): each program has
 its own megabyte ([docs/info.md](../docs/info.md) has the layout and the
 formats).  The board's chip looks for it at `FLASH_BASE`, a parameter
 of the chip's top level that is 0 on the real chip and 800000h here, the upper

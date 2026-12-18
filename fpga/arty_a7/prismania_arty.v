@@ -8,11 +8,15 @@
  *   BTN1          starburst  (ui_in[1]): make the next hit a flash toward the viewer
  *   SW1, SW3, SW2 the program (ui_in[4:2]).  SW3 and SW2 count 0..3: 0 the chip's own show, 1 a
  *                 picture, 2 fireworks, 3 the tunnel.  SW1 adds four: 4 the tunnel with the finer
- *                 wall, 5 and 6 the two flocks with bodies, 7 the second directed show.  Moving
+ *                 wall, 5 and 6 the two flocks with bodies, 7 the galaxy.  Moving
  *                 any of the three resets the chip, which starts the new program, and takes the
  *                 choice back from the host.
  *   BTN2          cycle (ui_in[5]): each press turns cycling through the programs on or off and
  *                 resets the chip, which starts on the program the switches name.  Off at power-up.
+ *   BTN3          the galaxy ({ui_in[6], ui_in[1]} at reset): each press goes to the next of
+ *                 program 7's four galaxies and resets the chip.  Galaxy 0 at power-up.  While the
+ *                 galaxy's number is odd its low bit holds ui_in[1] high, as a switch on the demo
+ *                 board would, and the chip does not take BTN1 for the starburst button.
  *   RESET button  reset, held 65536 clocks after its release and after the clock locks
  *   USB serial    115200 baud.
  *                 Out: one line per frame from the frame checker (frame_uart.v).
@@ -20,6 +24,7 @@
  *                      the chip (until a program switch moves, or the RESET button, which the
  *                      port's DTR line also works).
  *                      A byte B0h or B1h turns cycling off or on, and resets the chip.
+ *                      A byte C0h..C3h chooses galaxy 0..3, and resets the chip.
  *                      While the line is held low (a serial "break") freeze and starburst are
  *                      held at 0: check_board.py does both, to compare a known run.
  *   LD4           the clock is locked
@@ -59,6 +64,7 @@ module prismania_arty #(
     wire [7:0]  byte_value;
     wire        program_chosen  = byte_received && byte_value[7:3] == 5'b10100;
     wire        cycle_chosen    = byte_received && byte_value[7:1] == 7'b1011000;
+    wire        galaxy_chosen   = byte_received && byte_value[7:2] == 6'b110000;
 
     always @(posedge clk) begin
         host_line_sync <= {host_line_sync[0], uart_txd_in};
@@ -94,20 +100,34 @@ module prismania_arty #(
     reg  [1:0]  cycle_button = 2'b00;                   // BTN2 at the last two looks
     reg         cycle        = 1'b0;
     reg         cycle_moved  = 1'b0;                    // it changed on this clock: the chip is reset
+    // The galaxy: BTN3 steps through program 7's four, looked at the same way.
+    reg  [1:0]  galaxy_button = 2'b00;                  // BTN3 at the last two looks
+    reg  [1:0]  galaxy        = 2'd0;
+    reg         galaxy_moved  = 1'b0;                   // it changed on this clock: the chip is reset
 
     always @(posedge clk) begin
-        look_count  <= look_count + 18'd1;
-        cycle_moved <= 1'b0;
+        look_count   <= look_count + 18'd1;
+        cycle_moved  <= 1'b0;
+        galaxy_moved <= 1'b0;
         if (look_count == 18'd0) begin
-            cycle_button <= {cycle_button[0], btn[2]};
+            cycle_button  <= {cycle_button[0], btn[2]};
+            galaxy_button <= {galaxy_button[0], btn[3]};
             if (cycle_button == 2'b01) begin
                 cycle       <= !cycle;
                 cycle_moved <= 1'b1;
+            end
+            if (galaxy_button == 2'b01) begin
+                galaxy       <= galaxy + 2'd1;
+                galaxy_moved <= 1'b1;
             end
         end
         if (cycle_chosen) begin
             cycle       <= byte_value[0];
             cycle_moved <= 1'b1;
+        end
+        if (galaxy_chosen) begin
+            galaxy       <= byte_value[1:0];
+            galaxy_moved <= 1'b1;
         end
     end
 
@@ -118,7 +138,7 @@ module prismania_arty #(
 
     always @(posedge clk) begin
         reset_sync <= {reset_sync[1:0], ck_rst & locked};
-        if (!board_up || program_chosen || switches_moved || cycle_moved)
+        if (!board_up || program_chosen || switches_moved || cycle_moved || galaxy_moved)
             reset_count <= 17'd0;
         else if (!reset_count[16])
             reset_count <= reset_count + 17'd1;
@@ -150,9 +170,9 @@ module prismania_arty #(
     // ==============================================================================================
 
     wire        freeze         = (sw[0] | btn[0]) & !hands_off;
-    wire        starburst      = btn[1] & !hands_off;
+    wire        starburst      = (btn[1] & !hands_off) | galaxy[0];      // the galaxy's low bit is on the button's pin
     wire [2:0]  program_select = host_chose ? host_program : switches_now;
-    wire [7:0]  ui_in          = {1'b1, 1'b0, cycle, program_select, starburst, freeze}; // bit 7: the fast clock
+    wire [7:0]  ui_in          = {1'b1, galaxy[1], cycle, program_select, starburst, freeze}; // bit 7: the fast clock
 
     wire [7:0]  uo_out;
     wire [7:0]  uio_out;
@@ -193,10 +213,10 @@ module prismania_arty #(
     assign jb = video_pins;
 
     // The inputs for the report, through two flops:
-    //   [7:5] the program   [4] chosen by the host   [3:2] SW3, SW2   [1] starburst, [0] freeze as the chip gets them
+    //   [7:5] the program   [4] chosen by the host   [3:2] the galaxy   [1] ui_in[1], [0] freeze as the chip gets them
     reg [7:0] inputs_first, inputs_seen;
     always @(posedge clk) begin
-        inputs_first <= {program_select, host_chose, switches_now[1:0], starburst, freeze};
+        inputs_first <= {program_select, host_chose, galaxy, starburst, freeze};
         inputs_seen  <= inputs_first;
     end
 
@@ -214,7 +234,5 @@ module prismania_arty #(
     );
 
     assign led = {frame_number[5], inputs_seen[0], !rst_n, locked};
-
-    wire _unused = &{btn[3], 1'b0};
 
 endmodule

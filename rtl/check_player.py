@@ -142,25 +142,40 @@ for i, f in enumerate(frames):
 # the frame it arrives and is swallowed, the script leaving the light out from there (32, 33),
 # the galaxy alone (160), the ray of the event that is shown (350), its starburst (420), and
 # two later ones (700, a ray again; 1100, a swallowed event's light left out).
+#
+# Program 7's megabyte holds four galaxies, and the pins {ui_in[6], ui_in[1]} at reset choose:
+# each is run with its two pins held, as switches would hold them.  For galaxies 1 and 3 that is
+# the starburst button's pin held down, which the chip must not take for the button: a starburst
+# at the first hit would put every later event out of step with the script (frames 350 and 420).
 import player_expected
-# The galaxy's script chooses its wall's format, and the flash has one of the two.  The other is
-# checked from a second flash image, the same but for program 7's megabyte.
-other = not flash_image.GALAXY_FINE
-(build / "flash_other_galaxy.hex").write_text("".join(f"{b:02x}\n" for b in flash_image.image(galaxy_fine=other)[0]))
-walls = {True: "the finer wall in four colors", False: "the 16-color wall"}
-for program, name, some, more, flash, fine in (
-        (6, "the second flock", [2, 45, 100], [3, 110, 200, 290], "flash.hex", None),
-        (7, f"the galaxy, {walls[flash_image.GALAXY_FINE]}", [2, 20, 32, 160], [3, 33, 350, 420, 700, 1100], "flash.hex", None),
-        (7, f"the galaxy, {walls[other]}", [2, 160], [20, 420], "flash_other_galaxy.hex", other)):
+for program, galaxy, name, some, more in (
+        (6, 0, "the second flock", [2, 45, 100], [3, 110, 200, 290]),
+        (7, 0, f"galaxy 0, {flash_image.GALAXY_NAMES[0]}", [2, 20, 32, 160], [3, 33, 350, 420, 700, 1100]),
+        (7, 1, f"galaxy 1, {flash_image.GALAXY_NAMES[1]}", [2, 34], [160, 350, 420]),
+        (7, 2, f"galaxy 2, {flash_image.GALAXY_NAMES[2]}", [2, 34], [160, 420]),
+        (7, 3, f"galaxy 3, {flash_image.GALAXY_NAMES[3]}", [2, 34], [160, 350, 420])):
     frames = sorted(some if gates else some + more)
-    raw = raws / f"player_{program}{'' if fine is None else '_other'}.raw"
-    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_FLASH=str(build / flash), FP_DELAY="1")
+    raw = raws / f"player_{program}_{galaxy}.raw"
+    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_GALAXY=str(galaxy), FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
     run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
     print(f"program {program}, {name}: {run.stdout.strip()}")
     bad += run.returncode != 0
     got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
     for i, f in enumerate(frames):
-        bad += player_expected.compare(got[i], program, f, galaxy_fine=fine)
+        bad += player_expected.compare(got[i], program, f, version=galaxy)
+
+# The pin the galaxy's number shares with the starburst button, in the other programs: held high
+# from reset it is a setting and not the button, so the chip's own show plays as if it were
+# untouched (frame 68 is after its first hit, which a button held down would make a starburst).
+frames = [2, 68]
+raw = raws / "player_pin_held.raw"
+env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="0", FP_GALAXY="1", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 0 with ui_in[1] held high from reset: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
+for i, f in enumerate(frames):
+    bad += player_expected.compare(got[i], 0, f, label="pin held, ")
 
 print("PASS: the programs from the flash match the model on every pixel" if bad == 0 else "FAIL")
 sys.exit(bad != 0)
