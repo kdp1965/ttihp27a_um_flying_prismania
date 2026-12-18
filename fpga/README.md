@@ -148,3 +148,14 @@ of program at frame 2,048; program 6's first 700 frames and program 7's frames
 1 to 656 after the change, none differing.  (A later program's frame 0 is not
 compared: the checker has not been reset with the chip, so that frame is a
 whole one to it where the simulation's from reset is a short one.)
+
+2026-12-18, with program 7 the galaxy (11,092 LUTs; Vivado's timing missed by
+0.54 ns on six paths) and the galaxy's colors, wall and script on the flash at
+F00000h and F30000h, written with `load_bodies.sh`: programs 0, 2, 3, 4, 5, 6
+and 7, 700 consecutive frames each (699 for programs 3 and 4), none differing
+from the simulation.  Program
+7's 700 frames take in a streak the black hole swallows (nothing comes out)
+and a starburst.  Cycling from program 6 into the galaxy and from the galaxy
+into program 0 (`make check-cycle PROGRAM=6` and `PROGRAM=7`): 2,706
+consecutive frames each with the sync timing right in every one; the first
+700 frames and the 657 after the change of program, none differing.
