@@ -138,11 +138,13 @@ for i, f in enumerate(frames):
     bad += wrong
 # Program 6: bodies between the wings again, with its own megabyte (another four, another
 # shower, and a picture behind the birds).  Program 7: the galaxy, the tunnel's lookup slid by
-# its script, seen from a slant, with the sky showing through; frames with the events' light on
-# it (a ray coming in at 60, a starburst at 420) and without.
+# its script, seen from a slant, with the sky showing through.  Its frames: a ray flying in (20),
+# the frame it arrives and is swallowed, the script leaving the light out from there (32, 33),
+# the galaxy alone (160), the ray of the event that is shown (350), its starburst (420), and
+# two later ones (700, a ray again; 1100, a swallowed event's light left out).
 import player_expected
 for program, name, some, more in ((6, "the second flock", [2, 45, 100], [3, 110, 200, 290]),
-                                  (7, "the galaxy", [2, 60, 160], [3, 61, 420, 700, 1100])):
+                                  (7, "the galaxy", [2, 20, 32, 160], [3, 33, 350, 420, 700, 1100])):
     frames = sorted(some if gates else some + more)
     raw = raws / f"player_{program}.raw"
     env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")

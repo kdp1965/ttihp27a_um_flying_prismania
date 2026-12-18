@@ -716,6 +716,10 @@ def tunnel_show(galaxy=False):
     that has time to reach the far end before the script does.
 
     With 'galaxy' it is program 7's script: the same events, at the middle of a galaxy (see below).
+    There the middle is a black hole, and what falls into one does not come out: of every three
+    events two are swallowed.  Their ray comes in, and from the frame it arrives the script
+    leaves the events' light out (flag 2) until the next event, so there is no fan of colors
+    and there are no sparks.  The third is a starburst, and is shown: the black hole flares.
 
     Returns the script, and the setup for every frame of a run that follows it."""
     machine = prismania.Sequencer()
@@ -725,9 +729,16 @@ def tunnel_show(galaxy=False):
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF
         return (state >> 12) % n
     blocks, setups, event, turn = [], [], -1, 0
+    swallowed = False                                   # the galaxy: nothing comes out of the event now playing
     for k in range(SCRIPT_FRAMES):
         s = machine.s
         setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
+        # A row's flags hold through the frame after it, so the row before this one says whether
+        # this frame's light is left out: it is if the ray of a swallowed event has arrived
+        # (the event's age counts up from 0 at the hit; before it, while the ray flies, it is negative).
+        if galaxy and k > 0 and swallowed and s["age"] >= 0:
+            before = blocks[k - 1]
+            blocks[k - 1] = before[:1] + (before[1] | 4,) + before[2:]
         number = 0xFC00 | rand(1024)
         if s["phase"] == machine.CHOOSE_A:
             # One in three is a starburst (never the first after reset, which cannot be), unless
@@ -739,6 +750,7 @@ def tunnel_show(galaxy=False):
             fits = {kind: any(can_fill(left - own, 144, 207) for own in range(176 if kind else 144, (207 if kind else 175) + 1)) for kind in (False, True)}
             if not fits[burst] and fits[not burst] and k > 0:
                 burst = not burst
+            swallowed = not burst
             number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (0 if burst else 1 + rand(7))
         elif s["phase"] == machine.CHOOSE_B:
             number = 0x8000 | rand(0x8000)

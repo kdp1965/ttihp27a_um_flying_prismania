@@ -61,7 +61,8 @@ def expected(program, frame):
             # The galaxy: the tunnel's lookup, slid as the script says, with the sky showing through.
             back, open_to_sky = prismania.tunnel_backdrop(frame, s, setups[frame - 1], memory, turn=before[4], bolt=before[5],
                                                           galaxy=True, tilt=bool(before[6]))
-            levels = prismania.render(frame, setup=s, backdrop=back, planes_off=True, backdrop_open=open_to_sky, tilt=bool(before[6]))
+            levels = prismania.render(frame, setup=s, backdrop=back, planes_off=True, light_off=bool(before[1] & 4),
+                                      backdrop_open=open_to_sky, tilt=bool(before[6]))
         elif program in (3, 4):
             back = prismania.tunnel_backdrop(frame, s, setups[frame - 1], memory, turn=before[4], bolt=before[5], fine=program == 4)
             levels = prismania.render(frame, setup=s, backdrop=back, planes_off=True)
