@@ -2,11 +2,12 @@
 # load_bodies.sh : put the birds' bodies as they are in model/sprites/bodies.txt (program 5) and
 # bodies6.txt (program 6) onto the board, and the picture behind program 6's birds (backdrop6.png).
 # And the galaxy (program 7) as model/flash_image.py makes it: its colors and wall, and its script.
+# And program 1's picture (the pyramids, pyramids() in model/flash_image.py) with its 16 colors.
 #
 # A sprite program's megabyte of the Pmod's flash holds its bodies (the first 2 KB), the picture
 # that goes behind its birds if it has one (from +800h), and its script.  This builds the flash
-# image from the model, and if a part of program 5's, 6's or 7's differs from what this script last
-# wrote, writes that part and starts the board again.  Nothing else on the flash is touched, and
+# image from the model, and if a part of program 1's, 5's, 6's or 7's differs from what this script
+# last wrote, writes that part and starts the board again.  Nothing else on the flash is touched, and
 # the board's bitstream is the one already built (build/prismania_arty.bit): bodies, pictures, the
 # galaxy's wall and colors, and the scripts are data.
 #
@@ -30,7 +31,9 @@ make flash-image
 # +40800h and on, is not looked at here.)  A part that is all zeros has nothing in it and is
 # left alone: a program with no picture.  Program 7 is at 700000h, four galaxies each in a
 # quarter of the megabyte: a galaxy's memory (16 zones of colors and the wall) in its quarter's
-# first block, its script at +30000h, and no picture.
+# first block, its script at +30000h, and no picture.  Program 1 is at 100000h: its 16 colors (the
+# first 2 KB) and its picture after them, 155,648 bytes in all, in the megabyte's first three
+# blocks; it has no script.
 $PYTHON - "$BASE" <<'PY'
 import pathlib, sys
 image = pathlib.Path("build/flash.bin").read_bytes()
@@ -40,7 +43,8 @@ flock = (("bodies", 0, 0x10000), ("picture", 0x10000, 0x20000), ("script", 0x300
 # Galaxy 0's parts are "galaxy" and "script", and galaxy g's "galaxy<g>" and "script<g>".
 galaxies = tuple((f"{what}{g or ''}", g * 0x40000 + offset, length)
                  for g in range(4) for what, offset, length in (("galaxy", 0, 0x10000), ("script", 0x30000, 0x8000)))
-parts = {5: flock, 6: flock, 7: galaxies}
+picture_alone = (("picture", 0, 0x30000),)
+parts = {1: picture_alone, 5: flock, 6: flock, 7: galaxies}
 for program in sorted(parts):
     for what, offset, length in parts[program]:
         name, start = f"p{program}_{what}", program * 0x100000 + offset

@@ -3,7 +3,7 @@
 # make area     synthesize each block for ihp-sg13cmos5l and print its cell area
 PYTHON  ?= ../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/python
 YOSYS   ?= ../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/yowasp-yosys
-LIBERTY ?= /Users/Ken2/projects/fossi/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
+LIBERTY ?= $(HOME)/projects/fossi/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
 # The design's Verilog is in ../src (what Tiny Tapeout builds); the benches and generators are here.
 S        = ../src
 HEADERS  = $(wildcard $(S)/*.vh)

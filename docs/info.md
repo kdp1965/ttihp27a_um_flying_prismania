@@ -41,7 +41,7 @@ of 64 bits a frame for 4,096 frames (68 seconds), which then repeats.
 | Program | What it shows |
 |:----------|:----------------------------------------------------------------------|
 | 0 | The chip's own show.  Needs no flash. |
-| 1 | The flock and the light over a stored picture: 640 x 480 in 16 colors of 18 bits, streamed from the flash at a nibble a pixel. |
+| 1 | The flock and the light over a stored picture: 640 x 480 in 16 colors of 18 bits, streamed from the flash at a nibble a pixel.  On the flash: the pyramids at dusk, so that the prisms fly over the pyramids. |
 | 2 | A directed show: up to four pictures, 32 sets of colors for fades, and a script.  On the flash: fireworks over a city skyline, then a meteor shower over Paris. |
 | 3 | A flight down a tunnel whose wall is a 64 x 32 texture in 16 colors, with the light at its far end and bolts fired down it. |
 | 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. |
@@ -212,7 +212,7 @@ script.
 | Program | What it shows | Memory holds | Flash stream | Script |
 |:-------------|:----------------------------------|:-------------------|:-------------------|:-----------|
 | 0 | The chip's own show: the flock, the sky, rays, sprays, starbursts, shooting stars | nothing | none | none |
-| 1 | The same flock and light over a stored picture | 16 colors | one picture | none |
+| 1 | The same flock and light over a stored picture (the pyramids at dusk) | 16 colors | one picture | none |
 | 2 | A directed show: pictures behind the light, scenes, fades (fireworks over a city, a meteor shower over Paris) | up to 32 sets of 16 colors | up to four pictures | yes |
 | 3 | A flight down a tunnel with a textured wall, the light at its far end, and bolts fired down it | 16 colors and a 64 x 32 wall | none | yes |
 | 4 | The same flight with a finer wall in four colors (the Tiny Tapeout logo) | 4 colors and a 64 x 64 wall | none | yes |
@@ -350,6 +350,15 @@ for every pixel of every program.
 
 The picture takes the place of the sky and the stars.  The flock and the light are drawn over
 it as in the chip's own show.  There is no script: the sequencer throws its own dice.
+
+On the flash the picture is the pyramids of Giza at dusk (`pyramids()` in
+`model/flash_image.py`): three pyramids and three small ones against the afterglow, a crescent
+moon and stars, dunes, palms and a caravan.  Its colors are chosen by what the output makes of
+them.  A channel's six bits leave the chip as two, through a small ordered pattern: 17 to 25
+of 63 comes out as level 1 everywhere and 38 to 46 as level 2, and a value between the two
+ranges as a mix of both.  So a color whose channels sit in those ranges is flat on the
+screen, and one that does not can change its hue as well as its texture: the stone's lit
+face is (38, 20, 8), a brown; with less red and the same green it turns olive.
 
 One read of the flash serves a whole frame: it is begun in the blanking before the first line,
 and the reader's four-nibble queue holds the stream still between lines.
@@ -737,7 +746,7 @@ is the place to change a show:
 
 | Function | Makes |
 |:-----------------------------------|:--------------------------------------------|
-| `skyline()`, `paris()` | The two pictures, drawn by the code: 640 x 480 color numbers and a palette |
+| `pyramids()`, `skyline()`, `paris()` | The three pictures, drawn by the code (program 1's pyramids; program 2's city and Paris): 640 x 480 color numbers and a palette |
 | `scenes()` | The pictures and sets of colors (the fades) of program 2 |
 | `fireworks()` | The script of program 2 |
 | `panel_wall()`, `logo_wall()` | The two tunnels' walls and colors.  The logo is the character picture `LOGO_TEXELS` |

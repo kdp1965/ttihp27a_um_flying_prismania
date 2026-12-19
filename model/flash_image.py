@@ -11,7 +11,8 @@ Layout (src/fp_flash.v, src/fp_player.v):
               byte first; then, from p00800h, the program's stream
 
 Program 1 is a picture: the memory's first 16 words are its colors, and the stream is 480 rows
-of 640 nibbles, one per pixel, the first pixel of each pair in the high half of the byte.
+of 640 nibbles, one per pixel, the first pixel of each pair in the high half of the byte.  The
+picture is the pyramids at dusk (pyramids(), below): the flock's prisms fly over them.
 
 Program 3 is a flight down a tunnel: the memory holds 16 colors and the tunnel's wall, and a
 script like program 2's moves the tunnel's axis and directs the light at its far end.
@@ -153,6 +154,203 @@ def paris():
     for _ in range(260):
         ry, rx = 432 + rand(46), rand(W - 6)
         picture[ry, rx:rx + 2 + rand(5)] = 15 if rand(3) else 9
+    return picture, palette
+
+
+# For pyramids(): a camel walking to the right, and the one who leads the caravan, as rows of
+# their silhouettes ('#' is drawn).
+CAMEL = (
+    "......................##....",
+    ".....................#####..",
+    ".....................##.###.",
+    "....................###.....",
+    "..........##........###.....",
+    ".........####......###......",
+    "........######....####......",
+    "....#################.......",
+    "..###################.......",
+    ".####################.......",
+    ".###################........",
+    ".##.###############.........",
+    ".#..####.......####.........",
+    "....##.##......##.##........",
+    "....##..#......##..#........",
+    "....#...#......#...#........",
+    "....#...#......#...#........",
+    "....#...##.....#...##.......",
+)
+LEADER = (
+    "..##.",
+    "..##.",
+    ".###.",
+    "####.",
+    "####.",
+    ".####",
+    ".###.",
+    ".###.",
+    ".###.",
+    ".#.#.",
+    ".#.#.",
+    ".#.#.",
+    ".#.##",
+)
+
+
+def pyramids():
+    """The pyramids of Giza at dusk, drawn here: (indices H x W in 0..15, palette of 16 colors, 6 bits a channel).
+
+    Colors 0..6 are the sky from the afterglow on the horizon up to night, 7 the stars, 8 the moon,
+    9 a pyramid's face toward the glow, 10 its face in shadow, 11 the smooth casing left at the
+    top of the middle one, 12 and 13 the sand far and near, 14 what stands black in front (dunes,
+    palms, a caravan) and 15 the caravan's lamp and a fire.
+
+    The stone and the sand are chosen by what the chip's output makes of them, two bits a channel
+    with a small ordered pattern (prismania.dither_rgb222): a channel at 17..25 of 63 comes out
+    as level 1 everywhere and at 38..46 as level 2, and in between as a mix of the two.  The lit
+    face (38, 20, 8) is level 2 of red over level 1 of green nearly everywhere, a brown; with
+    red lower and green as it is, the mix turns olive."""
+    palette = np.array([
+        [61, 38, 18], [54, 28, 20], [42, 20, 26], [30, 15, 30], [19, 11, 28], [11, 8, 22], [4, 4, 13], [58, 58, 63],
+        [63, 61, 50], [38, 20, 8], [11, 4, 4], [52, 32, 12], [25, 11, 3], [14, 5, 3], [3, 2, 4], [63, 50, 22]],
+        dtype=np.int32)
+    y, x = np.mgrid[0:H, 0:W]
+    # The ordered pattern that mixes one band of color into the next (the city's and Paris's too).
+    pattern = ((x % 4) * 4 + (y % 4) * 9 + ((x // 4 + y // 4) % 2) * 7) % 16 / 16.0
+    # A little generator for the stars, so that the picture is the same every time.
+    state = 0x51A7E5
+    def rand(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (state >> 12) % n
+
+    # The sky: seven bands from the glow on the horizon up to night, an ordered pattern mixing each
+    # into the next.  The glow is kept low: half the way up it is night already.
+    horizon = 338
+    height = np.clip((horizon - y) / float(horizon), 0, 1)
+    picture = np.clip(np.floor(np.clip((1 - (1 - height) ** 1.7) * 6.6, 0, 6.49) + pattern * 0.9), 0, 6).astype(np.int32)
+
+    # Stars, thinning toward the glow, a few of them larger; and a crescent moon.
+    for _ in range(320):
+        sx, sy = rand(W), rand(270)
+        if rand(270) > sy and picture[sy, sx] >= 3:
+            picture[sy, sx] = 7
+            if rand(9) == 0 and 0 < sx < W - 1 and 0 < sy:
+                picture[sy - 1, sx] = picture[sy + 1, sx] = picture[sy, sx - 1] = picture[sy, sx + 1] = 7
+    moon = (x - 536) ** 2 + (y - 78) ** 2 < 25 ** 2
+    bite = (x - 548) ** 2 + (y - 70) ** 2 < 23 ** 2
+    picture[moon & ~bite] = 8
+
+    # The sand of the plateau the pyramids stand on.
+    plateau = horizon + 3 * np.sin(x / 83.0 + 0.6)
+    picture[y >= plateau] = 12
+
+    def side_of_edge(from_point, to_point):
+        """For every pixel, which side of the line through the two points it is on (the sign)."""
+        return (x - to_point[0]) * (from_point[1] - to_point[1]) - (from_point[0] - to_point[0]) * (y - to_point[1])
+
+    def triangle(a, b, c):
+        """The pixels inside the triangle a, b, c: those on the same side of all three edges."""
+        side_ab, side_bc, side_ca = side_of_edge(a, b), side_of_edge(b, c), side_of_edge(c, a)
+        any_negative = (side_ab < 0) | (side_bc < 0) | (side_ca < 0)
+        any_positive = (side_ab > 0) | (side_bc > 0) | (side_ca > 0)
+        return ~(any_negative & any_positive)
+
+    def pyramid(apex, left, right, corner, base, drop, cap=0.0, course=7):
+        """A pyramid seen across one of its corners: the face left of the corner is toward the
+        glow, the one right of it in shadow.
+
+        apex         (x, y) of the top
+        left, right  x of the two corners at the sides, both on row 'base'
+        corner       x of the corner toward the viewer, where the edge between the faces comes down
+        drop         rows by which that corner is lower (nearer) than the two at the sides
+        cap          the share of the height, from the top, that still has its smooth casing
+        course       rows from one course of stone to the next"""
+        near_corner = (corner, base + drop)
+        lit = triangle(apex, (left, base), near_corner)
+        shadow = triangle(apex, near_corner, (right, base))
+        rows = y - apex[1]
+        picture[lit] = 9
+        picture[shadow] = 10
+        # The courses of stone: thin broken lines across the lit face, in the shadow's color.
+        broken = ((x * 7 + (rows // course) * 13) % 11) < 8
+        picture[lit & (rows % course == course - 1) & broken & (rows > 10)] = 10
+        if cap:
+            # The casing: lighter, without courses, and with a ragged lower edge where it broke off.
+            cap_rows = cap * (base - apex[1])
+            ragged = rows < cap_rows - 4 + 3 * np.sin(x / 5.0)
+            picture[lit & (rows < cap_rows) & ragged] = 11
+
+    # Khufu's, the largest and the farthest, at the left; Khafre's in the middle, on higher ground
+    # and with its casing; Menkaure's, and the three small ones of his queens, at the right.
+    pyramid((150, 168), 8, 300, 196, 342, 10)
+    pyramid((338, 120), 178, 506, 388, 346, 14, cap=0.2)
+    pyramid((500, 244), 430, 574, 520, 350, 7, course=6)
+    for center in (566, 594, 622):
+        pyramid((center, 318), center - 16, center + 16, center + 5, 354, 3, course=5)
+
+    # The dunes in front: the near sand, then the black of the nearest one, each with its crest
+    # mixed into what is behind it.
+    crest = 396 + 10 * np.sin(x / 90.0 + 1.0) + 5 * np.sin(x / 37.0 + 0.4)
+    picture[(y >= crest - 12 * pattern)] = 13
+    near = 448 + 12 * np.sin(x / 120.0 + 2.2) + 4 * np.sin(x / 29.0)
+    picture[(y >= near - 10 * pattern)] = 14
+
+    def stamp(silhouette, left, foot, color=14):
+        """Draw a silhouette (rows of text, '#' drawn) with its left edge at x 'left' and its
+        last row on row 'foot'."""
+        for r, row in enumerate(silhouette):
+            for c, mark in enumerate(row):
+                if mark == "#":
+                    px, py = left + c, foot - len(silhouette) + 1 + r
+                    if 0 <= px < W and 0 <= py < H:
+                        picture[py, px] = color
+
+    # A caravan along the crest of the middle dune, five camels behind the one who leads them
+    # with a lamp held out in front.
+    for camel_x in (330, 372, 414, 456, 498):
+        stamp(CAMEL, camel_x, int(crest[0, camel_x + 12]) - 2)
+    leader_x = 540
+    leader_foot = int(crest[0, leader_x]) - 2
+    stamp(LEADER, leader_x, leader_foot)
+    picture[leader_foot - 9:leader_foot - 6, leader_x + 6:leader_x + 9] = 15
+
+    # Palms at the left, black against the glow, and a fire below them.
+    def line(x0, y0, x1, y1, thick):
+        """A black stroke 'thick' pixels wide.  What falls outside the picture is left out (the
+        check matters: a slice that ends at a negative number would count from the far edge)."""
+        steps = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+        for i in range(steps + 1):
+            px = int(round(x0 + (x1 - x0) * i / steps))
+            py = int(round(y0 + (y1 - y0) * i / steps))
+            if px + thick > 0 and py + thick > 0:
+                picture[max(py, 0):min(py + thick, H), max(px, 0):min(px + thick, W)] = 14
+
+    def palm(foot_x, foot_y, lean, tall, reach):
+        """A palm: its foot, how far its crown leans to the right, how tall it is, and how far
+        its fronds reach."""
+        crown_x, crown_y = foot_x + lean, foot_y - tall
+        previous = (foot_x, foot_y)
+        for i in range(1, 13):                                 # the trunk, in a slight curve
+            t = i / 12.0
+            point = (foot_x + lean * t * t, foot_y - tall * t)
+            line(previous[0], previous[1], point[0], point[1], 4 if t < 0.5 else 3)
+            previous = point
+        for turn in (-1.25, -0.85, -0.45, -0.1, 0.25, 0.6, 0.95, 1.3):    # the fronds, drooping
+            previous = (crown_x, crown_y)
+            for i in range(1, 11):
+                t = i / 10.0
+                point = (crown_x + reach * np.sin(turn) * t, crown_y - reach * 0.55 * np.cos(turn) * t + reach * 0.75 * t * t)
+                line(previous[0], previous[1], point[0], point[1], 2)
+                if i > 2:                                      # leaflets hanging from the frond
+                    line(point[0], point[1], point[0] - 2 * np.sin(turn), point[1] + 5, 1)
+                previous = point
+
+    palm(46, 470, 14, 176, 46)
+    palm(92, 476, -10, 138, 40)
+    palm(18, 478, -6, 112, 36)
+    picture[452:455, 136:142] = 15                             # the fire
+    picture[449:452, 138:141] = 15
+    picture[447:449, 139:140] = 15
     return picture, palette
 
 
@@ -1071,7 +1269,7 @@ def program_galaxy():
 
 def image():
     """The whole flash image, and for the checks what the programs' picture is as colors."""
-    indices, palette = skyline()
+    indices, palette = pyramids()
     data = bytearray(MAGIC)
     data += bytes(0x100000 - len(data))
     data += program_picture(indices, palette)
