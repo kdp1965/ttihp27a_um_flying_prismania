@@ -177,3 +177,14 @@ setting until the next reset).  Cycling with that bit held, from program 6
 into the galaxy and from the galaxy into program 0: the sync timing right in
 every frame; the first 700 frames and the 660 and 659 after the change of
 program, none differing.
+
+2026-12-19, with the flash reader's MAGIC table a case statement in place of
+a function (11,106 LUTs and 0.74 ns missed on six paths, as before): program
+7 with each of the four galaxies and programs 0, 2, 3, 4, 5 and 6, 700
+consecutive frames each (699 for programs 0 and 5), none differing from the
+simulation.  Program 0 with the galaxy's low bit held: 699 frames, none
+differing.  Cycling with that bit held, from program 6 into the galaxy and
+from the galaxy into program 0: the sync timing right in every frame; the
+first 700 frames and the 660 and 659 after the change of program, none
+differing.  The simulation's frames, made again from the changed sources, are
+the ones it gave before the change in all twelve files.
