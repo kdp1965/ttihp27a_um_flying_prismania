@@ -67,30 +67,6 @@ module fp_flash #(
     output reg  [3:0]  sd_oe,
     input  wire [3:0]  sd_in
 );
-    // What a flash image for this chip begins with, as nibbles: 5A A5 3C C3 0F F0 69 96.  Every
-    // data line both rises and falls in it, so a latency that is nearly but not quite right
-    // does not pass.
-    function [3:0] magic(input [3:0] index);
-        case (index)
-            4'd0:  magic = 4'h5;
-            4'd1:  magic = 4'hA;
-            4'd2:  magic = 4'hA;
-            4'd3:  magic = 4'h5;
-            4'd4:  magic = 4'h3;
-            4'd5:  magic = 4'hC;
-            4'd6:  magic = 4'hC;
-            4'd7:  magic = 4'h3;
-            4'd8:  magic = 4'h0;
-            4'd9:  magic = 4'hF;
-            4'd10: magic = 4'hF;
-            4'd11: magic = 4'h0;
-            4'd12: magic = 4'h6;
-            4'd13: magic = 4'h9;
-            4'd14: magic = 4'h9;
-            default: magic = 4'h6;
-        endcase
-    endfunction
-
     // ==============================================================================================
     // The sequence
     // ==============================================================================================
@@ -166,8 +142,39 @@ module fp_flash #(
         endcase
     end
 
+    // What a flash image for this chip begins with, as nibbles: 5A A5 3C C3 0F F0 69 96.  Every
+    // data line both rises and falls in it, so a latency that is nearly but not quite right
+    // does not pass.  'magic_nibble' is the one the search expects next.
+    //
+    // This is a case statement and not a function on purpose.  Yosys makes a small memory of the
+    // table, reads it with the registers of 'matched' as its address, and puts four registers
+    // of its own on what it reads; their nets take the name of what the table drives.  A
+    // function's result is named after the source file's whole path, so with a function the
+    // published netlist and layout carried the path of the directory the chip was built in.
+    reg  [3:0]  magic_nibble;
+    always @* begin
+        case (matched[3:0])
+            4'd0:    magic_nibble = 4'h5;
+            4'd1:    magic_nibble = 4'hA;
+            4'd2:    magic_nibble = 4'hA;
+            4'd3:    magic_nibble = 4'h5;
+            4'd4:    magic_nibble = 4'h3;
+            4'd5:    magic_nibble = 4'hC;
+            4'd6:    magic_nibble = 4'hC;
+            4'd7:    magic_nibble = 4'h3;
+            4'd8:    magic_nibble = 4'h0;
+            4'd9:    magic_nibble = 4'hF;
+            4'd10:   magic_nibble = 4'hF;
+            4'd11:   magic_nibble = 4'h0;
+            4'd12:   magic_nibble = 4'h6;
+            4'd13:   magic_nibble = 4'h9;
+            4'd14:   magic_nibble = 4'h9;
+            default: magic_nibble = 4'h6;
+        endcase
+    end
+
     // The search for MAGIC, a nibble at a time as they are taken.
-    wire        magic_wrong = calibrating && taken && nibble != magic(matched[3:0]);
+    wire        magic_wrong = calibrating && taken && nibble != magic_nibble;
     wire        magic_done  = calibrating && taken && !magic_wrong && matched == 5'd15;
 
     // A request from the picture, seen on a half edge.  It is ignored until a flash is there.
