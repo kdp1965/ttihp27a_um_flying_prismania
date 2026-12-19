@@ -443,6 +443,20 @@ pixel a texel.  Where the picture is see-through the wall is its dark ground; th
 the picture uses most are the wall's other three; any other color counts as the nearest of
 those.  So the logo can be redrawn in a paint program and the image built again.
 
+The picture goes on the wall as it is, which wraps the logo around the tunnel: its level
+lines are arcs on the monitor and its upright lines point at the axis.  A slanted straight
+line in the picture is a spiral on the monitor.  For it to be straight there, its row at
+each column has to be
+
+    row = row0 + 32 x log2(1 / cos((column - column0) x pi / 128))
+
+and it stays straight as the tunnel turns and the flight goes on, which only turn and scale
+what is on the monitor.  The long stroke across the logo is drawn that way:
+`model/sprites/straighten_logo.py` takes the logo as it was drawn flat (`ttlogo_flat.png`)
+and draws that stroke again between its two ends, up to 11 rows above where it was.  The
+logo is wrapped and the stroke is not, so the stroke leaves the logo twice on its way and
+shows as three pieces in a line.
+
 ## Program 7: the galaxy
 
 The tunnel's lookup again, with four things changed.  They turn a wall into a spiral galaxy
@@ -757,6 +771,7 @@ is the place to change a show:
 | `scenes()` | The pictures and sets of colors (the fades) of program 2 |
 | `fireworks()` | The script of program 2 |
 | `panel_wall()`, `logo_wall()` | The two tunnels' walls and colors.  The logo is the picture `model/sprites/ttlogo.png` |
+| `sprites/straighten_logo.py` | Makes that picture from the flat drawing `ttlogo_flat.png`: the long stroke across the logo drawn again so that it is straight on the monitor |
 | `tunnel_show()` | The tunnels' script (program 4's is made with `bolts=False`), and with `galaxy=True` the galaxy's |
 | `galaxy_fine_wall()`, `galaxy_wall()`, `galaxy_four_arm_wall()`, `galaxy_star_wall()` | The four galaxies' walls (`GALAXY_NAMES` lists the galaxies) |
 | `galaxy_colors()`, `galaxy_star_colors()`, `galaxy_memory()`, `galaxy_show()`, `program_galaxy()` | A galaxy's 16 zones of colors, its memory, its script, and program 7's megabyte of four |

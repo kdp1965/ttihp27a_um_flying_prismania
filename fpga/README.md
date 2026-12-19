@@ -200,4 +200,6 @@ consecutive frames, none differing from the simulation.
 2026-12-19, with program 4's wall a new drawing of the logo
 (`model/sprites/ttlogo.png`) and its script without the bolts (written at
 C00000h and C30000h with `load_bodies.sh`): program 4, 699 consecutive frames,
-none differing from the simulation.
+none differing from the simulation.  Then with the long stroke across the logo
+drawn again so that it is straight on the monitor (`straighten_logo.py`; the
+wall written at C00000h): 700 frames, none differing.

@@ -70,7 +70,8 @@ Everything the player shows is data on the flash, made by `model/flash_image.py`
   that make it do what the show wants.
 - **The pictures and walls** are drawn by functions of the same file (`pyramids()`, `skyline()`,
   `paris()`, `panel_wall()`), but for program 4's logo, which is a picture to edit
-  (`model/sprites/ttlogo.png`, read by `logo_wall()`).
+  (`model/sprites/ttlogo.png`, read by `logo_wall()`; `straighten_logo.py` beside it bends
+  the stroke across the logo so that it is straight on the monitor).
 
 [docs/info.md](docs/info.md) has the formats and the tools in full.
 

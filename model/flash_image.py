@@ -652,6 +652,15 @@ def logo_wall():
     (2026-12-19) its three are a cream white (the logo), a pink (its outline) and a yellow (the
     strokes across it); 16 texels of two more strokes are a green, and count as the yellow.
 
+    The picture goes on the wall as it is, so the logo is wrapped around the tunnel: a column
+    is an angle and a row the logarithm of a distance, and the picture's level lines are arcs
+    on the monitor and its upright lines point at the axis.  A slanted straight line would be
+    a spiral there, and the long stroke across the logo, drawn straight, looked bent.  So in
+    this picture that one stroke is bent the other way, by exactly as much as makes it
+    straight on the monitor: sprites/straighten_logo.py drew it, from the logo as it was drawn
+    flat (sprites/ttlogo_flat.png).  Edit the flat drawing and run that again, or edit this
+    picture as it is.
+
     Program 4's 64 texels around are a quarter turn and its 64 rows two octaves: so there are
     four logos around the tunnel, and the same again every two octaves down it.  The wall's
     columns run clockwise on the screen and its rows outward, so the logo goes in with its
