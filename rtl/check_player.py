@@ -94,7 +94,9 @@ for i, f in enumerate(frames):
         print(f"      first at x={x} y={y}: chip {got[i][y, x]:06b}, model {want[y, x]:06b}")
     bad += wrong
 
-# Program 4: the same flight, down the wall of twice the detail in four colors.
+# Program 4: the same flight, down the wall of twice the detail in four colors, and with no bolts
+# in its script.
+blocks, setups = flash_image.tunnel_show(bolts=False)
 memory = flash_image.fine_tunnel_memory()
 frames = [2, 20, 100] if gates else [2, 20, 60, 100, 180]
 raw = raws / "player_fine_tunnel.raw"
