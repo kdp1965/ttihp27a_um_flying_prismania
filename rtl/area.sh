@@ -3,7 +3,7 @@
 # Synthesizes one block for ihp-sg13cmos5l; the report goes to build/area_NAME.log.
 cd "$(dirname "$0")"
 YOSYS=${YOSYS:-../../ttihp27a-um-pettit-flying-prisms/.venv-tt/bin/yowasp-yosys}
-LIBERTY=${LIBERTY:-/Users/Ken2/projects/fossi/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib}
+LIBERTY=${LIBERTY:-$HOME/projects/fossi/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib}
 name=$1; top=$2; before=$3
 mkdir -p build && [ -f build/cells.lib ] || cp "$LIBERTY" build/cells.lib
 "$YOSYS" -q -l build/area_$name.log -p "
