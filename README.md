@@ -10,7 +10,7 @@ and a 512 x 32 bit memory on the chip.
 | Program | | |
 |---|---|---|
 | 0 | The chip's own show.  No flash needed. | ![A starburst](docs/screenshot.png) ![A hit](docs/screenshot_hit.png) |
-| 1 | The flock and the light over a stored picture: 640 x 480, 16 colors of 18 bits. | |
+| 1 | The flock and the light over a stored picture: 640 x 480, 16 colors of 18 bits.  On the flash: the pyramids at dusk, with the prisms flying over them. | ![Prisms over the pyramids](docs/screenshot_pyramids.png) |
 | 2 | A directed show: pictures, fades and a script.  Fireworks over a city, then a meteor shower over Paris. | ![Fireworks](docs/screenshot_fireworks.png) |
 | 3 | A flight down a tunnel with a 64 x 32 wall in 16 colors, and bolts fired down it. | ![The tunnel](docs/screenshot_tunnel.png) |
 | 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. | ![The logo tunnel](docs/screenshot_tunnel_logo.png) |
@@ -68,8 +68,8 @@ Everything the player shows is data on the flash, made by `model/flash_image.py`
 - **The shows** are scripts, 64 bits a frame, written by a function each (`fireworks()`,
   `tunnel_show()`, `pig_show()`) that follows the model's sequencer and hands it the numbers
   that make it do what the show wants.
-- **The pictures and walls** are drawn by functions of the same file (`skyline()`, `paris()`,
-  `panel_wall()`, `logo_wall()`).
+- **The pictures and walls** are drawn by functions of the same file (`pyramids()`, `skyline()`,
+  `paris()`, `panel_wall()`, `logo_wall()`).
 
 [docs/info.md](docs/info.md) has the formats and the tools in full.
 

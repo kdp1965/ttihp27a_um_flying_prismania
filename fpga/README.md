@@ -75,7 +75,9 @@ It draws the previews (`out/bodies.png`, `out/bodies6.png`), builds the image,
 and if the bodies, the picture or the script of program 5 or 6 differ from what
 it last wrote, loads the PRISM bitstream, writes those blocks (from D00000h and
 D30000h for program 5, E00000h, E10000h and E30000h for program 6), and loads
-this design again.  The
+this design again.  It does the same for program 1's picture and colors
+(`pyramids()` in `model/flash_image.py`: the three blocks from 900000h) and
+for program 7's galaxies.  The
 board shows nothing for about half a minute.  What it wrote is kept in
 `build/on_board_p*.bin`, which is how it knows the next time.  `PRISM` and
 `BASE` in the environment say where the PRISM project is and where the image
@@ -188,3 +190,7 @@ from the galaxy into program 0: the sync timing right in every frame; the
 first 700 frames and the 660 and 659 after the change of program, none
 differing.  The simulation's frames, made again from the changed sources, are
 the ones it gave before the change in all twelve files.
+
+2026-12-19, with the pyramids as program 1's picture (`pyramids()`; its colors
+and picture written at 900000h with `load_bodies.sh`): program 1, 700
+consecutive frames, none differing from the simulation.
