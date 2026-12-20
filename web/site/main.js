@@ -3,9 +3,9 @@
 //
 //   index.html                 the page as a visitor sees it
 //   ...?program=3              start on a program, 0 to 7 (pins 2 to 4)
-//   ...?galaxy=2               with program 7: which of its four galaxies (pins 6 and 1)
+//   ...?galaxy=2               with program 7: which of its four galaxies (pins 6 and 7)
 //   ...?cycle=1                play every program in turn (pin 5)
-//   ...?ui=0x8c                or all eight pins at once
+//   ...?ui=0x5c                or all eight pins at once
 //   ...?benchmark=600          work out 600 frames as fast as they go and say how long a frame takes
 //   ...report=1                also ask the server for benchmark_result?... (after a benchmark) and
 //                              for run_result?... (after three seconds of the ordinary run), so that
@@ -17,9 +17,10 @@ const WIDTH = 640, HEIGHT = 480;
 const FRAMES_A_SECOND = 25175000 / (800 * 525);
 
 // What each pin of ui_in does on the chip (src/project.v).
-const PINS = ["freeze", "starburst", "program +1", "program +2", "program +4", "cycle", "galaxy", "fast clock"];
-const FAST_CLOCK = 0x80;
-const READ_AT_RESET = 0xFC;             // pins 2 to 7: the program, cycle, the galaxy's high bit, the clock
+const PINS = ["freeze", "starburst", "program +1", "program +2", "program +4", "cycle", "galaxy +1", "galaxy +2"];
+const READ_AT_RESET = 0xFC;             // pins 2 to 7: the program, cycle, the galaxy
+// The eight bytes a flash image of ours begins with (MAGIC in model/flash_image.py).
+const MAGIC = [0x5A, 0xA5, 0x3C, 0xC3, 0x0F, 0xF0, 0x69, 0x96];
 
 const PROGRAMS = ["the chip's own show", "the flock over a picture", "a directed show: fireworks, then a meteor shower",
                   "a flight down a tunnel", "the tunnel with the Tiny Tapeout logo", "bodies between the wings",
@@ -74,7 +75,7 @@ function fillFlash(model, image) {
 // The pins
 // ==================================================================================================
 
-let pins = FAST_CLOCK;                  // ui_in as the switches have it: a board set up for the flash has pin 7 high
+let pins = 0;                           // ui_in as the switches have it
 
 function buildSwitches(onChange) {
     const row = element("switches");
@@ -114,11 +115,9 @@ function togglePin(number, onChange) {
 function pinsAsked(asked) {
     if (asked.has("ui"))
         return Number(asked.get("ui")) & 0xFF;
-    let value = FAST_CLOCK;
-    value |= (Number(asked.get("program") || 0) & 7) << 2;
+    let value = (Number(asked.get("program") || 0) & 7) << 2;
     value |= asked.get("cycle") === "1" ? 0x20 : 0;
-    const galaxy = Number(asked.get("galaxy") || 0);
-    value |= (galaxy & 2 ? 0x40 : 0) | (galaxy & 1 ? 0x02 : 0);
+    value |= (Number(asked.get("galaxy") || 0) & 3) << 6;
     return value;
 }
 
@@ -237,10 +236,9 @@ function run(model, report) {
         const program = model.fp_program();
         let text = `program ${program}: ${PROGRAMS[program]}`;
         if (program === 7)
-            text += ` (galaxy ${((pinsAtReset >> 5) & 2) | ((pinsAtReset >> 1) & 1)})`;
+            text += ` (galaxy ${(pinsAtReset >> 6) & 3})`;
         if (program !== 0 && !model.fp_flash_present())
-            text = `the chip's own show: program ${program} is on the pins, but ` +
-                   (pinsAtReset & FAST_CLOCK ? "the flash holds no image of ours" : "pin 7, the fast clock that the flash needs, is low");
+            text = `the chip's own show: program ${program} is on the pins, but the flash holds no image of ours`;
         element("program").textContent = text;
     };
     const reset = () => {
@@ -275,7 +273,7 @@ function run(model, report) {
                 return;
             }
             reset();
-            say(model.fp_flash_present() || !(pins & FAST_CLOCK)
+            say(MAGIC.every((byte, at) => bytes[at] === byte)
                 ? `The flash now holds ${file.name} (${bytes.length.toLocaleString()} bytes).`
                 : `The flash now holds ${file.name}, which does not begin with this chip's eight bytes of MAGIC: the chip's own show plays.`);
         } catch (error) {

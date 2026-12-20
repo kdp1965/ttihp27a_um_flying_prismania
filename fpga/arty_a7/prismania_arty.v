@@ -1,6 +1,7 @@
 /*
  * Flying Prismania, with the player, on a Digilent Arty A7-35T.  The chip is the Verilog in
- * src/, unchanged, in its fast-clock mode: 50.35 MHz, ui_in[7] high.
+ * src/, unchanged, built to take the board's one clock, 50.35 MHz, for its fast clock whatever
+ * the program (ALWAYS_FAST, in prismania_board.v).
  *
  *   JB            uo_out: a Tiny VGA Pmod here shows the picture
  *   JC            uio: the Tiny Tapeout QSPI Pmod, whose flash holds the player's programs
@@ -13,10 +14,8 @@
  *                 choice back from the host.
  *   BTN2          cycle (ui_in[5]): each press turns cycling through the programs on or off and
  *                 resets the chip, which starts on the program the switches name.  Off at power-up.
- *   BTN3          the galaxy ({ui_in[6], ui_in[1]} at reset): each press goes to the next of
- *                 program 7's four galaxies and resets the chip.  Galaxy 0 at power-up.  While the
- *                 galaxy's number is odd its low bit holds ui_in[1] high, as a switch on the demo
- *                 board would, and the chip does not take BTN1 for the starburst button.
+ *   BTN3          the galaxy (ui_in[7:6] at reset): each press goes to the next of program 7's
+ *                 four galaxies and resets the chip.  Galaxy 0 at power-up.
  *   RESET button  reset, held 65536 clocks after its release and after the clock locks
  *   USB serial    115200 baud.
  *                 Out: one line per frame from the frame checker (frame_uart.v).
@@ -170,9 +169,9 @@ module prismania_arty #(
     // ==============================================================================================
 
     wire        freeze         = (sw[0] | btn[0]) & !hands_off;
-    wire        starburst      = (btn[1] & !hands_off) | galaxy[0];      // the galaxy's low bit is on the button's pin
+    wire        starburst      = btn[1] & !hands_off;
     wire [2:0]  program_select = host_chose ? host_program : switches_now;
-    wire [7:0]  ui_in          = {1'b1, galaxy[1], cycle, program_select, starburst, freeze}; // bit 7: the fast clock
+    wire [7:0]  ui_in          = {galaxy, cycle, program_select, starburst, freeze};
 
     wire [7:0]  uo_out;
     wire [7:0]  uio_out;

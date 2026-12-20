@@ -5,7 +5,7 @@
 //   node time_wasm.mjs FP_MODEL.wasm [OPTION ...] hash FRAMES
 //   node time_wasm.mjs FP_MODEL.wasm [OPTION ...] OUT.raw FRAME [FRAME ...]     (ascending; a byte a pixel, 00rrggbb)
 //
-// Options, as fp_native's: flash=IMAGE (with the fast clock, ui_in[7]), program=N, galaxy=N, cycle=1.
+// Options, as fp_native's: flash=IMAGE, program=N, galaxy=N, cycle=1.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [wasmPath, ...words] = process.argv.slice(2);
@@ -24,11 +24,10 @@ while (words.length && words[0].includes("=")) {
     const [name, value] = words.shift().split("=");
     if (name === "flash") {
         new Uint8Array(model.memory.buffer, model.fp_flash(), model.fp_flash_size()).set(readFileSync(value));
-        pins |= 0x80;
     } else if (name === "program") {
         pins |= (Number(value) & 7) << 2;
     } else if (name === "galaxy") {
-        pins |= (Number(value) & 2 ? 0x40 : 0) | (Number(value) & 1 ? 0x02 : 0);
+        pins |= (Number(value) & 3) << 6;
     } else if (name === "cycle") {
         pins |= Number(value) ? 0x20 : 0;
     } else {

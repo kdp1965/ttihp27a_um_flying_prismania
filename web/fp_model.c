@@ -1163,8 +1163,8 @@ typedef struct {
 
 static int program_number;              // the program: ui_in[4:2] at reset, counted on when the chip cycles
 static int cycling;                     // ui_in[5] at reset: play each program in turn
-static int galaxy_number;               // {ui_in[6], ui_in[1]} at reset: which of program 7's four galaxies
-static int flash_present;               // a flash of ours answers: MAGIC is there, and the clock is the fast one
+static int galaxy_number;               // ui_in[7:6] at reset: which of program 7's four galaxies
+static int flash_present;               // a flash of ours answers: MAGIC is there, and the chip reads it (not for program 0 alone)
 static int playing;                     // the program's memory is loaded (the player's SHOWING)
 static int streaming;                   // ... and a frame has begun since then: the program draws
 static Row row;                         // the row read in the last blanking
@@ -1488,15 +1488,15 @@ void fp_init(void)
 }
 
 // The chip's reset.  The program, the cycle bit and the galaxy's number are read from the pins
-// here and held.  ui_in[1] high at reset is a setting (the galaxy's low bit), so it is not the
-// starburst button until the next reset.  The flash answers only with the fast clock
-// (ui_in[7] high): with the slow one the chip does not drive its pins.
+// here and held.  The same pins tell the chip which clock it has (src/project.v): the slow one
+// for program 0 alone, and with that it does not drive the flash's pins; the fast one, which
+// the flash needs, for any other program and for cycling.
 void fp_reset(int ui_in)
 {
     program_number = (ui_in >> 2) & 7;
     cycling        = (ui_in >> 5) & 1;
-    galaxy_number  = (((ui_in >> 6) & 1) << 1) | ((ui_in >> 1) & 1);
-    flash_present  = (ui_in & FP_UI_FAST_CLOCK) != 0 && memcmp(flash, MAGIC, sizeof MAGIC) == 0;
+    galaxy_number  = (ui_in >> 6) & 3;
+    flash_present  = (program_number != 0 || cycling) && memcmp(flash, MAGIC, sizeof MAGIC) == 0;
     program_start();
 }
 
@@ -1565,12 +1565,13 @@ void fp_render(void)
 //              program, unless frozen; else the sequencer steps (the row's number is its
 //              dice) and the frame counter counts
 //
-// A starburst asked for at any time in the frame is remembered.  In program 7 the pin is never
-// the button: there it belongs to the galaxy.
+// A starburst asked for at any time in the frame is remembered.  In program 7 the pin is not
+// the button: a starburst the script did not ask for would put the galaxy's events out of step
+// with it.
 void fp_step(int ui_in)
 {
     int freeze   = (ui_in & FP_UI_FREEZE) != 0;
-    int request  = (ui_in & FP_UI_STARBURST) != 0 && !(galaxy_number & 1) && !is_galaxy();
+    int request  = (ui_in & FP_UI_STARBURST) != 0 && !is_galaxy();
     int scripted = playing && is_scripted();
     if (request)
         sequencer.burst_pending = 1;

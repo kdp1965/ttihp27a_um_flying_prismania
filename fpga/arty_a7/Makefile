@@ -26,7 +26,7 @@ SETTINGS   ?= ~/xilinx/Vivado/2024.1/settings64.sh
 REMOTE_DIR ?= projects/tiny-tapeout/ttihp27a_um_flying_prismania
 FLASH_BASE ?= 24'h800000
 PROGRAM    ?= 0
-# Which of program 7's four galaxies: the pins {ui_in[6], ui_in[1]}.  The simulation holds them,
+# Which of program 7's four galaxies: the pins ui_in[7:6].  The simulation holds them,
 # and the board is told over the serial port.  A run with another galaxy than 0 has its own file.
 GALAXY     ?= 0
 GALAXY_TAG  = $(if $(filter-out 0,$(GALAXY)),_g$(GALAXY))

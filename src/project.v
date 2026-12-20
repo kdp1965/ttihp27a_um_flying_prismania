@@ -6,16 +6,15 @@
  * eight the hit is a starburst toward the viewer.  Shooting stars cross behind it all.
  *
  *   ui_in[0]     freeze: hold the animation still (the picture stays on screen)
- *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit).
- *                Also the low bit of the galaxy's number, read at reset (see ui_in[6]): high at
- *                reset it is a setting and not the button, until the next reset
+ *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit)
  *   ui_in[4:2]   program, read at reset: 0 is the show above; 1..7 are read from the flash of a QSPI Pmod
  *   ui_in[5]     cycle, read at reset: play each program for 2,048 frames (34 seconds), then the next
- *   ui_in[6]     with ui_in[1], read at reset: which of program 7's four galaxies, {ui_in[6], ui_in[1]}
- *   ui_in[7]     clock: low for a 25.175 MHz clock, high for 50.35 MHz (needed for the flash)
+ *   ui_in[7:6]   galaxy, read at reset: which of program 7's four galaxies
  *
+ *   clk          25.175 MHz for program 0 alone (ui_in[5:2] all low at reset); 50.35 MHz for
+ *                anything else: the chip takes the clock's rate from those four pins
  *   uo_out       the Tiny VGA Pmod:  [0] R1  [1] G1  [2] B1  [3] vsync  [4] R0  [5] G0  [6] B0  [7] hsync
- *   uio          the Tiny Tapeout QSPI Pmod, in 50.35 MHz mode; all inputs otherwise
+ *   uio          the Tiny Tapeout QSPI Pmod, with the 50.35 MHz clock; all inputs otherwise
  *
  * 640 x 480 at 60 Hz.  With no Pmod, or no flash image of ours in it, the show above plays.
  *
@@ -30,7 +29,11 @@ module tt_um_flying_prismania #(
     // How long a program plays when the chip cycles through them (ui_in[5]): 2 ** CYCLE_BITS frames.
     // 11 is 2,048 frames, 34 seconds: the time the flock's motion takes to repeat.  (A bench can
     // set it lower to see a change of program without waiting for it.)
-    parameter        CYCLE_BITS = 11
+    parameter        CYCLE_BITS = 11,
+    // 1: the clock is the fast one whatever the pins say.  0 on the chip, which tells the
+    // clock's rate from its pins (see "The two clocks").  (For a board with one clock: an FPGA
+    // build that is given 50.35 MHz sets this, and plays program 0 from that clock too.)
+    parameter        ALWAYS_FAST = 0
 ) (
     input  wire [7:0] ui_in,    // dedicated inputs
     output wire [7:0] uo_out,   // dedicated outputs
@@ -47,12 +50,21 @@ module tt_um_flying_prismania #(
     //
     // The picture needs one clock per pixel: 25.175 MHz.  The flash delivers a nibble for every
     // two clocks of whatever clocks its controller (the SPI clock is a flop that toggles), so to
-    // get a nibble per pixel the chip can be run twice as fast, at 50.35 MHz, with ui_in[7] high.
-    // A clock gate then passes every other pulse to the picture's logic, which never knows the
-    // difference:
+    // get a nibble per pixel the chip is run twice as fast, at 50.35 MHz, whenever it may read
+    // the flash.  A clock gate then passes every other pulse to the picture's logic, which never
+    // knows the difference.
     //
-    //   ui_in[7] low    clk is 25.175 MHz; the gate is always open; pixel_clk is clk
-    //   ui_in[7] high   clk is 50.35 MHz;  the gate opens on alternate clocks; pixel_clk is half of it
+    // No pin says which clock the chip has been given.  It follows from what the chip is asked
+    // to play, by the pins it reads at reset: program 0 alone never touches the flash, and
+    // anything else may.
+    //
+    //   program 0, no cycling   clk is 25.175 MHz; the gate is always open; pixel_clk is clk
+    //   (ui_in[5:2] all low)
+    //   anything else           clk is 50.35 MHz;  the gate opens on alternate clocks; pixel_clk is half of it
+    //
+    // 'double_rate' is that choice, taken from the pins while the chip is in reset and held from
+    // there, as the program is (see "The player").  A restart does not touch it: cycling was on
+    // at reset or it was not.
     //
     // 'phase' says which of the two fast clocks this is.  The gate looks at its enable while
     // the clock is low, so the pulse after a clock that left 'phase' high is the one that passes.
@@ -72,7 +84,7 @@ module tt_um_flying_prismania #(
 
     localparam [2:0] RESTART_CLOCKS = 3'd5;     // fast clocks 'reset_n' is low in a restart (see "Cycling")
 
-    wire      double_rate = ui_in[7];       // a strap: set before reset, then left alone
+    reg       double_rate;                              // clk is the fast clock: held from the pin reset
     reg [1:0] reset_sync;
     wire      pin_reset_n = reset_sync[1];              // the reset pin, in step with the clock
     reg [2:0] restart_left;                             // fast clocks of a restart still to come
@@ -83,6 +95,9 @@ module tt_um_flying_prismania #(
 
     always @(posedge clk) begin
         reset_sync <= {reset_sync[0], rst_n};
+        if (!pin_reset_n)
+            double_rate <= ALWAYS_FAST != 0 || ui_in[5] || ui_in[4:2] != 3'd0;
+
         if (!reset_n)
             phase <= 1'b0;
         else
@@ -115,7 +130,7 @@ module tt_um_flying_prismania #(
 
     reg [1:0] freeze_sync;
     reg [1:0] starburst_sync;
-    wire      burst_request;                // the starburst button, where it is one (see "The galaxy's number")
+    wire      burst_request;                // the starburst button, where it is one (see "The starburst button")
 
     always @(posedge pixel_clk) begin
         if (!reset_n) begin
@@ -203,8 +218,8 @@ module tt_um_flying_prismania #(
     //
     //   ui_in[4:2]   which program: 0 is the chip's own show, 1..7 come from the flash
     //
-    // The flash reader needs the fast clock (ui_in[7] high).  Without it the reader stays in
-    // reset, reports no flash, and the chip's own show plays whatever program is chosen.
+    // The flash reader needs the fast clock.  With the slow one (program 0, no cycling) there
+    // is nothing for it to read: it stays in reset and reports no flash.
 
     wire        flash_present;
     wire        flash_valid;
@@ -265,15 +280,15 @@ module tt_um_flying_prismania #(
     //
     // The galaxy's number.  Program 7's megabyte holds four galaxies, and two more pins, taken at
     // reset like the program's, say which one plays: the player puts them into its flash
-    // addresses.  One of the two is the starburst button's pin.  A pin that is high at reset is
-    // a setting (a switch, on the demo board), so then it is not a button until the next reset:
-    // the other programs, which the chip may be cycling through, do not get a starburst at
-    // every hit.  And in program 7 it is never one: there the pin belongs to the galaxy.
+    // addresses.
+    //
+    // The starburst button.  In program 7 it is not one: a starburst the script did not ask for
+    // would put the galaxy's events out of step with its script.
     reg  [2:0]  program_held;
     reg         cycle_held;
     reg  [1:0]  galaxy_held;
 
-    assign burst_request = starburst_sync[1] && !galaxy_held[0] && program_held != 3'd7;
+    assign burst_request = starburst_sync[1] && program_held != 3'd7;
 
     wire        cycle_ends = frame_number[CYCLE_BITS-1:0] == {CYCLE_BITS{1'b1}}
                           && raster_y == 10'd524 && raster_x == 10'd636;
@@ -282,7 +297,7 @@ module tt_um_flying_prismania #(
         if (!pin_reset_n) begin
             program_held <= ui_in[4:2];
             cycle_held   <= ui_in[5];
-            galaxy_held  <= {ui_in[6], ui_in[1]};
+            galaxy_held  <= ui_in[7:6];
         end else if (restart_due)
             program_held <= program_held + 3'd1;
 
@@ -354,8 +369,8 @@ module tt_um_flying_prismania #(
     //   uio[2]  SD1                   uio[6]  RAM A chip select (not used: held high)
     //   uio[3]  SPI clock             uio[7]  RAM B chip select (not used: held high)
     //
-    // The pins are driven only in fast-clock mode; otherwise they are all inputs, as in a chip
-    // with no Pmod.
+    // The pins are driven only with the fast clock; for program 0 alone they are all inputs, as
+    // in a chip with no Pmod.
 
     assign uio_out = {1'b1, 1'b1, flash_out[3], flash_out[2], flash_sck, flash_out[1], flash_out[0], flash_cs_n};
     assign uio_oe  = double_rate ? {1'b1, 1'b1, flash_oe[3], flash_oe[2], 1'b1, flash_oe[1], flash_oe[0], 1'b1}

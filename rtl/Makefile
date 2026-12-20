@@ -49,12 +49,15 @@ check_buttons: build/obj_top/Vfp_top
 
 # The same checks through the Tiny Tapeout wrapper's pins (src/project.v).
 # (FP_SRAM_MODEL: the player's SRAM as a plain model; without it the file only declares the macro)
+# The last run asks for cycling (FP_CYCLE=1): the chip then takes its clock for the fast one, and
+# with no flash to cycle through it must play the same show from it.
 TT = $(S)/project.v $(S)/fp_clock_gate.v $(S)/fp_top.v $(S)/fp_video.v $(S)/fp_flash.v $(S)/fp_player.v $(S)/fp_sram_512x32.v $(DESIGN)
 build/obj_tt/Vtt_um_flying_prismania: $(TT) $(HEADERS) tb_top.cpp Makefile
 	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL --top-module tt_um_flying_prismania --Mdir build/obj_tt $(TT) tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)
 check_tt: build/obj_tt/Vtt_um_flying_prismania
 	$(PYTHON) check_core.py --tt 0 31 68 350 390
 	$(PYTHON) check_buttons.py --tt
+	FP_CYCLE=1 $(PYTHON) check_core.py --tt 0 31 68
 
 # The flash reader alone, against a model of the flash, at every read latency.
 build/obj_flash/Vfp_flash_tb: $(S)/fp_flash.v flash_model.v fp_flash_tb.v tb_flash.cpp Makefile
@@ -89,8 +92,9 @@ build/obj_gates/Vtt_um_flying_prismania: $(NETLIST) build/gate_cells.v tb_top.cp
 check_gates: build/obj_gates/Vtt_um_flying_prismania
 	$(PYTHON) check_core.py --gates 0 31 68 350 390
 	$(PYTHON) check_buttons.py --gates
+	FP_CYCLE=1 $(PYTHON) check_core.py --gates 0 31
 
-# The player's programs on the same netlist, in fast-clock mode with the flash model on its pins:
+# The player's programs on the same netlist, from the fast clock with the flash model on its pins:
 # the part of the netlist the checks above do not reach (the flash reader, the SRAM, the gated
 # picture clock).  make check_player_gates NETLIST=../runs/<run>/final/nl/<top>.nl.v
 build/obj_player_gates/Vfp_player_tb: $(NETLIST) build/gate_cells.v fp_player_tb.v flash_model.v tb_top.cpp Makefile

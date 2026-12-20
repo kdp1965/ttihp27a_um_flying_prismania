@@ -8,7 +8,7 @@ PROGRAM=n), which the same checker wrote in the simulation with a model of the f
     check_board.py PORT [SECONDS [PROGRAM [cycle] [galaxy=N]]]
 
 With 'galaxy=N' the board is told which of program 7's four galaxies to play (the byte C0h + N,
-the pins {ui_in[6], ui_in[1]}), and the frames are compared with the simulation that held those
+the pins ui_in[7:6]), and the frames are compared with the simulation that held those
 pins: build/expected_p<PROGRAM>_g<N>.txt for N of 1 to 3.
 
 With 'cycle' the board is told to cycle through its programs (the byte B1h, ui_in[5]): PROGRAM
@@ -96,9 +96,8 @@ for line in lines:
     frames.append(number)
     if number > 0 and fields[2:5] != ['20d', '640', '640']:                # 525 lines of 1,600 fast clocks
         bad_timing.append(line)
-    # What the chip itself was given: no freeze, and on the starburst button's pin only the
-    # galaxy's low bit, which the chip takes at reset for a setting.
-    if int(fields[5], 16) & 3 != (galaxy & 1) << 1:
+    # What the chip itself was given: no freeze and no starburst button.
+    if int(fields[5], 16) & 3 != 0:
         bad_buttons.append(line)
     board_inputs = int(fields[5], 16)
     if number not in expected:

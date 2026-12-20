@@ -22,7 +22,8 @@ and a 512 x 32 bit memory on the chip.
 
 **[Watch the chip's own show in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a_um_flying_prismania)**
 (`ui[0]` freezes the animation, `ui[1]` makes the next hit a starburst.  The playground has no
-flash, so it shows program 0.)
+flash and gives the chip one clock a pixel, so it shows program 0: leave `ui[2]` to `ui[5]` low,
+which at a reset would tell the chip its clock is the fast one.)
 
 ![The top-level block diagram](docs/block_diag.png)
 
@@ -43,11 +44,11 @@ flash, so it shows program 0.)
 | Pin | |
 |---|---|
 | `ui[0]` | Freeze the animation |
-| `ui[1]` | Make the next hit a starburst.  High at reset it is the low bit of the galaxy's number instead, and no button until the next reset |
+| `ui[1]` | Make the next hit a starburst (not in program 7) |
 | `ui[4:2]` | The program, 0 to 7, read at reset |
-| `ui[5]` | Cycle: play every program in turn, 34 seconds each |
-| `ui[6]` | With `ui[1]`, read at reset: which of program 7's four galaxies |
-| `ui[7]` | The clock: low 25.175 MHz (program 0 only), high 50.35 MHz (all programs) |
+| `ui[5]` | Cycle: play every program in turn, 34 seconds each.  Read at reset |
+| `ui[7:6]` | Which of program 7's four galaxies, read at reset |
+| `clk` | 25.175 MHz for program 0 alone (`ui[5:2]` all low at reset); 50.35 MHz for anything else.  The chip takes the clock's rate from those four pins |
 | `uo[7:0]` | The Tiny VGA Pmod |
 | `uio[7:0]` | The Tiny Tapeout QSPI Pmod (its flash) |
 

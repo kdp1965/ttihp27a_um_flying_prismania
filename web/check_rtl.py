@@ -43,7 +43,7 @@ def frames_of(raw, count):
 def chip(bench, program, frames, galaxy=0, cycle=False, buttons=()):
     """The RTL's pins for those frames (ascending), from reset."""
     raw = build / "rtl.raw"
-    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_GALAXY=str(galaxy), FP_CYCLE=str(int(cycle)),
+    env = dict(os.environ, FP_PROGRAM=str(program), FP_GALAXY=str(galaxy), FP_CYCLE=str(int(cycle)),
                FP_FLASH=str(hex_file), FP_DELAY="1")
     run = subprocess.run([str(rtl / bench / "Vfp_player_tb"), str(raw)] + list(buttons) + [str(f) for f in frames],
                          env=env, capture_output=True, text=True)
@@ -91,15 +91,22 @@ compare("program 2, freeze held during frames 6 to 9, in the fade", "obj_player"
 compare("program 5, freeze held during frames 50 to 52", "obj_player", 5, list(range(48, 56)), buttons=["freeze=50:53"])
 compare("program 7, freeze held during frames 30 to 32", "obj_player", 7, list(range(28, 36)), buttons=["freeze=30:33"])
 
-# The starburst pin.
+# The starburst pin.  Held down from reset it is the button all the same.
 compare("program 3, the starburst pin down during frame 5", "obj_player", 3, [40, 60, 80], buttons=["burst=5:6"])
+compare("program 3, the starburst pin held down from reset", "obj_player", 3, [40, 60, 80], buttons=["burst=-1:100"])
 compare("program 1, the starburst pin down during frame 5", "obj_player", 1, [34, 50, 70], buttons=["burst=5:6"])
 compare("program 7, the starburst pin down during frame 5 (not a button there)", "obj_player", 7, [60, 100], buttons=["burst=5:6"])
 
 # Cycling: eight frames a program, every frame; and a change that the freeze pin holds back.
 compare("cycling from program 5, eight frames each", "obj_cycle", 5, list(range(42)), cycle=8)
 compare("cycling from program 5, freeze held during frames 6 to 10", "obj_cycle", 5, list(range(24)), cycle=8, buttons=["freeze=6:11"])
-compare("cycling from program 2 in galaxy 3's setting", "obj_cycle", 2, list(range(50)), galaxy=3, cycle=8)
+compare("cycling from program 2 with galaxy 3 on its pins", "obj_cycle", 2, list(range(50)), galaxy=3, cycle=8)
+
+# The clock.  The chip takes it for the slow one for program 0 alone, whatever the galaxy's pins
+# say, and the bench gives it one clock a pixel then; cycling from program 0 is the fast one.
+compare("program 0 alone: the slow clock, pins 7 and 6 high, the starburst pin held down from reset", "obj_player", 0,
+        [0, 1, 50, 70], galaxy=3, buttons=["burst=-1:100"])
+compare("cycling from program 0, eight frames each", "obj_cycle", 0, list(range(12)), cycle=8)
 
 print("PASS: the web model shows what the RTL's pins show in every one of those frames" if bad == 0 else f"FAIL: {bad} frames differ")
 sys.exit(bad != 0)

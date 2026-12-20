@@ -22,17 +22,17 @@ and the eight `ui_in` pins as switches (click one, or press its number; `R` rese
 | Pin | On the page as on the chip |
 |---|---|
 | 0 | Freeze |
-| 1 | Starburst. High at reset it is the low bit of the galaxy's number, and no button until the next reset |
+| 1 | Starburst (not in program 7) |
 | 2, 3, 4 | The program, read at reset |
 | 5 | Cycle through the programs, 2,048 frames each, read at reset |
-| 6 | The high bit of the galaxy's number, read at reset |
-| 7 | The fast clock, which the flash needs: with it low the chip's own show plays whatever the program |
+| 6, 7 | Which of program 7's four galaxies, read at reset |
 
-The page starts with pin 7 high, as a board set up for the flash has it, and it resets the
-chip when one of pins 2 to 7 changes, since the chip reads those only at reset.
+The page resets the chip when one of pins 2 to 7 changes, since the chip reads those only at
+reset. There is no clock to set here. (The chip itself needs 25.175 MHz for program 0 alone
+and 50.35 MHz for anything else, and tells which it has from pins 2 to 5.)
 
 The address can say where to start: `?program=3`, `?program=7&galaxy=2`, `?cycle=1`, or all
-eight pins as `?ui=0x8c`. `?benchmark=600` works out 600 frames as fast as they go and says
+eight pins as `?ui=0x5c`. `?benchmark=600` works out 600 frames as fast as they go and says
 how long a frame took.
 
 **Another flash image.** "The flash's image" on the page takes a file that
@@ -88,7 +88,7 @@ Three checks, each comparing whole frames, every pixel.
 5,000 frames of the chip's own show, 1,200 of each program and galaxy, and 4,200 of a run that
 cycles from program 6 through 7 into 0.
 
-**`make check_rtl`, against the RTL** (`check_rtl.py`): 200 frames. The Python model says what
+**`make check_rtl`, against the RTL** (`check_rtl.py`): 219 frames. The Python model says what
 a frame of a program looks like; how the chip gets from frame to frame around a reset, a frozen
 frame or a change of program is `src/fp_player.v` and `src/project.v`. So the model's frames
 are compared with the RTL's pins in Verilator, run the same way:
@@ -98,9 +98,13 @@ are compared with the RTL's pins in Verilator, run the same way:
 - the freeze pin held over a few frames of programs 2, 3, 5 and 7. The player reads the
   script's row in every blanking, frozen or not, so the first frozen frame shows what the next
   row names (in program 3 the tunnel turns once more) while the frame number holds;
-- the starburst pin in programs 1 and 3, and in program 7, where it is not a button;
+- the starburst pin in programs 1 and 3 (pressed for a frame, and held down from reset), and
+  in program 7, where it is not a button;
 - cycling from program 5 through 6, 7, 0 and 1, every frame, with the bench's eight frames a
-  program; the same with the freeze pin held across a change, which waits for it.
+  program; the same with the freeze pin held across a change, which waits for it; and cycling
+  that starts on program 0;
+- program 0 alone with pins 7 and 6 high, for which the RTL's bench gives the chip one clock a
+  pixel: the chip takes its clock for the slow one whatever the galaxy's pins say.
 
 So: the hardened netlist and the RTL match the Python model (`rtl/`), the C model matches the
 Python model and the RTL, and the WebAssembly build matches the C model.

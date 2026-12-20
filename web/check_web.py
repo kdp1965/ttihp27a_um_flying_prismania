@@ -110,7 +110,7 @@ if len(sys.argv) == 1:
         bad += compare(got[0], own_show, "   frame 0 (the chip's own show)")
         for picture, frame in zip(got[1:], GALAXY_FRAMES):
             bad += compare(picture, player_expected.expected(7, frame, version), f"   frame {frame}")
-    # Without the fast clock the chip does not drive the flash's pins: the chip's own show plays.
+    # With no image of ours in the flash, the chip's own show plays whatever the program.
     got = pins(["program=3"], [100])
     bad += compare(got[0], packed(prismania.render(100)), "program 3 with no flash: frame 100 is the chip's own show's")
 

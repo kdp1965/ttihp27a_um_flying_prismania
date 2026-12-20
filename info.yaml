@@ -5,7 +5,7 @@ project:
   discord:      "busy_courgette_50064"      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "VGA screen saver and player: a flock of winged prisms struck by rays of light into sprays of spectrum and starbursts; with a QSPI flash, pictures, scripted shows, a tunnel flight and flying sprites"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     50350000      # Clock frequency in Hz (or 0 if not applicable)
+  clock_hz:     25175000      # Clock frequency in Hz (or 0 if not applicable).  For program 0 alone, which is what the pins choose when all are low; 50350000 for the flash's programs and for cycling
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
   # The design synthesizes to about 365,000 um2 of cells, and has a 512 x 32 memory macro beside them.
@@ -44,13 +44,13 @@ project:
 pinout:
   # Inputs
   ui[0]: "Freeze the animation"
-  ui[1]: "Make the next hit a starburst; at reset: galaxy bit 0"
+  ui[1]: "Make the next hit a starburst"
   ui[2]: "Program bit 0 (read at reset)"
   ui[3]: "Program bit 1 (read at reset)"
   ui[4]: "Program bit 2 (read at reset)"
   ui[5]: "Cycle through the programs (read at reset)"
-  ui[6]: "Galaxy bit 1 (program 7; read at reset)"
-  ui[7]: "Clock rate: 0 = 25.175 MHz, 1 = 50.35 MHz"
+  ui[6]: "Galaxy bit 0 (program 7; read at reset)"
+  ui[7]: "Galaxy bit 1 (program 7; read at reset)"
 
   # Outputs
   uo[0]: "R1"

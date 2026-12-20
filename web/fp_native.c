@@ -16,14 +16,13 @@
  *
  * Options, which are the chip's pins and its Pmod:
  *
- *   flash=IMAGE     the QSPI Pmod's flash holds this image (model/flash_image.py writes one), and
- *                   the clock is the fast one (ui_in[7] high), as the flash needs
+ *   flash=IMAGE     the QSPI Pmod's flash holds this image (model/flash_image.py writes one)
  *   program=N       ui_in[4:2]: the program, 0..7
- *   galaxy=N        {ui_in[6], ui_in[1]}: which of program 7's four galaxies
+ *   galaxy=N        ui_in[7:6]: which of program 7's four galaxies
  *   cycle=1         ui_in[5]: play each program for 2,048 frames, then the next
  *   cycle_frames=N  ... for N frames (a power of two), as the RTL's bench is built with CYCLE_BITS = 3
  *   freeze=A:B      ui_in[0] is high during frames A..B-1
- *   burst=A:B       ui_in[1] is high during frames A..B-1 (as well as when the galaxy's number has it high)
+ *   burst=A:B       ui_in[1] is high during frames A..B-1 (-1:B, as rtl/tb_top.cpp has it for "from reset", is 0:B here)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,7 +38,7 @@ static double seconds(void)
 }
 
 static int freeze_from = -1, freeze_to = -1, burst_from = -1, burst_to = -1;
-static int switches;                    // the pins that are set once and left: program, cycle, galaxy, clock
+static int switches;                    // the pins that are set once and left: program, cycle, galaxy
 
 // ui_in during raster frame n.
 static int pins(int n)
@@ -68,11 +67,10 @@ int main(int argc, char **argv)
                 fprintf(stderr, "%s is empty\n", value);
                 return 1;
             }
-            switches |= FP_UI_FAST_CLOCK;
         } else if (strncmp(argv[first], "program=", 8) == 0) {
             switches |= (atoi(value) & 7) << 2;
         } else if (strncmp(argv[first], "galaxy=", 7) == 0) {
-            switches |= ((atoi(value) & 2) ? FP_UI_GALAXY : 0) | ((atoi(value) & 1) ? FP_UI_STARBURST : 0);
+            switches |= (atoi(value) & 3) << 6;
         } else if (strncmp(argv[first], "cycle=", 6) == 0) {
             switches |= atoi(value) ? FP_UI_CYCLE : 0;
         } else if (strncmp(argv[first], "cycle_frames=", 13) == 0) {

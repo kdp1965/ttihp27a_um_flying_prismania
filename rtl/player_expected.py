@@ -3,7 +3,7 @@ reset (or from a restart, which is the same thing to the chip).
 
     expected(program, frame)   ->  480 x 640, each {red[1:0], green[1:0], blue[1:0]}
 
-Program 7 is four galaxies, and 'version' says which (the pins {ui_in[6], ui_in[1]} at reset).
+Program 7 is four galaxies, and 'version' says which (the pins ui_in[7:6] at reset).
 
 The shows' scripts and memories are worked out once each, the first time a program needs them.
 """

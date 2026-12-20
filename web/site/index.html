@@ -43,12 +43,11 @@
 
     <p class="hint">
       Click a pin, or press its number, to change it; <kbd>R</kbd> resets the chip.
-      <b>0</b> holds the animation still. <b>1</b> makes the next hit a starburst.
+      <b>0</b> holds the animation still. <b>1</b> makes the next hit a starburst (not in program 7).
       Pins 2 to 7 are read at reset, so the page resets the chip when one changes.
       <b>2, 3 and 4</b> are the program, 0 to 7 (its number is their sum).
       <b>5</b> plays every program in turn, 34 seconds each.
-      <b>6</b>, with pin 1 as it is at reset, chooses one of program 7's four galaxies.
-      <b>7</b> is the fast clock, which the flash needs: with it low only the chip's own show plays.
+      <b>6 and 7</b> choose one of program 7's four galaxies, 0 to 3 (6 counts one, 7 counts two).
     </p>
 
     <div class="flash">

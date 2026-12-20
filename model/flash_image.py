@@ -708,7 +708,7 @@ def fine_tunnel_memory():
     return words
 
 
-# Program 7's megabyte holds four galaxies.  The pins {ui_in[6], ui_in[1]}, read at reset, choose.
+# Program 7's megabyte holds four galaxies.  The pins ui_in[7:6], read at reset, choose.
 GALAXY_NAMES = ["four arms on the finer wall, in four colors",
                 "two arms, in 16 colors",
                 "four arms, in 16 colors",
@@ -1221,7 +1221,7 @@ def program_tunnel(words, blocks, pictures=()):
 def program_galaxy():
     """Program 7's megabyte: four galaxies, each in a quarter of it, laid out there as a tunnel's
     megabyte is (its memory's 2 KB, and its script 30000h further on).  The chip puts the pins
-    {ui_in[6], ui_in[1]}, as they were at reset, into the two address bits that name the quarter."""
+    ui_in[7:6], as they were at reset, into the two address bits that name the quarter."""
     data = bytearray()
     for version in range(GALAXY_VERSIONS):
         data += bytes(version * GALAXY_QUARTER - len(data))
