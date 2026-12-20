@@ -8,14 +8,14 @@ Laying this page out for the datasheet (pandoc to Typst, A4):
   python docs/build_datasheet.py out/datasheet.pdf   builds the pages to look at.
 -->
 
-## How it works
+## What it is
 
 A screen saver for a VGA monitor, 640 x 480 at 60 Hz in 64 colors, drawn with no frame buffer:
 every pixel is computed from its position and the frame number as the beam passes.  On its own
 the chip plays one show.  With a QSPI flash on the bidirectional pins it becomes a player: seven
 more programs draw from the flash and from a 512 x 32 bit memory on the chip.
 
-### The chip's own show (program 0)
+### Flying Prisms - The built in demo (program 0)
 
 - **The flock.** Eighteen winged prisms in three depth planes drift left and down at three
   speeds and wrap around the screen. Each sways, rocks a few degrees, turns its pyramid and
