@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flying Prismania</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Flying Prismania</h1>
+  <p class="tagline">A Tiny Tapeout VGA chip's picture, worked out in your browser at the chip's own 60 frames a second</p>
+</header>
+
+<main>
+  <section class="sources" aria-label="The design's Verilog">
+    <div class="toolbar">
+      <label for="file">Source</label>
+      <select id="file"></select>
+      <span class="note">Read only. This page runs a model of the design that is checked against it pixel for pixel; it does not simulate the Verilog.</span>
+    </div>
+    <pre id="code" tabindex="0" aria-label="Verilog source"></pre>
+  </section>
+
+  <section class="screen" aria-label="The chip's VGA output">
+    <div class="monitor">
+      <canvas id="vga" width="640" height="480" aria-label="VGA output, 640 by 480"></canvas>
+    </div>
+
+    <div class="readout" aria-live="off">
+      <span><b id="rate">0</b> frames a second</span>
+      <span><b id="cost">0.0</b> ms to work out a frame</span>
+      <span>frame <b id="frame">0</b></span>
+    </div>
+
+    <div class="pins">
+      <span class="pins-name">ui_in</span>
+      <div id="switches" class="switches"></div>
+      <button id="reset" class="reset" type="button" title="Reset the chip (key R)">reset</button>
+    </div>
+
+    <p class="hint">
+      Click a pin, or press its number, to change it; <kbd>R</kbd> resets the chip.
+      <b>0</b> holds the animation still. <b>1</b> makes the next hit a starburst (held high at reset it is a setting, not a button).
+      Pins 2 to 6 choose a program from the flash of a QSPI Pmod (the program's number is the sum of pins 2, 3 and 4), and this page has no flash yet: as on a chip without one, the chip's own show plays.
+    </p>
+    <p id="status" class="status" role="status"></p>
+  </section>
+</main>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
