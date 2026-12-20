@@ -2,8 +2,11 @@
 // rate, the ui_in pins as switches, and the design's Verilog to read beside it.
 //
 //   index.html                 the page as a visitor sees it
-//   index.html?benchmark=600   work out 600 frames as fast as they go and say how long a frame
-//                              takes
+//   ...?program=3              start on a program, 0 to 7 (pins 2 to 4)
+//   ...?galaxy=2               with program 7: which of its four galaxies (pins 6 and 1)
+//   ...?cycle=1                play every program in turn (pin 5)
+//   ...?ui=0x8c                or all eight pins at once
+//   ...?benchmark=600          work out 600 frames as fast as they go and say how long a frame takes
 //   ...report=1                also ask the server for benchmark_result?... (after a benchmark) and
 //                              for run_result?... (after three seconds of the ordinary run), so that
 //                              a server's log has the figures: how a headless browser is measured
@@ -15,11 +18,18 @@ const FRAMES_A_SECOND = 25175000 / (800 * 525);
 
 // What each pin of ui_in does on the chip (src/project.v).
 const PINS = ["freeze", "starburst", "program +1", "program +2", "program +4", "cycle", "galaxy", "fast clock"];
+const FAST_CLOCK = 0x80;
+const READ_AT_RESET = 0xFC;             // pins 2 to 7: the program, cycle, the galaxy's high bit, the clock
+
+const PROGRAMS = ["the chip's own show", "the flock over a picture", "a directed show: fireworks, then a meteor shower",
+                  "a flight down a tunnel", "the tunnel with the Tiny Tapeout logo", "bodies between the wings",
+                  "a second flock, over a picture", "a spiral galaxy"];
 
 const element = (id) => document.getElementById(id);
+const say = (text) => { element("status").textContent = text; };
 
 // ==================================================================================================
-// The model
+// The model and its flash
 // ==================================================================================================
 
 async function loadModel() {
@@ -38,11 +48,33 @@ async function loadModel() {
     return model;
 }
 
+// A file's bytes, unpacked if they are gzip's.
+async function unpacked(bytes) {
+    if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b)
+        return bytes;
+    if (typeof DecompressionStream === "undefined")
+        throw new Error("this browser cannot unpack a .gz file");
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// Put an image into the model's flash, as model/flash_image.py writes one for the QSPI Pmod.
+// Returns false, and leaves the flash as it was, if the image is larger than the flash.
+function fillFlash(model, image) {
+    const size = model.fp_flash_size();
+    if (image.length > size)
+        return false;
+    const flash = new Uint8Array(model.memory.buffer, model.fp_flash(), size);
+    flash.fill(0);
+    flash.set(image);
+    return true;
+}
+
 // ==================================================================================================
 // The pins
 // ==================================================================================================
 
-let pins = 0;                           // ui_in as the switches have it
+let pins = FAST_CLOCK;                  // ui_in as the switches have it: a board set up for the flash has pin 7 high
 
 function buildSwitches(onChange) {
     const row = element("switches");
@@ -52,27 +84,42 @@ function buildSwitches(onChange) {
         const button = document.createElement("button");
         button.type = "button";
         button.id = `pin${number}`;
-        button.setAttribute("aria-pressed", "false");
         button.setAttribute("aria-label", `ui_in ${number}, ${role}`);
         button.title = `ui_in[${number}]: ${role} (key ${number})`;
-        button.textContent = `${number}`;
         button.addEventListener("click", () => togglePin(number, onChange));
         const label = document.createElement("span");
         label.className = "role";
         label.textContent = role;
         holder.append(button, label);
         row.append(holder);
+        showPin(number);
     });
 }
 
-function togglePin(number, onChange) {
-    pins ^= 1 << number;
+function showPin(number) {
     const high = (pins >> number) & 1;
     const button = element(`pin${number}`);
     button.setAttribute("aria-pressed", high ? "true" : "false");
     button.textContent = high ? `${number} = 1` : `${number}`;
+}
+
+function togglePin(number, onChange) {
+    pins ^= 1 << number;
+    showPin(number);
     if (onChange)
-        onChange();
+        onChange(number);
+}
+
+// The pins a page's address asks for.
+function pinsAsked(asked) {
+    if (asked.has("ui"))
+        return Number(asked.get("ui")) & 0xFF;
+    let value = FAST_CLOCK;
+    value |= (Number(asked.get("program") || 0) & 7) << 2;
+    value |= asked.get("cycle") === "1" ? 0x20 : 0;
+    const galaxy = Number(asked.get("galaxy") || 0);
+    value |= (galaxy & 2 ? 0x40 : 0) | (galaxy & 1 ? 0x02 : 0);
+    return value;
 }
 
 // ==================================================================================================
@@ -184,16 +231,56 @@ function run(model, report) {
     // The model's canvas pixels live in its memory at one place: the picture is put from there.
     const image = new ImageData(new Uint8ClampedArray(model.memory.buffer, model.fp_rgba(), WIDTH * HEIGHT * 4), WIDTH, HEIGHT);
 
-    const reset = () => model.fp_reset(pins);
-    buildSwitches(null);
+    let pinsAtReset = pins;
+    // What is playing, in words: the program the chip is on, or why it is not the one on the pins.
+    const showProgram = () => {
+        const program = model.fp_program();
+        let text = `program ${program}: ${PROGRAMS[program]}`;
+        if (program === 7)
+            text += ` (galaxy ${((pinsAtReset >> 5) & 2) | ((pinsAtReset >> 1) & 1)})`;
+        if (program !== 0 && !model.fp_flash_present())
+            text = `the chip's own show: program ${program} is on the pins, but ` +
+                   (pinsAtReset & FAST_CLOCK ? "the flash holds no image of ours" : "pin 7, the fast clock that the flash needs, is low");
+        element("program").textContent = text;
+    };
+    const reset = () => {
+        pinsAtReset = pins;
+        model.fp_reset(pins);
+        showProgram();
+    };
+    // The pins the chip reads only at reset: the page resets it when one of them changes.
+    buildSwitches((number) => {
+        if ((1 << number) & READ_AT_RESET)
+            reset();
+    });
     element("reset").addEventListener("click", reset);
     document.addEventListener("keydown", (event) => {
-        if (event.target instanceof HTMLSelectElement || event.metaKey || event.ctrlKey || event.altKey)
+        if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement || event.metaKey || event.ctrlKey || event.altKey)
             return;
         if (event.key >= "0" && event.key <= "7")
-            togglePin(Number(event.key), null);
+            element(`pin${event.key}`).click();
         else if (event.key === "r" || event.key === "R")
             reset();
+    });
+
+    // A flash image of the visitor's own: what model/flash_image.py writes, as it is or gzipped.
+    element("image").addEventListener("change", async (event) => {
+        const file = event.target.files[0];
+        if (!file)
+            return;
+        try {
+            const bytes = await unpacked(new Uint8Array(await file.arrayBuffer()));
+            if (!fillFlash(model, bytes)) {
+                say(`${file.name} is ${bytes.length.toLocaleString()} bytes, more than the 8 MB flash holds: the flash is as it was.`);
+                return;
+            }
+            reset();
+            say(model.fp_flash_present() || !(pins & FAST_CLOCK)
+                ? `The flash now holds ${file.name} (${bytes.length.toLocaleString()} bytes).`
+                : `The flash now holds ${file.name}, which does not begin with this chip's eight bytes of MAGIC: the chip's own show plays.`);
+        } catch (error) {
+            say(`${file.name} could not be read: ${error.message}`);
+        }
     });
     reset();
 
@@ -223,8 +310,10 @@ function run(model, report) {
             element("rate").textContent = (shown * 1000 / (now - since)).toFixed(1);
             element("cost").textContent = shown ? (spent / shown).toFixed(1) : "0.0";
             element("frame").textContent = model.fp_frame_number();
+            showProgram();                          // (it changes by itself when the chip cycles)
             if (report && ++seconds === 3)
-                fetch(`run_result?rate=${element("rate").textContent}&model_ms=${element("cost").textContent}&frame=${model.fp_frame_number()}`).catch(() => {});
+                fetch(`run_result?rate=${element("rate").textContent}&model_ms=${element("cost").textContent}` +
+                      `&frame=${model.fp_frame_number()}&program=${model.fp_program()}&flash=${model.fp_flash_present()}`).catch(() => {});
             shown = 0;
             spent = 0;
             since = now;
@@ -238,11 +327,11 @@ function run(model, report) {
 async function benchmark(model, frames, report) {
     const context = element("vga").getContext("2d");
     const image = new ImageData(new Uint8ClampedArray(model.memory.buffer, model.fp_rgba(), WIDTH * HEIGHT * 4), WIDTH, HEIGHT);
-    model.fp_reset(0);
+    model.fp_reset(pins);
     let modelTime = 0, canvasTime = 0, slowest = 0, slowestFrame = 0;
     for (let n = 0; n < frames; n++) {
         const before = performance.now();
-        model.fp_frame(0);
+        model.fp_frame(pins);
         const worked = performance.now();
         context.putImageData(image, 0, 0);
         const put = performance.now();
@@ -253,28 +342,38 @@ async function benchmark(model, frames, report) {
             slowestFrame = n;
         }
         if (n % 50 === 49) {
-            element("status").textContent = `benchmark: frame ${n + 1} of ${frames}`;
+            say(`benchmark: frame ${n + 1} of ${frames}`);
             await new Promise((resolve) => setTimeout(resolve));
         }
     }
     const average = modelTime / frames, canvas = canvasTime / frames;
-    element("status").textContent =
-        `${frames} frames: ${average.toFixed(2)} ms a frame for the model on average (the slowest ${slowest.toFixed(2)} ms, frame ${slowestFrame}), ` +
-        `${canvas.toFixed(2)} ms to put it on the canvas: ${Math.round(1000 / (average + canvas))} frames a second if nothing held it to 60`;
+    say(`${frames} frames of program ${(pins >> 2) & 7}: ${average.toFixed(2)} ms a frame for the model on average ` +
+        `(the slowest ${slowest.toFixed(2)} ms, frame ${slowestFrame}), ${canvas.toFixed(2)} ms to put it on the canvas: ` +
+        `${Math.round(1000 / (average + canvas))} frames a second if nothing held it to 60`);
     if (report)
-        fetch(`benchmark_result?frames=${frames}&model_ms=${average.toFixed(3)}&slowest_ms=${slowest.toFixed(3)}&slowest_frame=${slowestFrame}` +
-              `&canvas_ms=${canvas.toFixed(3)}&agent=${encodeURIComponent(navigator.userAgent)}`).catch(() => {});
+        fetch(`benchmark_result?program=${(pins >> 2) & 7}&flash=${model.fp_flash_present()}&frames=${frames}&model_ms=${average.toFixed(3)}` +
+              `&slowest_ms=${slowest.toFixed(3)}&slowest_frame=${slowestFrame}&canvas_ms=${canvas.toFixed(3)}`).catch(() => {});
 }
 
 // ==================================================================================================
 
 buildSources();
 try {
-    const model = await loadModel();
     const asked = new URLSearchParams(location.search);
+    pins = pinsAsked(asked);
+    const model = await loadModel();
+    // The flash's image: the one the Pmod is given, packed.  Without it the chip's own show plays.
+    try {
+        const response = await fetch("flash.bin.gz");
+        if (!response.ok)
+            throw new Error(`the server answered ${response.status}`);
+        fillFlash(model, await unpacked(new Uint8Array(await response.arrayBuffer())));
+    } catch (error) {
+        say(`The flash's image could not be loaded (${error.message}): only the chip's own show plays.`);
+    }
     if (asked.has("benchmark"))
         await benchmark(model, Number(asked.get("benchmark")) || 600, asked.has("report"));
     run(model, asked.has("report"));
 } catch (error) {
-    element("status").textContent = `The model could not be started: ${error.message}`;
+    say(`The model could not be started: ${error.message}`);
 }

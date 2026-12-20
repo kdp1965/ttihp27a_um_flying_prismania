@@ -12,6 +12,11 @@ two buttons, as rtl/check_buttons.py checks them on the RTL:
              where it stopped;
   starburst: pressed for one frame early on, the next hit must be a starburst, pixel for pixel
              as the model draws it with the same press.
+
+Then the programs from the flash (build/flash.bin, which model/flash_image.py writes), each from
+reset with the flash's image in the model's flash, against what rtl/player_expected.py says
+the program shows: the same answer rtl/check_player.py holds the RTL and the netlist to.  A
+program's frame 0 is the chip's own show (the memory is being loaded), and it plays from frame 1.
 """
 import pathlib
 import subprocess
@@ -20,7 +25,9 @@ import numpy as np
 
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "model"))
+sys.path.insert(0, str(here.parent / "rtl"))
 import prismania
+import player_expected
 
 bench = here / "build" / "fp_native"
 
@@ -28,7 +35,7 @@ bench = here / "build" / "fp_native"
 def pins(options, frames):
     """The web model's picture of each frame (ascending), with the buttons as 'options' say."""
     raw = here / "build" / "check.raw"
-    subprocess.run([str(bench), str(raw)] + options + [str(frame) for frame in frames], check=True)
+    subprocess.run([str(bench)] + options + [str(raw)] + [str(frame) for frame in frames], check=True)
     return np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 
 
@@ -75,6 +82,37 @@ if len(sys.argv) == 1:
     after = [hit - 10, hit, hit + 2, hit + 8, hit + 15, hit + 25, hit + 40, hit + 70, hit + 100]
     for picture, n in zip(pins(["burst=5:6"], after), after):
         bad += compare(picture, packed(prismania.render(n, setups[n])), f"starburst button: frame {n} ({n - hit} frames after the asked-for starburst hits)")
+
+# The programs from the flash.  For each, frames 1 and 2 (the program's first), frames of its
+# first events, and frames late in its script.
+PROGRAMS = {
+    1: ("a picture behind the flock", [1, 2, 31, 68, 200, 400]),
+    2: ("the directed show", [1, 2, 12, 24, 186, 196, 215, 600, 1000, 1010, 1023, 1030, 1047, 1100, 1500, 2030, 2047, 2048, 2060, 3000, 4095]),
+    3: ("the tunnel", [1, 2, 20, 60, 100, 140, 300, 913, 2000, 4095]),
+    4: ("the tunnel with the finer wall", [1, 2, 20, 100, 180, 1933]),
+    5: ("bodies between the wings", [1, 2, 45, 100, 300, 1148, 3000]),
+    6: ("the second flock, over a picture", [1, 2, 45, 100, 300, 1057]),
+}
+GALAXY_FRAMES = [1, 2, 20, 32, 160, 383, 1440, 4095]
+
+if len(sys.argv) == 1:
+    flash = ["flash=" + str(here / "build" / "flash.bin")]
+    own_show = packed(prismania.render(0))
+    for program, (name, shown) in PROGRAMS.items():
+        print(f"program {program}, {name}:")
+        got = pins(flash + [f"program={program}"], [0] + shown)
+        bad += compare(got[0], own_show, "   frame 0 (the chip's own show)")
+        for picture, frame in zip(got[1:], shown):
+            bad += compare(picture, player_expected.expected(program, frame), f"   frame {frame}")
+    for version in range(4):
+        print(f"program 7, galaxy {version}:")
+        got = pins(flash + ["program=7", f"galaxy={version}"], [0] + GALAXY_FRAMES)
+        bad += compare(got[0], own_show, "   frame 0 (the chip's own show)")
+        for picture, frame in zip(got[1:], GALAXY_FRAMES):
+            bad += compare(picture, player_expected.expected(7, frame, version), f"   frame {frame}")
+    # Without the fast clock the chip does not drive the flash's pins: the chip's own show plays.
+    got = pins(["program=3"], [100])
+    bad += compare(got[0], packed(prismania.render(100)), "program 3 with no flash: frame 100 is the chip's own show's")
 
 print("PASS: the web model matches the Python model on every pixel" if bad == 0 else f"FAIL: {bad} mismatching pixels")
 sys.exit(bad != 0)

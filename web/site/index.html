@@ -27,6 +27,8 @@
       <canvas id="vga" width="640" height="480" aria-label="VGA output, 640 by 480"></canvas>
     </div>
 
+    <p id="program" class="playing" aria-live="polite"></p>
+
     <div class="readout" aria-live="off">
       <span><b id="rate">0</b> frames a second</span>
       <span><b id="cost">0.0</b> ms to work out a frame</span>
@@ -41,9 +43,19 @@
 
     <p class="hint">
       Click a pin, or press its number, to change it; <kbd>R</kbd> resets the chip.
-      <b>0</b> holds the animation still. <b>1</b> makes the next hit a starburst (held high at reset it is a setting, not a button).
-      Pins 2 to 6 choose a program from the flash of a QSPI Pmod (the program's number is the sum of pins 2, 3 and 4), and this page has no flash yet: as on a chip without one, the chip's own show plays.
+      <b>0</b> holds the animation still. <b>1</b> makes the next hit a starburst.
+      Pins 2 to 7 are read at reset, so the page resets the chip when one changes.
+      <b>2, 3 and 4</b> are the program, 0 to 7 (its number is their sum).
+      <b>5</b> plays every program in turn, 34 seconds each.
+      <b>6</b>, with pin 1 as it is at reset, chooses one of program 7's four galaxies.
+      <b>7</b> is the fast clock, which the flash needs: with it low only the chip's own show plays.
     </p>
+
+    <div class="flash">
+      <label for="image">The flash's image</label>
+      <input id="image" type="file" accept=".bin,.gz">
+      <span class="note">Programs 1 to 7 are read from the image of the QSPI Pmod's flash. To play another, choose a file that <code>model/flash_image.py</code> has written, as it is or gzipped.</span>
+    </div>
     <p id="status" class="status" role="status"></p>
   </section>
 </main>

@@ -751,6 +751,11 @@ as far a frame and lasts twice as long.
   frame by frame and looks at what it is about to decide (`fireworks()`, `tunnel_show()`,
   `pig_show()` are three examples).
 - **The freeze pin** stops the sequencer and the frame counter, and with them the script.
+  One thing still moves, once.  The player reads the frozen frame's own row in every blanking,
+  so from its second showing a frozen frame `f` is drawn with what row `f` names (its flags,
+  tilt, turn, bolts, colors and picture) where its first showing had row `f - 1`'s.  The
+  light's center, the events and the shooting stars' ages hold.  (`web/check_rtl.py` compares
+  frozen frames of four programs with the RTL.)
 
 ## Tools
 

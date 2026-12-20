@@ -19,6 +19,10 @@
  *
  * None of that changes a pixel: web/check_web.py compares whole frames with the Python model.
  *
+ * The player's programs (1 to 7) are here too, read from the flash's image as src/fp_player.v
+ * reads the flash: the memory's 2 KB, a script's row for every frame, pictures.  See "The
+ * player" below.
+ *
  * In C, >> of a negative int is an arithmetic shift on every compiler this is built with (clang,
  * Emscripten), which is what the model's >> is.  Python's % is modulo() here, and a left shift
  * of what may be negative is written as a multiplication.
@@ -114,13 +118,23 @@ static uint8_t  LEVELED[16][64];
 static int16_t  LOG32[2049];
 static int16_t  LOG128[1024];
 
-// The polar converter's answer for every place a pixel can be from the light's center:
-// polar[dy + 479][dx] for dx >= 0, radius in the low half, angle in the high half.  A pixel to
-// the left of the center has the answer of the one opposite it, half a turn on (polar_of).
-static uint32_t polar[2 * H - 1][W];
+// The polar converter's answer for every place a raster position can be from the light's center:
+// polar[tilt][dy + 511][dx] for dx >= 0, radius in the low half, angle in the high half.  A
+// position to the left of the center has the answer of the one opposite it, half a turn on
+// (polar_of).  The center is ten bits across and nine down, and the raster goes to 799 across,
+// so dx is within +-1023 and dy within +-511.  With the script's tilt the converter is given
+// twice the vertical distance: that is the second table.
+//
+// The chip's converter keeps ten bits of the radius (src/fp_polar.v), so a radius of 1,024 or
+// more wraps, and it does here.  No radius is that large with the center on the screen and no
+// tilt; a tilted view has them when its center is far from the middle (docs/info.md says where
+// to keep it).  There the Python model, which does not wrap, is not the chip's picture.
+enum { POLAR_DY = 511, POLAR_DX = 1024 };
+static uint32_t polar[2][2 * POLAR_DY + 1][POLAR_DX];
 
-// box_reach[R]: how far, across or down, a pixel whose radius is below R can be from the center.
-// radius_limit[L]: one more than the largest radius whose 128 log2 is below L.
+// box_reach[R]: how far, across or down, a pixel whose radius is below R can be from a center
+// that is on the screen (not tilted).  radius_limit[L]: one more than the largest radius whose
+// 128 log2 is below L.
 static int16_t  box_reach[1025];
 static int16_t  radius_limit[1536];
 
@@ -158,16 +172,16 @@ static void cordic(int dx, int dy, int *radius, int *angle)
     *angle  = (z >> 2) & 4095;
 }
 
-// The converter's answer from the table.
-static inline void polar_of(int dx, int dy, int *radius, int *angle)
+// The converter's answer from the table ('tilt': the script's tilt, twice the vertical distance).
+static inline void polar_of(int tilt, int dx, int dy, int *radius, int *angle)
 {
     if (dx >= 0) {
-        uint32_t entry = polar[dy + H - 1][dx];
+        uint32_t entry = polar[tilt][dy + POLAR_DY][dx];
         *radius = entry & 0xFFFF;
         *angle  = entry >> 16;
     } else {
         // cordic() turns such a pixel half a turn first: the same steps, 8192 more in z.
-        uint32_t entry = polar[-dy + H - 1][-dx];
+        uint32_t entry = polar[tilt][-dy + POLAR_DY][-dx];
         *radius = entry & 0xFFFF;
         *angle  = ((entry >> 16) + 2048) & 4095;
     }
@@ -219,20 +233,20 @@ static void tables_init(void)
 
 static void polar_init(void)
 {
-    // The largest distance, across or down, at which each radius is found.
+    // The largest distance, across or down, at which each radius is found from a center on the screen.
     static int16_t farthest[1024];
     memset(farthest, 0, sizeof farthest);
-    for (int dy = -(H - 1); dy <= H - 1; dy++)
-        for (int dx = 0; dx < W; dx++) {
-            int radius, angle;
-            cordic(dx, dy, &radius, &angle);
-            if (radius > 1023)
-                radius = 1023;                      // (it never is: 801 is the largest)
-            polar[dy + H - 1][dx] = (uint32_t)radius | ((uint32_t)angle << 16);
-            int reach = maximum(dx, magnitude(dy));
-            if (reach > farthest[radius])
-                farthest[radius] = reach;
-        }
+    for (int tilt = 0; tilt < 2; tilt++)
+        for (int dy = -POLAR_DY; dy <= POLAR_DY; dy++)
+            for (int dx = 0; dx < POLAR_DX; dx++) {
+                int radius, angle;
+                cordic(dx, tilt ? 2 * dy : dy, &radius, &angle);
+                radius &= 1023;                     // the chip keeps ten bits of it
+                polar[tilt][dy + POLAR_DY][dx] = (uint32_t)radius | ((uint32_t)angle << 16);
+                int reach = maximum(dx, magnitude(dy));
+                if (!tilt && dx < W && magnitude(dy) < H && reach > farthest[radius])
+                    farthest[radius] = reach;
+            }
     box_reach[0] = 0;
     for (int radius = 0; radius < 1024; radius++)
         box_reach[radius + 1] = maximum(box_reach[radius], farthest[radius]);
@@ -370,6 +384,33 @@ static void bird_center(int index, int frame, int *x, int *y)
     *y = modulo(bird->y0 + scroll_y(bird->speed, frame) + motion.sway_y, H);
 }
 
+// A wing's color at a place in bird space, or 0 where there is no wing: mirrored about the
+// bird's center line.  'pose' is which of five pictures of the whole wing (far and middle
+// planes); 'angle' is how far the near plane's one flat picture is turned about the shoulder.
+static inline const uint8_t *wing_paint(const Plane *plane, int u, int v, int pose, int angle)
+{
+    if (plane->wing_turns) {
+        // One flat picture, turned about the shoulder: rotate the pixel back into the picture.
+        int from_shoulder_x = magnitude(u) - SHOULDER_X, from_shoulder_y = v - SHOULDER_Y;
+        int along = (WING_COS[angle] * from_shoulder_x + WING_SIN[angle] * from_shoulder_y) >> 5;
+        int down  = (WING_COS[angle] * from_shoulder_y - WING_SIN[angle] * from_shoulder_x) >> 5;
+        int tx = along - FLAT_X0, ty = down - FLAT_Y0;
+        if (tx >= 0 && tx < 80 && ty >= 0 && ty < 50 && WING_FLAT[ty][tx])
+            return WING_FLAT_PALETTE[WING_FLAT[ty][tx]];
+        return 0;
+    }
+    // Five pictures of the whole wing, played forward and back.
+    int tx = (magnitude(u) - WING_X0) >> plane->wing_shift, ty = (v - WING_Y0) >> plane->wing_shift;
+    if (plane->wing_shift == 2) {
+        if (tx >= 0 && tx < 20 && ty >= 0 && ty < 26 && WINGS_FAR[pose][ty][tx])
+            return WING_PALETTE[WINGS_FAR[pose][ty][tx]];
+    } else {
+        if (tx >= 0 && tx < 40 && ty >= 0 && ty < 52 && WINGS[pose][ty][tx])
+            return WING_PALETTE[WINGS[pose][ty][tx]];
+    }
+    return 0;
+}
+
 // One depth plane laid over the picture so far: bird_plane() and composite() in the model.
 // No two boxes of a plane overlap (the model's separate_boxes sees to it, and gen_tables.py's
 // numbers are after that), so each bird's box is gone through on its own.
@@ -411,27 +452,8 @@ static void plane_add(int speed, int frame)
                 int u      = (fine_u + sheared + 4) >> 3;                       // bird space, about +-120
                 int v      = (fine_v - ((tilt * fine_u) >> 4) + 4) >> 3;
 
-                // Wings, mirrored about the bird's center line.
-                const uint8_t *paint = 0;
-                if (plane->wing_turns) {
-                    // One flat picture, turned about the shoulder: rotate the pixel back into the picture.
-                    int from_shoulder_x = magnitude(u) - SHOULDER_X, from_shoulder_y = v - SHOULDER_Y;
-                    int along = (WING_COS[angle] * from_shoulder_x + WING_SIN[angle] * from_shoulder_y) >> 5;
-                    int down  = (WING_COS[angle] * from_shoulder_y - WING_SIN[angle] * from_shoulder_x) >> 5;
-                    int tx = along - FLAT_X0, ty = down - FLAT_Y0;
-                    if (tx >= 0 && tx < 80 && ty >= 0 && ty < 50 && WING_FLAT[ty][tx])
-                        paint = WING_FLAT_PALETTE[WING_FLAT[ty][tx]];
-                } else {
-                    // Five pictures of the whole wing, played forward and back.
-                    int tx = (magnitude(u) - WING_X0) >> plane->wing_shift, ty = (v - WING_Y0) >> plane->wing_shift;
-                    if (plane->wing_shift == 2) {
-                        if (tx >= 0 && tx < 20 && ty >= 0 && ty < 26 && WINGS_FAR[pose][ty][tx])
-                            paint = WING_PALETTE[WINGS_FAR[pose][ty][tx]];
-                    } else {
-                        if (tx >= 0 && tx < 40 && ty >= 0 && ty < 52 && WINGS[pose][ty][tx])
-                            paint = WING_PALETTE[WINGS[pose][ty][tx]];
-                    }
-                }
+                // The wings.
+                const uint8_t *paint = wing_paint(plane, u, v, pose, angle);
 
                 // The pyramid, with dark ink two pixels around it.
                 int below_tip = v - TIP_Y;
@@ -529,7 +551,6 @@ typedef struct {
 static Sequencer sequencer;
 static Setup     setup;
 static int       frame_number;              // the chip's frame counter, 0..32767
-static int       starburst_is_a_setting;    // ui_in[1] was high at reset: not a button until the next one
 
 static void sequencer_reset(void)
 {
@@ -630,18 +651,25 @@ static void star_slot_step(int *age, int *path, int flying, int takes, int moves
     }
 }
 
+// What a player's script gives the sequencer for one step: the number that takes the place of
+// its random one, a center for the light if the row's flag 0 is set, and half-speed flight
+// for the shooting stars (flag 3).
+typedef struct { int number, center_on, center_x, center_y, half; } Direction;
+
 // Advance from the frame just shown ('frame', 0..2047) to the next: Sequencer.tick() in the
-// model.  'request': the starburst button was down during that frame.
-static void sequencer_tick(Sequencer *s, int frame, int request)
+// model.  'request': the starburst button was down during that frame.  'script': a player
+// program directs the show (0: the sequencer throws its own dice).
+static void sequencer_tick(Sequencer *s, int frame, int request, const Direction *script)
 {
-    // Where the watched prism was in the frame just shown: the light is centered there.
+    // Where the watched prism was in the frame just shown: the light is centered there,
+    // unless the script says where.
     int seen_x, seen_y;
     bird_center(watched(s), frame, &seen_x, &seen_y);
-    s->center_x = seen_x;
-    s->center_y = seen_y;
+    s->center_x = (script && script->center_on) ? script->center_x : seen_x;
+    s->center_y = (script && script->center_on) ? script->center_y : seen_y;
     int pending = s->burst_pending | request;
     s->burst_pending = pending;
-    int r = s->lfsr = lfsr_frame(s->lfsr);
+    int r = s->lfsr = script ? script->number : lfsr_frame(s->lfsr);
     int age_now = s->age;
     s->age = minimum(age_now + 1, 255);
     if (age_now < 0)
@@ -696,7 +724,9 @@ static void sequencer_tick(Sequencer *s, int frame, int request)
     if ((a_flying && path == s->star_a_path) || (b_flying && path == s->star_b_path))
         path ^= 0x080;                                      // never two on the same line: send it the other way
     int launch = s->star_gap == 0 && (r >> 10) == 0 && !(a_flying && b_flying);
-    int half   = 0;                                         // (a player's script can ask for half-speed flight)
+    // Half-speed flight: a star ages only on every other frame, and in the frames between is
+    // drawn half a step further on.  'star_turn' flips every frame.
+    int half   = script && script->half;
     int moves  = !half || s->star_turn;
     s->star_gap = launch ? 8 : maximum(s->star_gap - 1, 0);
     star_slot_step(&s->star_a_age, &s->star_a_path, a_flying, launch && !a_flying, moves, path);
@@ -733,7 +763,10 @@ static SpokeBin    spoke_bins[SPOKE_SETS][64];
 static ParticleBin particle_bins[PARTICLE_SETS][256];
 
 // All light centered on the struck prism: impact_pixels() in the model, added to the picture.
-static void impact_add(const Setup *s)
+// With 'tilt' (a player's script asks for it) the polar converter is given twice the vertical
+// distance, so everything that goes by radius and angle is half as tall as it is wide; the
+// flares, which go by dx and dy themselves, are not.
+static void impact_add(const Setup *s, int tilt)
 {
     // ---- which parts can light anything in this frame, and how far from the center
     int ray_on         = s->ray_level < 12;
@@ -792,6 +825,13 @@ static void impact_add(const Setup *s)
     }
     int from_x = maximum(s->center_x - reach_x, 0), to_x = minimum(s->center_x + reach_x, W - 1);
     int from_y = maximum(s->center_y - reach_y, 0), to_y = minimum(s->center_y + reach_y, H - 1);
+    // box_reach is for a center on the screen and no tilt.  Otherwise: every pixel.
+    if (tilt || s->center_x >= W || s->center_y >= H) {
+        from_x = 0;
+        to_x   = W - 1;
+        from_y = 0;
+        to_y   = H - 1;
+    }
 
     // ---- what the hashes decide, for every bin
     int seed = s->seed, age = s->age;
@@ -861,7 +901,7 @@ static void impact_add(const Setup *s)
         for (int x = from_x; x <= to_x; x++, pixel += 3) {
             int dx = x - s->center_x;
             int r, theta;
-            polar_of(dx, dy, &r, &theta);
+            polar_of(tilt, dx, dy, &r, &theta);
             int log_fine = LOG128[r], log_r = log_fine >> 2;
             int red = 0, green = 0, blue = 0;
             int white = OFF;                                // all white light: the brightest source wins
@@ -1076,6 +1116,365 @@ static void shooting_star_add(int age, int path, int half_step)
 }
 
 // ==================================================================================================
+// The player: programs from the flash
+// ==================================================================================================
+//
+// What src/fp_player.v does, a frame at a time.  A program other than 0 has a megabyte of the
+// flash (docs/info.md, "The flash"):
+//
+//   +000000h   2 KB            what the memory holds while the program runs: 512 words
+//   +000800h   153,600 bytes   the stream: a picture, a nibble a pixel (programs 1, 2, 5 and 6)
+//   +030000h   32 KB           the script: eight bytes, one row, for each of 4,096 frames
+//   +040800h, +080800h, +0C0800h   the second, third and fourth pictures
+//
+// How a program starts, counted in frames from reset.  Frame 0 is the chip's own show: the
+// flash is given 2.6 ms, the memory is loaded, and only a whole frame is a program's.  In the
+// blanking after frame 0 the script's row 0 is read, and the sequencer's first step takes its
+// number.  From frame 1 the program draws, and frame f + 1 shows what row f names.
+
+enum {
+    FLASH_SIZE     = 0x800000,          // the image fills an 8 MB flash
+    STREAM_AT      = 0x000800,          // a program's first picture, in its megabyte
+    SCRIPT_AT      = 0x030000,          // its script
+    SCRIPT_FRAMES  = 4096,              // rows in a script; then it begins again
+    PICTURE_BYTES  = W * H / 2
+};
+
+// How long a program plays when the chip cycles through them: 2 ** CYCLE_BITS frames in
+// src/project.v, 2,048 on the chip.  (A bench can set it lower, as the RTL's bench does, to see
+// a change of program without waiting for it.)
+static int cycle_frames = 2048;
+
+static const uint8_t MAGIC[8] = {0x5A, 0xA5, 0x3C, 0xC3, 0x0F, 0xF0, 0x69, 0x96};
+
+static uint8_t  flash[FLASH_SIZE];      // the Pmod's flash: a page or a bench puts an image here
+static uint32_t memory[512];            // the chip's 512 x 32 memory
+
+// A row of the script (script_bytes() in model/flash_image.py).
+typedef struct {
+    int number;                         // what the sequencer uses in place of its random number
+    int flags;                          // bit 0 the light's center is the row's, bit 1 the prisms are left out,
+                                        // bit 2 the events' light is left out, bit 3 the stars fly at half speed
+    int center_x, center_y;
+    int tilt;                           // the view from a slant
+    int field;                          // twelve bits: a set of colors and a picture, or the tunnel's turn
+    int bolts;                          // twelve bits: a tunnel's bolts, or a galaxy's wall format and slide
+} Row;
+
+static int program_number;              // the program: ui_in[4:2] at reset, counted on when the chip cycles
+static int cycling;                     // ui_in[5] at reset: play each program in turn
+static int galaxy_number;               // {ui_in[6], ui_in[1]} at reset: which of program 7's four galaxies
+static int flash_present;               // a flash of ours answers: MAGIC is there, and the clock is the fast one
+static int playing;                     // the program's memory is loaded (the player's SHOWING)
+static int streaming;                   // ... and a frame has begun since then: the program draws
+static Row row;                         // the row read in the last blanking
+static int before_center_x;             // where the light was centered in the frame before this one
+static int before_center_y;
+
+static inline int is_galaxy(void)
+{
+    return program_number == 7;
+}
+
+static inline int is_tunnel(void)
+{
+    return program_number == 3 || program_number == 4 || program_number == 7;
+}
+
+static inline int is_sprites(void)
+{
+    return program_number == 5 || program_number == 6;
+}
+
+static inline int is_scripted(void)
+{
+    return program_number == 2 || is_tunnel() || is_sprites();
+}
+
+// Where the program's memory contents are in the flash, and 030000h before its script: the
+// start of its megabyte, or for program 7 of the quarter of it that holds the chosen galaxy.
+static inline int program_base(void)
+{
+    return (program_number << 20) | (is_galaxy() ? galaxy_number << 18 : 0);
+}
+
+// The script's row of a frame.
+static void row_read(int frame)
+{
+    const uint8_t *bytes = flash + program_base() + SCRIPT_AT + 8 * (frame & (SCRIPT_FRAMES - 1));
+    int center = ((bytes[2] & 15) << 16) | (bytes[3] << 8) | bytes[4];      // x in ten bits, y in nine, the tilt
+    row.number   = (bytes[0] << 8) | bytes[1];
+    row.flags    = bytes[2] >> 4;
+    row.center_x = center >> 10;
+    row.center_y = (center >> 1) & 511;
+    row.tilt     = center & 1;
+    row.field    = (bytes[5] << 4) | (bytes[6] >> 4);
+    row.bolts    = ((bytes[6] & 15) << 8) | bytes[7];
+}
+
+// A program starts: from the reset pin, or when the chip cycles on to the next one.
+static void program_start(void)
+{
+    sequencer_reset();
+    frame_number    = 0;
+    playing         = 0;
+    streaming       = 0;
+    before_center_x = 0;
+    before_center_y = 0;
+    memset(&row, 0, sizeof row);
+    if (flash_present && program_number != 0) {
+        // The megabyte's first 2 KB into the memory, each word most significant byte first.
+        const uint8_t *bytes = flash + program_base();
+        for (int word = 0; word < 512; word++, bytes += 4)
+            memory[word] = ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) | ((uint32_t)bytes[2] << 8) | bytes[3];
+        playing = 1;
+    }
+}
+
+// A color in the memory: 18 bits in the low end of a word.
+static inline void color_of_word(uint32_t word, uint8_t *out)
+{
+    out[0] = (word >> 12) & 63;
+    out[1] = (word >> 6) & 63;
+    out[2] = word & 63;
+}
+
+// The chip's own sky and stars.
+static void own_sky(void)
+{
+    memcpy(color, sky_color, sizeof color);
+    stars_add(frame_number);
+}
+
+// ---- pictures
+
+// One of the program's pictures as the whole backdrop, in a set of 16 colors from the memory
+// (programs 1 and 2).
+static void picture_backdrop(int which, int set)
+{
+    const uint8_t *stream = flash + (program_number << 20) + (which << 18) + STREAM_AT;
+    uint8_t palette[16][3];
+    for (int n = 0; n < 16; n++)
+        color_of_word(memory[((set & 31) << 4) | n], palette[n]);
+    uint8_t *pixel = color;
+    for (int index = 0; index < PICTURE_BYTES; index++, pixel += 6) {
+        // Two pixels to a byte, the first in the high nibble.
+        const uint8_t *first = palette[stream[index] >> 4], *second = palette[stream[index] & 15];
+        pixel[0] = first[0];
+        pixel[1] = first[1];
+        pixel[2] = first[2];
+        pixel[3] = second[0];
+        pixel[4] = second[1];
+        pixel[5] = second[2];
+    }
+}
+
+// One of a sprite program's pictures behind its birds: a nibble is the number of one of the
+// bodies' fixed colors, and 0 lets what is there already (the sky and the stars) show.
+static void picture_over_sky(int which)
+{
+    const uint8_t *stream = flash + (program_number << 20) + (which << 18) + STREAM_AT;
+    uint8_t *pixel = color;
+    for (int index = 0; index < PICTURE_BYTES; index++, pixel += 6) {
+        int first = stream[index] >> 4, second = stream[index] & 15;
+        if (first) {
+            pixel[0] = SPRITE_PALETTE[first][0];
+            pixel[1] = SPRITE_PALETTE[first][1];
+            pixel[2] = SPRITE_PALETTE[first][2];
+        }
+        if (second) {
+            pixel[3] = SPRITE_PALETTE[second][0];
+            pixel[4] = SPRITE_PALETTE[second][1];
+            pixel[5] = SPRITE_PALETTE[second][2];
+        }
+    }
+}
+
+// ---- the tunnel and the galaxy
+
+// tunnel_backdrop() in the model: programs 3 and 4, and with 'galaxy' program 7.  The light
+// engine's angle and log distance are the wall's two coordinates; the script turns the wall
+// ('turn') and, for a galaxy, says where it has slid to.  The lookups take two clocks more than
+// the light engine, so the tunnel at a pixel is the one worked out for the raster position two
+// clocks before: two pixels to the left, or for a line's first two pixels the last two
+// positions of the line above (line 524, of which the light engine sees nine bits, before line
+// 0).  The very first pixel is worked out before the sequencer has stepped: its center is the
+// frame before's.
+//
+// A galaxy is drawn over the chip's own sky, which is in the picture already: where one of its
+// pixels comes out faint, the sky shows (but not within a radius of 16 of the middle).
+static void tunnel_add(const Setup *s, int galaxy, int fine, int tilt)
+{
+    int turn  = row.field, bolt = row.bolts;
+    int slide = galaxy ? (bolt & 2047) : ((frame_number << 1) & 2047);
+
+    // What a texel looks like at each distance.  A tunnel: its color, one brightness level
+    // dimmer for every half octave inside a radius of 256.  A galaxy: each half octave is a
+    // zone with 16 colors of its own, the outer half of it one level dimmer; 'faint' says
+    // where red, green and blue are all under BACKDROP_FAINT.
+    static uint8_t shade[32][16][3];
+    static uint8_t faint[32][16];
+    for (int step = 0; step < 32; step++)
+        for (int texel = 0; texel < 16; texel++) {
+            uint8_t full[3];
+            int level;
+            if (galaxy) {
+                color_of_word(memory[((step >> 1) << 4) | texel], full);    // step: {zone, which half of it}
+                level = step & 1;
+            } else {
+                color_of_word(memory[texel], full);                         // step: the level, 0..15
+                level = step & 15;
+            }
+            for (int channel = 0; channel < 3; channel++)
+                shade[step][texel][channel] = LEVELED[level][full[channel]];
+            faint[step][texel] = maximum(maximum(shade[step][texel][0], shade[step][texel][1]), shade[step][texel][2]) < BACKDROP_FAINT;
+        }
+
+    // The bolts: a pair, mirror images either side of straight down (angle 1024).
+    int bolts_on = (bolt >> 11) && !galaxy;
+    int head     = ((bolt >> 4) & 127) << 4, aside = (bolt & 15) << 6;
+
+    uint8_t *pixel = color;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++, pixel += 3) {
+            int raster_x = x >= 2 ? x - 2 : x + 798;
+            int raster_y = x >= 2 ? y : (y >= 1 ? y - 1 : (524 & 511));
+            int old      = y == 0 && x == 0;
+            int center_x = old ? before_center_x : s->center_x;
+            int center_y = old ? before_center_y : s->center_y;
+            int r, theta;
+            polar_of(tilt, raster_x - center_x, raster_y - center_y, &r, &theta);
+            int log    = LOG128[r];
+            int turned = (theta + turn) & 4095;
+            int flown  = (log - slide) & 2047;
+            int texel;
+            if (fine) {
+                // 64 rows along by 64 texels around, 2 bits each, sixteen to a word.
+                int around = (turned >> 4) & 63, along = (flown >> 2) & 63;
+                texel = (memory[256 + along * 4 + (around >> 4)] >> (30 - 2 * (around & 15))) & 3;
+            } else {
+                // 32 rows along by 64 texels around, 4 bits each, eight to a word.
+                int around = (turned >> 5) & 63, along = (flown >> 3) & 31;
+                texel = (memory[256 + along * 8 + (around >> 3)] >> (28 - 4 * (around & 7))) & 15;
+            }
+            if (galaxy) {
+                // From a radius of 256 there is nothing, and nothing is faint: the sky.
+                if (log >= 1024)
+                    continue;
+                int step = (((log >> 6) & 15) << 1) | ((log >> 5) & 1);
+                if (log >= 512 && faint[step][texel])
+                    continue;
+                pixel[0] = shade[step][texel][0];
+                pixel[1] = shade[step][texel][1];
+                pixel[2] = shade[step][texel][2];
+            } else {
+                int level = log >= 1024 ? 0 : minimum((1024 - log) >> 6, 15);
+                const uint8_t *shaded = shade[level][texel];
+                if (bolts_on && log >= head && log < head + BOLT_LENGTH) {
+                    int off = minimum(magnitude(angle_diff(theta, 1024 - aside)), magnitude(angle_diff(theta, 1024 + aside)));
+                    if (off < BOLT_CORE)
+                        shaded = WHITE;
+                    else if (off < BOLT_EDGE)
+                        shaded = BOLT_TINT;
+                }
+                pixel[0] = shaded[0];
+                pixel[1] = shaded[1];
+                pixel[2] = shaded[2];
+            }
+        }
+}
+
+// ---- bodies between the wings
+
+// With bodies, a pixel goes first to the bird whose body square covers it, and only then to the
+// bird whose box does (bird_space() in the model, with bodies).  Boxes and squares are fixed
+// in the plane's own scrolling world, so who has each of the world's pixels is worked out once:
+// sprite_owner[plane - 2][world y][world x], 255 where no bird has it.
+static uint8_t sprite_owner[2][H * W];
+
+static void sprites_init(void)
+{
+    memset(sprite_owner, 255, sizeof sprite_owner);
+    for (int speed = 2; speed <= 3; speed++)
+        for (int pass = 0; pass < 2; pass++)                // the later test has the pixel: boxes, then body squares
+            for (int index = 0; index < BIRD_COUNT; index++) {
+                const Bird *box = pass ? &BODY_SQUARES[index] : &BIRDS[index];
+                if (box->speed != speed)
+                    continue;
+                for (int ddy = -box->top; ddy <= box->bottom; ddy++)
+                    for (int ddx = -box->left; ddx <= box->right; ddx++)
+                        sprite_owner[speed - 2][modulo(box->y0 + ddy, H) * W + modulo(box->x0 + ddx, W)] = index;
+            }
+}
+
+// A sprite program's birds on one plane, laid over the picture so far: the plane's own wings,
+// then a body from the memory over them where the pyramid was (composite_sprites() in the
+// model).  The memory holds four bodies, each 32 texels square, four bits a texel (0: nothing
+// here), eight to a word; a bird wears the body its number's low two bits name.  The lookups
+// take a pixel clock more than the wings' painting does, so a body stands one pixel to the
+// right of where its wings have it, and the picture's first column has none.
+static void sprite_plane_add(int speed, int frame)
+{
+    const Plane *plane = &PLANES[speed];
+    const uint8_t *owner = sprite_owner[speed - 2];
+    int shift_x = scroll_x(speed, frame), shift_y = scroll_y(speed, frame);
+    int scale   = 1 << plane->inverse_shift;
+
+    for (int bodies = 0; bodies < 2; bodies++)              // all of the plane's wings, then all of its bodies
+        for (int index = 0; index < BIRD_COUNT; index++) {
+            const Bird *bird = &BIRDS[index], *square = &BODY_SQUARES[index];
+            if (bird->speed != speed)
+                continue;
+            Motion motion = bird_motion(bird, frame, plane);
+            int tilt  = TILT[((motion.spin + 16) >> 4) & 15];
+            int pose  = FORWARD_AND_BACK[((motion.flap + 16) >> 5) & 7];
+            int angle = ((motion.flap + 8) >> 4) & 15;
+            // The pixels this bird can have: its box and its body square.
+            int left = maximum(bird->left, square->left), right  = maximum(bird->right, square->right);
+            int top  = maximum(bird->top, square->top),   bottom = maximum(bird->bottom, square->bottom);
+
+            for (int ddy = -top; ddy <= bottom; ddy++) {
+                int world_y  = modulo(bird->y0 + ddy, H);
+                int y        = modulo(world_y + shift_y, H);
+                int dy       = ddy - motion.sway_y;
+                int fine_v   = (dy * bird->inverse * scale) >> 3;
+                int sheared  = (tilt * fine_v) >> 4;
+                uint8_t *line = color + y * W * 3;
+                for (int ddx = -left; ddx <= right; ddx++) {
+                    int world_x = modulo(bird->x0 + ddx, W);
+                    if (owner[world_y * W + world_x] != index)
+                        continue;
+                    int x      = modulo(world_x - shift_x, W);
+                    int dx     = ddx - motion.sway_x;
+                    int fine_u = (dx * bird->inverse * scale) >> 3;
+                    int u      = (fine_u + sheared + 4) >> 3;
+                    int v      = (fine_v - ((tilt * fine_u) >> 4) + 4) >> 3;
+                    if (!bodies) {
+                        const uint8_t *paint = wing_paint(plane, u, v, pose, angle);
+                        if (paint) {
+                            line[x * 3]     = paint[0];
+                            line[x * 3 + 1] = paint[1];
+                            line[x * 3 + 2] = paint[2];
+                        }
+                    } else if (x + 1 < W) {
+                        // The chip keeps nine bits of u and v, sign included.
+                        int body_u = ((u + 256) & 511) - 256, body_v = ((v + 256) & 511) - 256;
+                        if (body_u >= -64 && body_u < 64 && body_v >= -64 && body_v < 64) {
+                            int column = ((body_u + 64) >> 2) & 31, texel_row = ((body_v + 64) >> 2) & 31;
+                            int texel  = (memory[(index & 3) * 128 + texel_row * 4 + (column >> 3)] >> (28 - 4 * (column & 7))) & 15;
+                            if (texel) {
+                                line[(x + 1) * 3]     = SPRITE_PALETTE[texel][0];
+                                line[(x + 1) * 3 + 1] = SPRITE_PALETTE[texel][1];
+                                line[(x + 1) * 3 + 2] = SPRITE_PALETTE[texel][2];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+}
+
+// ==================================================================================================
 // One frame
 // ==================================================================================================
 
@@ -1084,27 +1483,64 @@ void fp_init(void)
     tables_init();
     polar_init();
     sky_init();
+    sprites_init();
     fp_reset(0);
 }
 
+// The chip's reset.  The program, the cycle bit and the galaxy's number are read from the pins
+// here and held.  ui_in[1] high at reset is a setting (the galaxy's low bit), so it is not the
+// starburst button until the next reset.  The flash answers only with the fast clock
+// (ui_in[7] high): with the slow one the chip does not drive its pins.
 void fp_reset(int ui_in)
 {
-    sequencer_reset();
-    frame_number = 0;
-    starburst_is_a_setting = (ui_in & FP_UI_STARBURST) != 0;
+    program_number = (ui_in >> 2) & 7;
+    cycling        = (ui_in >> 5) & 1;
+    galaxy_number  = (((ui_in >> 6) & 1) << 1) | ((ui_in >> 1) & 1);
+    flash_present  = (ui_in & FP_UI_FAST_CLOCK) != 0 && memcmp(flash, MAGIC, sizeof MAGIC) == 0;
+    program_start();
 }
 
-// The picture of the frame the chip is on: render() in the model.
+// The picture of the frame the chip is on: render() in the model, with what the player gives it.
 void fp_render(void)
 {
-    sequencer_outputs(&sequencer, frame_number, &setup);
-    int frame = frame_number % PERIOD;                      // the prisms use the counter's low 11 bits
+    int frame      = frame_number % PERIOD;                 // the prisms use the counter's low 11 bits
+    int scripted   = streaming && is_scripted();
+    int planes_off = scripted && (row.flags & 2) != 0;
+    int light_off  = scripted && (row.flags & 4) != 0;
+    int tilt       = scripted && row.tilt;
+    int sprites    = streaming && is_sprites();
 
-    memcpy(color, sky_color, sizeof color);
-    stars_add(frame_number);
-    for (int speed = 1; speed <= 3; speed++)
-        plane_add(speed, frame);
-    impact_add(&setup);
+    sequencer_outputs(&sequencer, frame_number, &setup);
+    // Half-speed flight is the row's flag as the player holds it, in the frames between a star's steps.
+    setup.star_half_step = playing && is_scripted() && (row.flags & 8) != 0 && sequencer.star_turn;
+
+    // What is behind everything.
+    if (!streaming) {
+        own_sky();
+    } else if (program_number == 1 || program_number == 2) {
+        picture_backdrop((row.field >> 5) & 3, row.field >> 7);
+    } else if (is_tunnel()) {
+        if (is_galaxy())
+            own_sky();
+        tunnel_add(&setup, is_galaxy(), program_number == 4 || (is_galaxy() && (row.bolts & 0x800) != 0), tilt);
+    } else {
+        own_sky();
+        if (row.field & 16)
+            picture_over_sky((row.field >> 5) & 3);
+    }
+
+    // The birds, the events' light, the shooting stars.
+    if (!planes_off) {
+        if (sprites) {
+            sprite_plane_add(2, frame);
+            sprite_plane_add(3, frame);
+        } else {
+            for (int speed = 1; speed <= 3; speed++)
+                plane_add(speed, frame);
+        }
+    }
+    if (!light_off)
+        impact_add(&setup, tilt);
     shooting_star_add(setup.star_a_age, setup.star_a_path, setup.star_half_step);
     shooting_star_add(setup.star_b_age, setup.star_b_path, setup.star_half_step);
 
@@ -1120,17 +1556,40 @@ void fp_render(void)
     }
 }
 
-// The end of a frame.  The chip looks at the freeze button once, as line 523 ends, and the
-// sequencer steps on the last line; a starburst asked for at any time in the frame is remembered.
+// The end of a frame, in the chip's order:
+//
+//   line 480   the player reads the script's row of this frame (every frame, frozen or not: so
+//              in the first frozen frame of a scripted program the picture is the next row's)
+//   line 523   the freeze pin is looked at
+//   line 524   cycling: after a program's 2,048th frame the chip resets itself for the next
+//              program, unless frozen; else the sequencer steps (the row's number is its
+//              dice) and the frame counter counts
+//
+// A starburst asked for at any time in the frame is remembered.  In program 7 the pin is never
+// the button: there it belongs to the galaxy.
 void fp_step(int ui_in)
 {
-    int freeze  = (ui_in & FP_UI_FREEZE) != 0;
-    int request = (ui_in & FP_UI_STARBURST) != 0 && !starburst_is_a_setting;
+    int freeze   = (ui_in & FP_UI_FREEZE) != 0;
+    int request  = (ui_in & FP_UI_STARBURST) != 0 && !(galaxy_number & 1) && !is_galaxy();
+    int scripted = playing && is_scripted();
     if (request)
         sequencer.burst_pending = 1;
+    if (scripted)
+        row_read(frame_number);
+    if (playing)
+        streaming = 1;
+    before_center_x = sequencer.center_x;
+    before_center_y = sequencer.center_y;
+
+    if (cycling && flash_present && !freeze && (frame_number & (cycle_frames - 1)) == cycle_frames - 1) {
+        program_number = (program_number + 1) & 7;
+        program_start();
+        return;
+    }
     if (freeze)
         return;
-    sequencer_tick(&sequencer, frame_number % PERIOD, request);
+    Direction direction = {row.number, row.flags & 1, row.center_x, row.center_y, (row.flags >> 3) & 1};
+    sequencer_tick(&sequencer, frame_number % PERIOD, request, scripted ? &direction : 0);
     frame_number = (frame_number + 1) % STAR_PERIOD;
 }
 
@@ -1152,6 +1611,31 @@ const uint32_t *fp_frame(int ui_in)
     fp_rgba();
     fp_step(ui_in);
     return canvas;
+}
+
+uint8_t *fp_flash(void)
+{
+    return flash;
+}
+
+int fp_flash_size(void)
+{
+    return FLASH_SIZE;
+}
+
+int fp_flash_present(void)
+{
+    return flash_present;
+}
+
+int fp_program(void)
+{
+    return program_number;
+}
+
+void fp_set_cycle_frames(int frames)
+{
+    cycle_frames = frames;
 }
 
 int fp_frame_number(void)

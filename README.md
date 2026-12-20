@@ -34,7 +34,7 @@ flash, so it shows program 0.)
 | `docs/*.txt` | The diagrams' sources, drawn as text for AscEE; `make -C docs` renders them to the PNGs beside them. |
 | `docs/build_datasheet.py` | Builds this project's pages of the datasheet as a PDF, the way the shuttle does (pandoc, Typst, the tools' template), to see how `docs/info.md` lays out: `python docs/build_datasheet.py out/datasheet.pdf`. |
 | [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
-| [web/README.md](web/README.md) | The web model: the chip's picture in a browser at the chip's 60 frames a second, without simulating the chip. The Python model in C, compiled to WebAssembly and checked against the Python model pixel for pixel. It has the chip's own show (program 0) so far. |
+| [web/README.md](web/README.md) | The web model: the chip's picture in a browser at the chip's 60 frames a second, without simulating the chip. The Python model in C, compiled to WebAssembly, playing all eight programs from the same flash image as the board, and checked pixel for pixel against the Python model and against the RTL. |
 | `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
 | `local_build/` | The layout that is submitted: the `final/` directory of harden run w22 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here, without `commit_id.json` and `json_h/` (the flow's own files; `json_h/` holds the path of the directory the run was made in). |
 
