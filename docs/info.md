@@ -44,7 +44,7 @@ of 64 bits a frame for 4,096 frames (68 seconds), which then repeats.
 | 1 | The flock and the light over a stored picture: 640 x 480 in 16 colors of 18 bits, streamed from the flash at a nibble a pixel.  On the flash: the pyramids at dusk, so that the prisms fly over the pyramids. |
 | 2 | A directed show: up to four pictures, 32 sets of colors for fades, and a script.  On the flash: fireworks over a city skyline, then a meteor shower over Paris. |
 | 3 | A flight down a tunnel whose wall is a 64 x 32 texture in 16 colors, with the light at its far end and bolts fired down it. |
-| 4 | The same flight with a 64 x 64 wall in four colors: the Tiny Tapeout logo. |
+| 4 | The same flight with a 64 x 64 wall in four colors, the Tiny Tapeout logo, and no bolts. |
 | 5 | "Fly anything": the flock with bodies from the flash between the prisms' wings (four bodies of 32 x 32 texels in 15 fixed colors), through a shower of shooting stars.  On the flash: pigs, the logo and a cube. |
 | 6 | A second flock with four bodies of its own, over a picture from the flash in the same fifteen colors.  On the flash: a heart, a star, a face and a ring, at dusk over a line of hills, with Jupiter close by and the chip's stars around it. |
 | 7 | A spiral galaxy turning around a black hole, seen from a slant in the chip's own sky.  It is the tunnel's lookup with a wall that winds; the black hole swallows most of what the events send at it. |
@@ -215,7 +215,7 @@ script.
 | 1 | The same flock and light over a stored picture (the pyramids at dusk) | 16 colors | one picture | none |
 | 2 | A directed show: pictures behind the light, scenes, fades (fireworks over a city, a meteor shower over Paris) | up to 32 sets of 16 colors | up to four pictures | yes |
 | 3 | A flight down a tunnel with a textured wall, the light at its far end, and bolts fired down it | 16 colors and a 64 x 32 wall | none | yes |
-| 4 | The same flight with a finer wall in four colors (the Tiny Tapeout logo) | 4 colors and a 64 x 64 wall | none | yes |
+| 4 | The same flight with a finer wall in four colors (the Tiny Tapeout logo), and no bolts | 4 colors and a 64 x 64 wall | none | yes |
 | 5 | The flock with bodies of its own between the prisms' wings (pigs, the logo, a cube), over the sky, with a shower of shooting stars | four 32 x 32 bodies | none (it could have pictures, as program 6) | yes |
 | 6 | A second flock with bodies: as program 5, from its own megabyte (a heart, a star, a face, a ring; a livelier shower), over a picture in the bodies' fixed colors | four 32 x 32 bodies | up to four pictures | yes |
 | 7 | A spiral galaxy around a black hole: the tunnel's lookup, slid and turned by the script, in the chip's own sky | 16 zones of 16 colors and a wall in either tunnel's format | none | yes |
@@ -428,13 +428,34 @@ pixel is the one worked out for the position two pixels to its left.
 (angle 1,024).  A pixel is on a bolt if its angle is within 14 units of the bolt's (the white
 core) or 40 (the orange edge, `#ff5a1e`), and its log distance is within 160 units behind the
 bolt's head.  So a bolt gets shorter and thinner as it recedes with no arithmetic for it.  The
-script places it frame by frame (the last 12 bits of a script row).
+script places it frame by frame (the last 12 bits of a script row); a row with those bits all
+zero has no bolts.
 
 **The shows on the flash** (`tunnel_show()`): the prisms are left out, the axis wanders in a slow figure of eight
 (70 pixels across in 1,024 frames, 45 down in 512), the tunnel turns one way and back at up to
-7 angle units a frame, one event in three is a starburst, and a pair of bolts leaves every 150
-frames and takes 124 to reach the far end.  Program 3's wall is panels with lights and a
-striped strip (`panel_wall()`); program 4's is the logo (`logo_wall()`).
+7 angle units a frame, and one event in three is a starburst.  In program 3 a pair of bolts
+leaves every 150 frames and takes 124 to reach the far end.  Program 4's script is the same
+one with no bolts (`tunnel_show(bolts=False)`), so nothing crosses its logo.
+
+Program 3's wall is panels with lights and a striped strip (`panel_wall()`).  Program 4's is
+the logo (`logo_wall()`), read from the picture `model/sprites/ttlogo.png`: 64 x 64 pixels, a
+pixel a texel.  Where the picture is see-through the wall is its dark ground; the three colors
+the picture uses most are the wall's other three; any other color counts as the nearest of
+those.  So the logo can be redrawn in a paint program and the image built again.
+
+The picture goes on the wall as it is, which wraps the logo around the tunnel: its level
+lines are arcs on the monitor and its upright lines point at the axis.  A slanted straight
+line in the picture is a spiral on the monitor.  For it to be straight there, its row at
+each column has to be
+
+    row = row0 + 32 x log2(1 / cos((column - column0) x pi / 128))
+
+and it stays straight as the tunnel turns and the flight goes on, which only turn and scale
+what is on the monitor.  The long stroke across the logo is drawn that way:
+`model/sprites/straighten_logo.py` takes the logo as it was drawn flat (`ttlogo_flat.png`)
+and draws that stroke again between its two ends, up to 11 rows above where it was.  The
+logo is wrapped and the stroke is not, so the stroke leaves the logo twice on its way and
+shows as three pieces in a line.
 
 ## Program 7: the galaxy
 
@@ -749,8 +770,9 @@ is the place to change a show:
 | `pyramids()`, `skyline()`, `paris()` | The three pictures, drawn by the code (program 1's pyramids; program 2's city and Paris): 640 x 480 color numbers and a palette |
 | `scenes()` | The pictures and sets of colors (the fades) of program 2 |
 | `fireworks()` | The script of program 2 |
-| `panel_wall()`, `logo_wall()` | The two tunnels' walls and colors.  The logo is the character picture `LOGO_TEXELS` |
-| `tunnel_show()` | The tunnels' script (the same for both), and with `galaxy=True` the galaxy's |
+| `panel_wall()`, `logo_wall()` | The two tunnels' walls and colors.  The logo is the picture `model/sprites/ttlogo.png` |
+| `sprites/straighten_logo.py` | Makes that picture from the flat drawing `ttlogo_flat.png`: the long stroke across the logo drawn again so that it is straight on the monitor |
+| `tunnel_show()` | The tunnels' script (program 4's is made with `bolts=False`), and with `galaxy=True` the galaxy's |
 | `galaxy_fine_wall()`, `galaxy_wall()`, `galaxy_four_arm_wall()`, `galaxy_star_wall()` | The four galaxies' walls (`GALAXY_NAMES` lists the galaxies) |
 | `galaxy_colors()`, `galaxy_star_colors()`, `galaxy_memory()`, `galaxy_show()`, `program_galaxy()` | A galaxy's 16 zones of colors, its memory, its script, and program 7's megabyte of four |
 | `sprite_sheet()`, `sprite_memory()` | The bodies of programs 5 and 6, from `model/sprites/bodies.txt` and `bodies6.txt` |
@@ -842,7 +864,7 @@ In `fpga/arty_a7/` (see `fpga/README.md` for the board, the build and the frame 
 | `make expected PROGRAM=n` | Simulate program `n` with a model of the flash: what the board should report |
 | `make check PROGRAM=n` | Choose program `n` over the serial port and compare the board's frames with that |
 | `make fpga` | Load the bitstream |
-| `./load_bodies.sh` | The bodies as they are in `bodies.txt` and `bodies6.txt`, onto the board: builds the image, writes the parts of programs 5 and 6 on the flash that have changed, starts the board again.  No new bitstream: bodies are data. |
+| `./load_bodies.sh` | The bodies as they are in `bodies.txt` and `bodies6.txt`, onto the board: builds the image, writes the parts of programs 1, 4, 5, 6 and 7 on the flash that have changed (pictures, walls, bodies and scripts), starts the board again.  No new bitstream: they are data. |
 
 ## Checks
 

@@ -17,7 +17,8 @@ picture is the pyramids at dusk (pyramids(), below): the flock's prisms fly over
 Program 3 is a flight down a tunnel: the memory holds 16 colors and the tunnel's wall, and a
 script like program 2's moves the tunnel's axis and directs the light at its far end.
 
-Program 4 is the same flight with a wall of twice the detail in four colors: the Tiny Tapeout logo.
+Program 4 is the same flight with a wall of twice the detail in four colors: the Tiny Tapeout logo
+(the picture sprites/ttlogo.png).  Its script fires no bolts, so nothing crosses the logo.
 
 Program 5 gives the birds bodies of its own between the prisms' wings: the memory holds four of
 them, in the fifteen colors of the PICO-8 palette (sprites/bodies.txt: pigs, and the Tiny Tapeout logo).  Its script leaves the
@@ -633,92 +634,51 @@ def panel_wall():
     return wall, palette
 
 
-# The Tiny Tapeout logo as 64 x 64 texels in four colors: '.' the ground, '#' the logo, 'c' and 'o'
-# its two shadows (cyan, to the upper left, and red, to the lower right).  It was made from the
-# logo's picture (ttlogo_400.png) by leaving out its striped ground and giving each texel the kind
-# most of its pixels are.
-LOGO_TEXELS = [
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    ".............................#########..........................",
-    "........................####.############.......................",
-    "......................##ccccc..cccc#########....................",
-    "....................#####ccccc..cccc##########..................",
-    "...................#######cc.........o#########.................",
-    "..................#######.o...........oo..######................",
-    "................cc#####.................oo.#######..............",
-    "...............cccc##....................oooo######.............",
-    "................ccc#......................oo.o######............",
-    "..............c..##........................oooo#####............",
-    ".............ccc.####################.......oooo#####...........",
-    "...........occc##.####################.......oooo#####..........",
-    "..........o.#ccccc..cccc#########c####........oooo####..........",
-    ".........oo###ccccc..cccc#############........oooo#####.........",
-    "........ooo####ccccc..cccc############.........ooo.####.........",
-    "........oo######ccccc.ccccccc####c####..........oooo####........",
-    "........ooc#####cccccc.ccccccc########...........ooo####........",
-    ".........oo.oooo.o.......ccccccoooo...............ooo###........",
-    ".............oo........c..cc##.....................oo####.......",
-    ".........####..........cc..####.....................o####.......",
-    ".........####..........ccc.####......................####.......",
-    ".........c###........o.cccc.###......................c###.......",
-    ".........c###.....o.ooocccc#.####################....c###.......",
-    ".........###......oooooccc###.###################.....###.......",
-    "..........##.......oooo#cccccc.ccccccc###########.....####o.....",
-    "........c#.#........ooocc#ccccc.ccccccc##########.....####.o....",
-    "........c##.........oooc###ccccc.ccccc###########.....####..o...",
-    ".....oo..###........ooo##c##ccccc..cccc##########......##....o..",
-    "......oo.####.......ooo###c##ccccc.ccccc#########....c#.#.......",
-    "......oo.####.......ooo#####ccc.....ccccc#oooo....o..c##........",
-    "......ooo####........oo######c.....c.cccc#.ooo....o..c###.......",
-    "......ooo.###.........o########...ccc..###........oo####........",
-    "......oooo####.........########...cccc.###.......ooo####........",
-    "......oooo####..........######..o.ccccc.##.......ooo####........",
-    ".......oooo####..........oo.....ooccccc#.#.......oo####.........",
-    "........ooo#####................ooccccc##.......ooo####.........",
-    "........oooo####................oo.cccc###......oo####..........",
-    ".........ooo#####...............ooo#ccc###.......#####..........",
-    ".........oooo#####..............ooo##cc###......cc###...........",
-    "..........o.o#####..............ooo###c###.....ccc###...........",
-    "...........ooo######............ooo#######.....ccc##............",
-    "...........oooo######...........ooo#######...cc.c##.............",
-    "............oooo#######..........oo#######..cccc.#..............",
-    "............ooooo#######...........#######ooccc##...............",
-    "..............oooo#########.......cc######oo#c##................",
-    "...............ooooo##########..ccccc#####oo##..................",
-    "................oooooo.########.ccccc#####o.....................",
-    ".....................oo..##cccc..ccccc####......................",
-    "......................oooo.#cccc..ccccc.........................",
-    "......................ooooooo...................................",
-    "...........................oo...................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-]
+LOGO_GROUND = (5, 6, 16)            # the wall's color where the logo's picture is see-through: nearly black, a little blue
 
 
 def logo_wall():
-    """Program 4's wall: the Tiny Tapeout logo, (64 rows along by 64 texels around, its four colors).
+    """Program 4's wall: the Tiny Tapeout logo, 64 rows along by 64 texels around, and its four colors.
+
+    The logo is the picture model/sprites/ttlogo.png: 64 x 64 pixels, a pixel a texel.  A wall
+    of this kind has four colors, and the picture is read like this:
+
+      color 0         where the picture is more than half see-through: the ground (LOGO_GROUND)
+      colors 1 to 3   the three colors the picture uses most, the most used first, as they are in
+                      the picture (rounded to the chip's six bits a channel)
+      any other       counts as the nearest of those three
+
+    So the picture can be edited and the image built again, with no change here.  As it was drawn
+    (2026-12-19) its three are a cream white (the logo), a pink (its outline) and a yellow (the
+    strokes across it); 16 texels of two more strokes are a green, and count as the yellow.
+
+    The picture goes on the wall as it is, so the logo is wrapped around the tunnel: a column
+    is an angle and a row the logarithm of a distance, and the picture's level lines are arcs
+    on the monitor and its upright lines point at the axis.  A slanted straight line would be
+    a spiral there, and the long stroke across the logo, drawn straight, looked bent.  So in
+    this picture that one stroke is bent the other way, by exactly as much as makes it
+    straight on the monitor: sprites/straighten_logo.py drew it, from the logo as it was drawn
+    flat (sprites/ttlogo_flat.png).  Edit the flat drawing and run that again, or edit this
+    picture as it is.
 
     Program 4's 64 texels around are a quarter turn and its 64 rows two octaves: so there are
     four logos around the tunnel, and the same again every two octaves down it.  The wall's
     columns run clockwise on the screen and its rows outward, so the logo goes in with its
     columns reversed and its top row innermost: on the tunnel's floor it then reads the right
-    way round, its top toward the far end.
-
-    The colors: a dark ground, the logo in white (the brightest), and its shadows in cyan
-    (bright) and red (medium)."""
-    palette = [(5, 6, 16), (63, 63, 60), (8, 60, 58), (63, 10, 30)]
-    logo = np.array([[".#co".index(texel) for texel in row] for row in LOGO_TEXELS], dtype=np.int64)
-    assert logo.shape == (64, 64)
+    way round, its top toward the far end."""
+    from PIL import Image
+    path = pathlib.Path(__file__).resolve().parent / "sprites" / "ttlogo.png"
+    image = Image.open(path).convert("RGBA")
+    assert image.size == (64, 64), f"{path.name}: {image.size[0]} x {image.size[1]} pixels, not 64 x 64"
+    rgba = np.array(image).astype(np.int64)
+    solid = rgba[..., 3] >= 128
+    colors, counts = np.unique(rgba[solid][:, :3], axis=0, return_counts=True)
+    assert len(colors) >= 1, f"{path.name}: nothing in it"
+    most_used = colors[np.argsort(-counts, kind="stable")[:3]]              # the wall's colors 1 to 3
+    apart = ((rgba[..., None, :3] - most_used[None, None]) ** 2).sum(axis=-1)
+    logo = np.where(solid, 1 + apart.argmin(axis=-1), 0)
+    palette = [LOGO_GROUND] + [tuple(int(c) for c in (color * 63 + 127) // 255) for color in most_used]
+    palette += [LOGO_GROUND] * (4 - len(palette))                           # a picture with fewer than three colors
     return logo[:, ::-1], palette
 
 
@@ -1055,11 +1015,13 @@ def second_flock_memory():
     return sprite_memory(sprite_sheet("bodies6"))
 
 
-def tunnel_show(galaxy=False, fine=False):
+def tunnel_show(galaxy=False, fine=False, bolts=True):
     """The script of programs 3 and 4: the tunnel's axis wanders slowly about the middle of the screen, the
     tunnel turns one way and then back (up to a tenth of a turn a second), and the sequencer's
     events play at its far end; one in three is a starburst.  No prisms.  Every two and a
-    half seconds a pair of bolts is fired down the tunnel.
+    half seconds a pair of bolts is fired down the tunnel: in program 3.  Program 4's script is
+    the same one made with bolts=False, so that nothing crosses the logo on its wall: every
+    row's twelve bits for the bolts are zero, and all else is the same, frame for frame.
 
     The script repeats, and the sequencer does not start again when it does (see fireworks()).
     So the last event ends exactly with the script: each event's length is picked to leave room
@@ -1127,7 +1089,7 @@ def tunnel_show(galaxy=False, fine=False):
         # two seconds, by which time it has shrunk to nothing at the far end.
         since = k % 150
         in_time = k - since + 124 <= SCRIPT_FRAMES                      # this pair is gone before the script ends
-        bolt = (1 << 11) | ((78 - since // 2) << 4) | 9 if since < 124 and in_time else 0
+        bolt = (1 << 11) | ((78 - since // 2) << 4) | 9 if bolts and since < 124 and in_time else 0
         if galaxy:
             # The galaxy drifts a little about the middle of the screen, seen from a slant.
             x = 320 + int(round(36 * np.sin(2 * np.pi * k / 2048)))
@@ -1278,7 +1240,7 @@ def image():
     data += bytes(0x300000 - len(data))
     data += program_tunnel(tunnel_memory(), tunnel_show()[0])
     data += bytes(0x400000 - len(data))
-    data += program_tunnel(fine_tunnel_memory(), tunnel_show()[0])      # program 4: the same flight, the finer wall
+    data += program_tunnel(fine_tunnel_memory(), tunnel_show(bolts=False)[0])   # program 4: the same flight with no bolts, the finer wall
     data += bytes(0x500000 - len(data))
     data += program_tunnel(pig_memory(), pig_show()[0])                 # program 5: sprites, and their script
     data += bytes(0x600000 - len(data))

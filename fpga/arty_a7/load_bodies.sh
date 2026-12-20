@@ -3,13 +3,14 @@
 # bodies6.txt (program 6) onto the board, and the picture behind program 6's birds (backdrop6.png).
 # And the galaxy (program 7) as model/flash_image.py makes it: its colors and wall, and its script.
 # And program 1's picture (the pyramids, pyramids() in model/flash_image.py) with its 16 colors.
+# And program 4's wall (the logo, model/sprites/ttlogo.png) with its four colors, and its script.
 #
 # A sprite program's megabyte of the Pmod's flash holds its bodies (the first 2 KB), the picture
 # that goes behind its birds if it has one (from +800h), and its script.  This builds the flash
-# image from the model, and if a part of program 1's, 5's, 6's or 7's differs from what this script
+# image from the model, and if a part of program 1's, 4's, 5's, 6's or 7's differs from what this script
 # last wrote, writes that part and starts the board again.  Nothing else on the flash is touched, and
 # the board's bitstream is the one already built (build/prismania_arty.bit): bodies, pictures, the
-# galaxy's wall and colors, and the scripts are data.
+# tunnel's and the galaxy's walls and colors, and the scripts are data.
 #
 # The flash is written through the PRISM project's bitstream and its Ethernet tool, which is how
 # the whole image got there (README.md): the board shows nothing for about half a minute.
@@ -33,7 +34,8 @@ make flash-image
 # quarter of the megabyte: a galaxy's memory (16 zones of colors and the wall) in its quarter's
 # first block, its script at +30000h, and no picture.  Program 1 is at 100000h: its 16 colors (the
 # first 2 KB) and its picture after them, 155,648 bytes in all, in the megabyte's first three
-# blocks; it has no script.
+# blocks; it has no script.  Program 4 is at 400000h, laid out as a tunnel's megabyte is: its
+# memory (four colors and the wall) in the first block, its script at +30000h.
 $PYTHON - "$BASE" <<'PY'
 import pathlib, sys
 image = pathlib.Path("build/flash.bin").read_bytes()
@@ -44,7 +46,8 @@ flock = (("bodies", 0, 0x10000), ("picture", 0x10000, 0x20000), ("script", 0x300
 galaxies = tuple((f"{what}{g or ''}", g * 0x40000 + offset, length)
                  for g in range(4) for what, offset, length in (("galaxy", 0, 0x10000), ("script", 0x30000, 0x8000)))
 picture_alone = (("picture", 0, 0x30000),)
-parts = {1: picture_alone, 5: flock, 6: flock, 7: galaxies}
+tunnel = (("wall", 0, 0x10000), ("script", 0x30000, 0x8000))
+parts = {1: picture_alone, 4: tunnel, 5: flock, 6: flock, 7: galaxies}
 for program in sorted(parts):
     for what, offset, length in parts[program]:
         name, start = f"p{program}_{what}", program * 0x100000 + offset
@@ -56,7 +59,7 @@ for program in sorted(parts):
             pathlib.Path(f"build/to_write_{name}.bin").write_bytes(part)
             todo.append(f"{name} {base + start:06x}")
 pathlib.Path("build/to_write_bodies.txt").write_text("\n".join(todo) + ("\n" if todo else ""))
-print("to write:", ", ".join(todo) if todo else "nothing (the board has these bodies, pictures, galaxy and scripts already)")
+print("to write:", ", ".join(todo) if todo else "nothing (the board has these bodies, pictures, walls and scripts already)")
 PY
 if [ ! -s build/to_write_bodies.txt ]; then exit 0; fi
 
@@ -81,4 +84,4 @@ while read -r name address; do
     fi
 done < build/to_write_bodies.txt
 make fpga 2>&1 | tail -1
-echo "The board is running again.  Program 5 is SW1 and SW2 up; program 6 is SW1 and SW3 up; program 7 is all three up (BTN3: its next galaxy)."
+echo "The board is running again.  Program 4 is SW1 up; program 5 is SW1 and SW2 up; program 6 is SW1 and SW3 up; program 7 is all three up (BTN3: its next galaxy)."

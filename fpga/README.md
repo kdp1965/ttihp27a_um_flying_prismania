@@ -76,7 +76,9 @@ and if the bodies, the picture or the script of program 5 or 6 differ from what
 it last wrote, loads the PRISM bitstream, writes those blocks (from D00000h and
 D30000h for program 5, E00000h, E10000h and E30000h for program 6), and loads
 this design again.  It does the same for program 1's picture and colors
-(`pyramids()` in `model/flash_image.py`: the three blocks from 900000h) and
+(`pyramids()` in `model/flash_image.py`: the three blocks from 900000h), for
+program 4's wall and script (the logo is the picture `model/sprites/ttlogo.png`,
+to edit in a drawing program: the blocks at C00000h and C30000h) and
 for program 7's galaxies.  The
 board shows nothing for about half a minute.  What it wrote is kept in
 `build/on_board_p*.bin`, which is how it knows the next time.  `PRISM` and
@@ -194,3 +196,10 @@ the ones it gave before the change in all twelve files.
 2026-12-19, with the pyramids as program 1's picture (`pyramids()`; its colors
 and picture written at 900000h with `load_bodies.sh`): program 1, 700
 consecutive frames, none differing from the simulation.
+
+2026-12-19, with program 4's wall a new drawing of the logo
+(`model/sprites/ttlogo.png`) and its script without the bolts (written at
+C00000h and C30000h with `load_bodies.sh`): program 4, 699 consecutive frames,
+none differing from the simulation.  Then with the long stroke across the logo
+drawn again so that it is straight on the monitor (`straighten_logo.py`; the
+wall written at C00000h): 700 frames, none differing.

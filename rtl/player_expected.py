@@ -25,7 +25,7 @@ def show(program):
     if program == 3:
         return flash_image.tunnel_show() + (flash_image.tunnel_memory(),)
     if program == 4:
-        return flash_image.tunnel_show() + (flash_image.fine_tunnel_memory(),)
+        return flash_image.tunnel_show(bolts=False) + (flash_image.fine_tunnel_memory(),)     # the same flight, with no bolts
     if program == 5:
         return flash_image.pig_show() + (flash_image.pig_memory(),)
     if program == 6:
