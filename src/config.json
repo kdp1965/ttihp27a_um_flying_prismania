@@ -346,6 +346,11 @@
   "//": "The four draws of this logic that routed have +0.72, +0.41, -0.81 and -1.57 ns; the runs kept of the logic",
   "//": "before it +1.37 (w19), +1.16 (w20) and +2.52 (w22).  Seven runs do not tell a poorer family of placements",
   "//": "from chance; the logic's depth is the same.",
+  "//": "Both netlists in simulation (w23's and w24's): the cocotb gate-level test, make check_gates (16 frames: 5 of",
+  "//": "the chip's own show, both buttons, and frames 0 and 31 from the fast clock with the cycle pin high) and make",
+  "//": "check_player_gates (12 runs, 36 frames over the flash's programs: programs 1 to 6, program 7's four galaxies",
+  "//": "on ui_in[7:6], program 7 with the starburst button held down from reset, and program 0 from the slow clock",
+  "//": "with ui_in[7:6] high and the button held down from reset): every pixel as the model's, no sync errors.",
   "//": "local_build/ is still w22's, the layout of the logic on main.",
   "GRT_ADJUSTMENT": 0.25,
 
