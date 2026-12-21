@@ -302,7 +302,7 @@
   "//": "w22's netlist in the two long gate-level checks: make check_gates (5 frames of the chip's own show, both",
   "//": "buttons) and make check_player_gates (11 runs, 34 frames over the flash's programs: program 7's four",
   "//": "galaxies, and program 0 with ui_in[1] held high from reset): every pixel as the model's, no sync errors.",
-  "//": "w22 is the one in local_build/ now.",
+  "//": "w22 went into local_build/ (w24's now).",
   "//": "w23 (2026-12-20; the clock's rate from the program's pins and the galaxy's number on ui_in[7:6]; w22's recipe):",
   "//": "NOT clean on setup.  362.2k um2 synthesized; the plan 55.9% of the tracks (Metal2 69.6%, Metal3 67.9%, Metal4",
   "//": "24.7%); router 24,338 19,571 18,181 1,846 277 117 90 53 19 19 19 4, 0 at the 33rd count; 486 .. 0 and 50 .. 0",
@@ -351,7 +351,8 @@
   "//": "check_player_gates (12 runs, 36 frames over the flash's programs: programs 1 to 6, program 7's four galaxies",
   "//": "on ui_in[7:6], program 7 with the starburst button held down from reset, and program 0 from the slow clock",
   "//": "with ui_in[7:6] high and the button held down from reset): every pixel as the model's, no sync errors.",
-  "//": "local_build/ is still w22's, the layout of the logic on main.",
+  "//": "w24 is the one in local_build/ now (2026-12-21); w22's, the layout of the logic before this, is in the",
+  "//": "repository's history at the merge of no-local-path.",
   "GRT_ADJUSTMENT": 0.25,
 
   "//": "h1: the flow's default strategy (DELAY 4) synthesizes to 848k um2, 152% of the 4x4 block's 597k core: placement refuses.",
