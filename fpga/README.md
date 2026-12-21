@@ -11,7 +11,7 @@
 | BTN2 | cycle (`ui_in[5]`): each press turns cycling through the programs on or off (34 seconds each, starting with the one on the switches) and resets the chip.  Off at power-up |
 | SW0, BTN0 | freeze (`ui_in[0]`) |
 | BTN1 | starburst (`ui_in[1]`) |
-| BTN3 | the galaxy (`{ui_in[6], ui_in[1]}` at reset): each press goes to the next of program 7's four galaxies and resets the chip.  Galaxy 0 at power-up.  While the galaxy's number is odd its low bit holds `ui_in[1]` high, as a switch on the demo board would, and the chip does not take BTN1 for the starburst button |
+| BTN3 | the galaxy (`ui_in[7:6]` at reset): each press goes to the next of program 7's four galaxies and resets the chip.  Galaxy 0 at power-up |
 | RESET | reset |
 | USB serial | 115200 baud.  Out: one line per frame from the frame checker.  In: a byte A0h..A7h chooses program 0..7 in place of the switches and resets the chip (until a program switch moves, or RESET); a break holds freeze and starburst at 0.  A byte B0h or B1h turns cycling off or on, and resets the chip.  A byte C0h..C3h chooses galaxy 0..3, and resets the chip |
 | LD4 | the clock is locked |
@@ -19,9 +19,12 @@
 | LD6 | freeze |
 | LD7 | toggles every 32 frames (about once a second) |
 
-The chip runs in its fast-clock mode (`ui_in[7]` high): the board's 100 MHz
+The chip runs from its fast clock for every program: the board's 100 MHz
 through an MMCM, 100 x 9 / 17.875 = 50.3497 MHz, and the chip's own clock gate
-passes every other pulse to the picture logic.  On the FPGA the gate is a
+passes every other pulse to the picture logic.  (The chip itself tells its
+clock's rate from its pins, 25.175 MHz for program 0 alone and 50.35 MHz for
+anything else.  The board has one clock, so its chip is built with the
+wrapper's `ALWAYS_FAST` parameter set and plays program 0 from 50.35 MHz too.)  On the FPGA the gate is a
 clock buffer with an enable (`BUFGCE`, under `FP_XILINX` in
 `src/fp_clock_gate.v`), and `prismania_arty.xdc` declares the gated clock as the
 fast one divided by two, as `src/prismania.sdc` does for the chip.  The player's

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The player's programs through the wrapper's pins, with the flash model on them, against the model.
 
-Program 1 (a picture from the flash behind the prisms) is run from reset in fast-clock mode with
+Program 1 (a picture from the flash behind the prisms) is run from reset, from the fast clock, with
 the flash's answers 0, 1 and 2 fast clocks late, and whole frames are compared with the model
 drawing the same picture as its backdrop.  The first frames are left out: the flash is given
 2.6 ms after reset before the chip talks to it, and the program starts with the frame after.
@@ -33,7 +33,7 @@ frames = [2, 31, 68]
 bad = 0
 for delay in ((1,) if gates else (0, 1, 2)):
     raw = raws / f"player_{delay}.raw"
-    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="1", FP_FLASH=str(build / "flash.hex"), FP_DELAY=str(delay))
+    env = dict(os.environ, FP_PROGRAM="1", FP_FLASH=str(build / "flash.hex"), FP_DELAY=str(delay))
     run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
     print(f"flash answers {delay} fast clocks late: {run.stdout.strip()}")
     bad += run.returncode != 0
@@ -53,7 +53,7 @@ for delay in ((1,) if gates else (0, 1, 2)):
 blocks2, setups = flash_image.fireworks()
 frames = [2, 12, 186, 196, 215] if gates else [2, 12, 186, 196, 215, 1010, 1040, 1160, 1161]
 raw = raws / "player_directed.raw"
-env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+env = dict(os.environ, FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 2, the directed show: {run.stdout.strip()}")
 bad += run.returncode != 0
@@ -78,7 +78,7 @@ blocks, setups = flash_image.tunnel_show()
 memory = flash_image.tunnel_memory()
 frames = [2, 20, 60, 100, 140] if gates else [2, 20, 30, 60, 100, 140, 180]
 raw = raws / "player_tunnel.raw"
-env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+env = dict(os.environ, FP_PROGRAM="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 3, the tunnel: {run.stdout.strip()}")
 bad += run.returncode != 0
@@ -100,7 +100,7 @@ blocks, setups = flash_image.tunnel_show(bolts=False)
 memory = flash_image.fine_tunnel_memory()
 frames = [2, 20, 100] if gates else [2, 20, 60, 100, 180]
 raw = raws / "player_fine_tunnel.raw"
-env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="4", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+env = dict(os.environ, FP_PROGRAM="4", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 4, the tunnel with the finer wall: {run.stdout.strip()}")
 bad += run.returncode != 0
@@ -122,7 +122,7 @@ memory = flash_image.pig_memory()
 blocks, setups = flash_image.pig_show()
 frames = [2, 45, 100] if gates else [2, 3, 45, 100, 110, 200, 290]
 raw = raws / "player_sprites.raw"
-env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="5", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+env = dict(os.environ, FP_PROGRAM="5", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
 print(f"program 5, sprites in place of the prisms: {run.stdout.strip()}")
 bad += run.returncode != 0
@@ -145,10 +145,8 @@ for i, f in enumerate(frames):
 # the galaxy alone (160), the ray of the event that is shown (350), its starburst (420), and
 # two later ones (700, a ray again; 1100, a swallowed event's light left out).
 #
-# Program 7's megabyte holds four galaxies, and the pins {ui_in[6], ui_in[1]} at reset choose:
-# each is run with its two pins held, as switches would hold them.  For galaxies 1 and 3 that is
-# the starburst button's pin held down, which the chip must not take for the button: a starburst
-# at the first hit would put every later event out of step with the script (frames 350 and 420).
+# Program 7's megabyte holds four galaxies, and the pins ui_in[7:6] at reset choose: each is
+# run with its two pins held, as switches would hold them.
 import player_expected
 for program, galaxy, name, some, more in (
         (6, 0, "the second flock", [2, 45, 100], [3, 110, 200, 290]),
@@ -158,7 +156,7 @@ for program, galaxy, name, some, more in (
         (7, 3, f"galaxy 3, {flash_image.GALAXY_NAMES[3]}", [2, 34], [160, 350, 420])):
     frames = sorted(some if gates else some + more)
     raw = raws / f"player_{program}_{galaxy}.raw"
-    env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM=str(program), FP_GALAXY=str(galaxy), FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+    env = dict(os.environ, FP_PROGRAM=str(program), FP_GALAXY=str(galaxy), FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
     run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
     print(f"program {program}, {name}: {run.stdout.strip()}")
     bad += run.returncode != 0
@@ -166,18 +164,50 @@ for program, galaxy, name, some, more in (
     for i, f in enumerate(frames):
         bad += player_expected.compare(got[i], program, f, version=galaxy)
 
-# The pin the galaxy's number shares with the starburst button, in the other programs: held high
-# from reset it is a setting and not the button, so the chip's own show plays as if it were
-# untouched (frame 68 is after its first hit, which a button held down would make a starburst).
-frames = [2, 68]
-raw = raws / "player_pin_held.raw"
-env = dict(os.environ, FP_DOUBLE="1", FP_PROGRAM="0", FP_GALAXY="1", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
-run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)
-print(f"program 0 with ui_in[1] held high from reset: {run.stdout.strip()}")
+# The starburst button in program 7 is not one: held down from reset, the galaxy plays as if it
+# were untouched.  The frame to look at is one where a starburst would show.  The galaxy's first
+# event is a spray (144 to 175 frames; a starburst takes 176 to 207), so while the second event's
+# ray flies in, a chip that had taken the button would still be in its first event, with no ray.
+blocks, setups = flash_image.galaxy_show(0)
+pressed = prismania.Sequencer()
+pressed_setups = []
+for k in range(400):
+    pressed_setups.append(prismania.sequencer_outputs(pressed.s, k))
+    pressed.tick(k % prismania.PERIOD, 1, script=(blocks[k][0], (blocks[k][2], blocks[k][3])))
+ray_flies = lambda s: s["ray_level"] == 0 and s["ray_head"] != 0
+second_ray = next(n for n in range(100, 400) if ray_flies(setups[n]) and not ray_flies(setups[n - 1])) + 12
+assert ray_flies(setups[second_ray]) and not ray_flies(pressed_setups[second_ray]), "the frame chosen would not show a button taken"
+frames = [2, second_ray]
+raw = raws / "player_7_button.raw"
+env = dict(os.environ, FP_PROGRAM="7", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([simulation, str(raw), "burst=-1:400"] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 7 with the starburst button held down from reset: {run.stdout.strip()}")
 bad += run.returncode != 0
 got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 for i, f in enumerate(frames):
-    bad += player_expected.compare(got[i], 0, f, label="pin held, ")
+    bad += player_expected.compare(got[i], 7, f, version=0, label="button held, ")
+
+# Program 0 alone is the one case the chip takes its clock for 25.175 MHz, whatever the galaxy's
+# pins say (ui_in[7] high used to ask for the fast clock): it is given one clock a pixel, with
+# ui_in[7:6] high.  And the starburst button, held down from reset, is the button: every hit is
+# a starburst, as the model draws them when it is asked for one at every frame.
+machine, button_setups = prismania.Sequencer(), []
+for n in range(260):
+    button_setups.append(prismania.sequencer_outputs(machine.s, n))
+    machine.tick(n, 1)
+hit = next(n for n in range(1, 260) if button_setups[n]["particles_on"] and button_setups[n]["spark_on"] and not button_setups[n - 1]["spark_on"])
+frames = [2, hit + 15]
+raw = raws / "player_0_slow.raw"
+env = dict(os.environ, FP_PROGRAM="0", FP_GALAXY="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
+run = subprocess.run([simulation, str(raw), "burst=-1:400"] + [str(f) for f in frames], env=env, capture_output=True, text=True)
+print(f"program 0 from the slow clock, with ui_in[7:6] high and the starburst button held down from reset: {run.stdout.strip()}")
+bad += run.returncode != 0
+got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
+for i, n in enumerate(frames):
+    levels = prismania.render(n, button_setups[n])
+    wrong = int((got[i] != ((levels[..., 0] << 4) | (levels[..., 1] << 2) | levels[..., 2])).sum())
+    bad += wrong
+    print(f"  frame {n}{f' ({n - hit} frames after the first hit, a starburst)' if n > hit else ''}: {wrong} mismatching pixels")
 
 print("PASS: the programs from the flash match the model on every pixel" if bad == 0 else "FAIL")
 sys.exit(bad != 0)

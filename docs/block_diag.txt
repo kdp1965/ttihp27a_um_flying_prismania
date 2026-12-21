@@ -26,7 +26,7 @@
   +-----------------+              ^   |                                                     ^   |
      ^   ^                 nibbles |   | start, address, take                     data[31:0] |   | address[8:0], write
      |   |                         |   v                                                     |   v
-     |   | ui[7] rate    +---------+--------------+                              +-----------+--------------------+
+     |   | ui[5:2] rate  +---------+--------------+                              +-----------+--------------------+
      |                   |                        |  uio[5:0]                    |                                |
      | clk               |      Flash Reader      |<------------> QSPI Pmod      |        Memory 512 x 32         |
                          |    quad read  {pr}     |               flash          |      IHP SRAM macro  {pr}      |

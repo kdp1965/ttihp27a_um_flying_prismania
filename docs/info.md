@@ -8,14 +8,14 @@ Laying this page out for the datasheet (pandoc to Typst, A4):
   python docs/build_datasheet.py out/datasheet.pdf   builds the pages to look at.
 -->
 
-## How it works
+## What it is
 
 A screen saver for a VGA monitor, 640 x 480 at 60 Hz in 64 colors, drawn with no frame buffer:
 every pixel is computed from its position and the frame number as the beam passes.  On its own
 the chip plays one show.  With a QSPI flash on the bidirectional pins it becomes a player: seven
 more programs draw from the flash and from a 512 x 32 bit memory on the chip.
 
-### The chip's own show (program 0)
+### Flying Prisms - The built in demo (program 0)
 
 - **The flock.** Eighteen winged prisms in three depth planes drift left and down at three
   speeds and wrap around the screen. Each sways, rocks a few degrees, turns its pyramid and
@@ -113,17 +113,21 @@ addresses.
 ### The two clocks
 
 The picture needs one clock a pixel.  The flash gives a nibble for every two clocks of its
-controller, because the SPI clock (SCK) is a flop that toggles.  So with `ui[7]` high the chip
-is clocked at twice the pixel rate, and the clock gate passes every other pulse to the
-picture's logic (`pixclk`), which never knows the difference.  `phase` is high when the next
-edge of `clk` is one the picture gets too.
+controller, because the SPI clock (SCK) is a flop that toggles.  So whenever it may read the
+flash the chip is clocked at twice the pixel rate, and the clock gate passes every other pulse
+to the picture's logic (`pixclk`), which never knows the difference.  `phase` is high when the
+next edge of `clk` is one the picture gets too.
 
 The flash reader and the memory run on `clk` itself.  That gives the memory two uses in every
 pixel: slot A at the edge the picture does not get, and slot B at the edge it does.  Signals
 that cross between the two clock trees always change on one kind of edge and are looked at on
 the other, so each has half a pixel to settle.
 
-With `ui[7]` low the gate is always open, `clk` is the pixel clock, and the flash is not used.
+No pin says which clock the chip has been given.  It follows from what the chip is asked to
+play, by the pins it reads at reset.  Program 0 alone (`ui[5:2]` all low) never touches the
+flash: the chip then takes `clk` for the pixel clock, the gate is always open, and the flash
+reader stays in reset.  For any other program, and for cycling, it takes `clk` for the fast
+one.  The choice is held in a register from reset, as the program is.
 
 ![](clock_timing.png)
 
@@ -228,11 +232,11 @@ A program other than 0 needs the flash.  Until the flash has answered and the me
 | Pin | Use |
 |:------------------------------|:-------------------------------------------------|
 | `ui_in[0]` | Freeze: hold the animation still while high |
-| `ui_in[1]` | Starburst: make the next hit a flash toward the viewer.  Also the low bit of the galaxy's number, read at reset (below) |
+| `ui_in[1]` | Starburst: make the next hit a flash toward the viewer.  Not in program 7 (below) |
 | `ui_in[4:2]` | The program, 0 to 7, read at reset |
 | `ui_in[5]` | Cycle: play each program for 2,048 frames, then the next.  Read at reset |
-| `ui_in[6]` | With `ui_in[1]`, read at reset: which of program 7's four galaxies, `{ui_in[6], ui_in[1]}` |
-| `ui_in[7]` | The clock's rate: low for 25.175 MHz, high for 50.35 MHz.  A strap: set before reset |
+| `ui_in[7:6]` | Which of program 7's four galaxies, read at reset |
+| `clk` | 25.175 MHz for program 0 alone, 50.35 MHz for anything else (below) |
 | `uo_out` | The Tiny VGA Pmod: `[0]` R1, `[1]` G1, `[2]` B1, `[3]` vsync, `[4]` R0, `[5]` G0, `[6]` B0, `[7]` hsync |
 | `uio[0]` | Flash chip select (out) |
 | `uio[1]`, `uio[2]`, `uio[4]`, `uio[5]` | Flash data 0, 1, 2, 3 (both ways) |
@@ -241,25 +245,26 @@ A program other than 0 needs the flash.  Until the flash has answered and the me
 
 The picture needs one clock a pixel, 25.175 MHz.  The flash controller's SPI clock is a flop
 that toggles, so it delivers a nibble for every two clocks of the chip: to get a nibble a pixel
-the chip is run twice as fast.
+the chip is run twice as fast.  The chip takes the clock's rate from the pins that say what
+plays, as they are at reset:
 
-| `ui_in[7]` | Clock | What works |
+| `ui_in[5:2]` at reset | The clock to give it | What works |
 |:--------------|:--------------|:---------------------------------------------------|
-| low | 25.175 MHz | Program 0 only.  The bidirectional pins are all inputs. |
-| high | 50.35 MHz | All programs.  A clock gate passes every other pulse to the picture's logic; the flash reader and the memory run on the fast clock. |
+| all low: program 0, no cycling | 25.175 MHz | The chip's own show.  The flash is not read, and the bidirectional pins are all inputs. |
+| anything else | 50.35 MHz | Every program, and cycling (which comes to program 0 too).  A clock gate passes every other pulse to the picture's logic; the flash reader and the memory run on the fast clock. |
 
-### The galaxy's number, and the starburst button's pin
+With the other clock than the pins ask for, the picture comes out at half or at twice its
+rate, which a monitor does not show.  To go from one case to the other: set the pins, set the
+clock, reset.
 
-Program 7's megabyte holds four galaxies, and `{ui_in[6], ui_in[1]}`, read at reset as the
-program's pins are, say which one plays: the player puts the two bits into its flash addresses
-(see "Program 7: the galaxy").
+### The galaxy's number, and the starburst button
 
-`ui_in[1]` is the starburst button's pin as well.  A pin that is high at reset is a setting (on
-the demo board, a switch), so then the chip does not take it for the button until the next
-reset: the other programs, which the chip may be cycling through, do not get a starburst at
-every hit.  And in program 7 the pin is never the button, whatever it was at reset: a starburst
-the script did not ask for would put the galaxy's events out of step with it.  So the button
-works as it always did unless it is held down through reset, or the program is 7.
+Program 7's megabyte holds four galaxies, and `ui_in[7:6]`, read at reset as the program's
+pins are, say which one plays: the player puts the two bits into its flash addresses (see
+"Program 7: the galaxy").
+
+The starburst button works in every program but 7: a starburst the script did not ask for
+would put the galaxy's events out of step with it.
 
 ### Cycling through the programs
 
@@ -518,13 +523,13 @@ round (they go by the two distances themselves).  With the tilt on, keep the cen
 lines 82 and 397: the converter's distance has ten bits, and beyond 1,023 it wraps.
 
 **Four galaxies.**  The megabyte is four quarters, each laid out as a tunnel's megabyte is: a
-memory's 2 KB, and a script `030000h` further on.  The pins `{ui_in[6], ui_in[1]}`, as they
+memory's 2 KB, and a script `030000h` further on.  The pins `ui_in[7:6]`, as they
 were at reset, are the two address bits that name the quarter, in the read of the memory and
 in every read of the script.  That is all the chip knows of it: a galaxy is its own wall, its
 own colors and its own script, and what the four are is the flash's business.  In the image
 `model/flash_image.py` writes:
 
-| `ui_in[6]` | `ui_in[1]` | At | The galaxy |
+| `ui_in[7]` | `ui_in[6]` | At | The galaxy |
 |:--|:--|:---------|:-----------------------------------------------------------|
 | 0 | 0 | `700000h` | Four arms on the finer wall, in four colors (`galaxy_fine_wall()`): the picture above |
 | 0 | 1 | `740000h` | Two arms on the 16-color wall (`galaxy_wall()`), with young stars and glowing clouds along them |
@@ -751,6 +756,11 @@ as far a frame and lasts twice as long.
   frame by frame and looks at what it is about to decide (`fireworks()`, `tunnel_show()`,
   `pig_show()` are three examples).
 - **The freeze pin** stops the sequencer and the frame counter, and with them the script.
+  One thing still moves, once.  The player reads the frozen frame's own row in every blanking,
+  so from its second showing a frozen frame `f` is drawn with what row `f` names (its flags,
+  tilt, turn, bolts, colors and picture) where its first showing had row `f - 1`'s.  The
+  light's center, the events and the shooting stars' ages hold.  (`web/check_rtl.py` compares
+  frozen frames of four programs with the RTL.)
 
 ## Tools
 
@@ -876,10 +886,10 @@ In `rtl/`.  Each compares the Verilog with the model, pixel for pixel or frame f
 | `make check_seq` | Every output of the sequencer, frame by frame, for 4,200 frames from reset |
 | `make check_top` | Whole frames through the top level's pins from reset, and the sync timing on every clock |
 | `make check_buttons` | The freeze and starburst pins |
-| `make check_tt` | The same through the Tiny Tapeout wrapper's pins |
+| `make check_tt` | The same through the Tiny Tapeout wrapper's pins, and the chip's own show again from the fast clock (cycling asked for, with no flash to cycle through) |
 | `make check_flash` | The flash reader alone against a model of the flash, at every read latency |
-| `make check_player` | Programs 1 to 7 through the wrapper's pins in fast-clock mode, with the flash model on them: whole frames against the model, at three read latencies for program 1, each of program 7's four galaxies with its two pins held, and the chip's own show with the starburst button's pin held from reset |
-| `make check_cycle` | Cycling (`ui[5]`), with a program's turn cut to 8 frames: four changes of program, each program's frames against the model's from reset, and the sync pulses on every clock across the changes |
+| `make check_player` | Programs 1 to 7 through the wrapper's pins from the fast clock, with the flash model on them: whole frames against the model, at three read latencies for program 1, each of program 7's four galaxies, program 7 with the starburst button held down (it is not one there), and program 0 from the slow clock with `ui[7:6]` high and the button held down from reset (it is one there) |
+| `make check_cycle` | Cycling (`ui[5]`), with a program's turn cut to 8 frames: four changes of program, each program's frames against the model's from reset, and the sync pulses on every clock across the changes; and a start on program 0, where the cycle pin alone asks for the fast clock |
 | `make check_gates NETLIST=...` | `check_top` and `check_buttons` on a hardened netlist, with plain models of its cells |
 | `make check_player_gates NETLIST=...` | `check_player` on a hardened netlist (fewer frames: it is slow) |
 
@@ -897,22 +907,25 @@ and a reset.  The flock appears at once; the first ray arrives within a second a
 starburst about six seconds after reset.
 
 **With the flash.**  Add a Tiny Tapeout QSPI Pmod to the bidirectional port, with the image
-from `model/flash_image.py` written at address 0 of its flash (8.0 MB).  Set `ui[7]` high, give
-the chip a 50.35 MHz clock (50.4 MHz also works), set the program on `ui[4:2]`, and reset.  The
-program starts within a few milliseconds.  To change the program, change the pins and reset
-again.
+from `model/flash_image.py` written at address 0 of its flash (8.0 MB).  Set the program on
+`ui[4:2]` (or `ui[5]` high to see them all in turn), give the chip a 50.35 MHz clock (50.4 MHz
+also works), and reset.  The program starts within a few milliseconds.  To change the program,
+change the pins and reset again.
+
+**The clock goes with the pins.**  The chip takes its clock for 25.175 MHz when `ui[5:2]` are
+all low at reset, and for 50.35 MHz otherwise.  So program 0 needs 25.175 MHz when it is chosen
+alone, and plays from 50.35 MHz when the chip comes to it while cycling.
 
 | Input | Effect |
 |:-------------|:-------------------------------------------------------------------|
 | `ui[0]` | Freeze the animation while high (the picture stays on screen). |
-| `ui[1]` | Make the next hit a starburst. Held high, every hit is one. (Not in program 7, and not if it was high at reset: then it is the low bit of the galaxy's number.) |
+| `ui[1]` | Make the next hit a starburst. Held high, every hit is one. (Not in program 7.) |
 | `ui[4:2]` | The program, 0 to 7, read at reset. |
 | `ui[5]` | Cycle: play every program in turn, 34 seconds each, starting with the one on `ui[4:2]`. Read at reset. |
-| `ui[6]` | With `ui[1]`, read at reset: which of program 7's four galaxies, `{ui[6], ui[1]}`. 00 four arms, fine; 01 two arms; 10 four arms, coarser and in more colors; 11 two arms thinning into stars. |
-| `ui[7]` | The clock: low for 25.175 MHz (program 0 only), high for 50.35 MHz (all programs). Set it before reset. |
+| `ui[7:6]` | Read at reset: which of program 7's four galaxies. 0 four arms, fine; 1 two arms; 2 four arms, coarser and in more colors; 3 two arms thinning into stars. |
 
-With `ui[7]` high and no flash, or a flash without the image, the chip plays its own show
-whatever the program pins say.
+With no flash, or a flash without the image, the chip plays its own show whatever the program
+pins say (from the clock those pins ask for).
 
 ## External hardware
 

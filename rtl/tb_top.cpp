@@ -3,19 +3,21 @@
 //   - checks that the outputs are black outside the picture;
 //   - dumps the RGB222 pixels of the requested frames (ascending), one byte per pixel (00rrggbb).
 //   tb_top OUT.raw [freeze=A:B] [burst=A:B] FRAME [FRAME ...]
-//     freeze=A:B / burst=A:B hold that button down during raster frames A..B-1.
+//     freeze=A:B / burst=A:B hold that button down during raster frames A..B-1.  Frame -1 is
+//     the reset and the blanking before the first picture: burst=-1:B holds it down from reset.
 // After reset the raster starts in the blanking before the first picture, on line 524.  The
 // bench does not count clocks from reset to find it: it waits for that line's sync pulse, which
 // begins at pixel 656.
-// With FP_DOUBLE=1 in the environment (the wrapper only) it sets ui_in[7] and gives the chip two
-// clocks for every pixel: the picture must be the same.
+// The wrapper tells its clock's rate from the pins it reads at reset (src/project.v), and the
+// bench gives it the clock those pins ask for: one clock a pixel for program 0 alone, two for
+// any other program and for cycling.
 #include <cstdio>
 #include <cstdlib>
 // Built with -DTT_TOP it drives the Tiny Tapeout wrapper instead, through ui_in and uo_out.
 // Built with -DPLAYER_TB as well, the wrapper has a model of the flash on its pins (fp_player_tb.v):
 // FP_PROGRAM chooses the program (ui_in[4:2]), FP_CYCLE=1 sets ui_in[5], FP_FLASH names the flash's contents (a hex file),
-// FP_DELAY the fast clocks its answers are late by.  FP_GALAXY (0..3) chooses program 7's galaxy: its
-// two bits are held on ui_in[6] and ui_in[1] for the whole run, as switches would hold them.
+// FP_DELAY the fast clocks its answers are late by.  FP_GALAXY (0..3) chooses program 7's galaxy
+// (ui_in[7:6]).  Without PLAYER_TB there is no flash, and the chip's own show plays whatever is asked.
 #ifdef TT_TOP
 #include "verilated.h"
 #ifdef PLAYER_TB
@@ -27,8 +29,7 @@ typedef Vtt_um_flying_prismania Top;
 #endif
 static int double_rate = 0, program_select = 0, cycle = 0, galaxy = 0;
 static void buttons(Top* t, bool freeze, bool burst) {
-    t->ui_in = (freeze ? 1 : 0) | ((burst || (galaxy & 1)) ? 2 : 0) | (program_select << 2) | (cycle ? 0x20 : 0)
-             | ((galaxy & 2) ? 0x40 : 0) | (double_rate ? 0x80 : 0);
+    t->ui_in = (freeze ? 1 : 0) | (burst ? 2 : 0) | (program_select << 2) | (cycle ? 0x20 : 0) | (galaxy << 6);
     t->ena = 1;
     t->uio_in = 0;
 }
@@ -55,10 +56,10 @@ static void step(Top* top) {
 
 int main(int argc, char** argv) {
 #ifdef TT_TOP
-    double_rate = getenv("FP_DOUBLE") && atoi(getenv("FP_DOUBLE"));
     program_select = getenv("FP_PROGRAM") ? atoi(getenv("FP_PROGRAM")) & 7 : 0;
     cycle = getenv("FP_CYCLE") && atoi(getenv("FP_CYCLE"));        // ui_in[5]: play each program in turn
-    galaxy = getenv("FP_GALAXY") ? atoi(getenv("FP_GALAXY")) & 3 : 0;      // {ui_in[6], ui_in[1]}: which galaxy
+    galaxy = getenv("FP_GALAXY") ? atoi(getenv("FP_GALAXY")) & 3 : 0;      // ui_in[7:6]: which galaxy
+    double_rate = program_select != 0 || cycle;                    // the clock the chip takes those pins to mean
     static char flash_arg[600];
     snprintf(flash_arg, sizeof flash_arg, "+flash=%s", getenv("FP_FLASH") ? getenv("FP_FLASH") : "");
     const char* args[] = {argv[0], flash_arg};
@@ -75,7 +76,7 @@ int main(int argc, char** argv) {
         else sscanf(argv[first], "burst=%d:%d", &burst_from, &burst_to);
         first++;
     }
-    buttons(top, false, false);
+    buttons(top, -1 >= freeze_from && -1 < freeze_to, -1 >= burst_from && -1 < burst_to);
     top->rst_n = 0;
     for (int i = 0; i < 8; i++) step(top);
     top->rst_n = 1;
