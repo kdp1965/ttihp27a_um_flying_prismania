@@ -14,6 +14,7 @@ Everything in it is the chip's own picture:
                    The frame is one whose light is on the right, so the title has the left.
   the title        in a pixel font drawn here, each of its pixels five of the chip's, over
                    a stack of the spectrum's colors in the chip's 64-color palette
+  four lines       what the chip is, two lines of its numbers, and the author and the shuttle
   the thumbnails   the seven programs from the flash, from the screenshots in docs/
 
 The text is white on a dark veil, so it is read by brightness; the colors are decoration.
@@ -148,25 +149,34 @@ def draw_title(card):
 
 
 def draw_lines(card, top):
-    """What the chip is, in three lines under the title.  Each has a soft dark shadow, so that it
-    reads where the veil has thinned and the light's rays are behind it."""
-    what = font([("/System/Library/Fonts/Avenir Next.ttc", 2), ("/System/Library/Fonts/HelveticaNeue.ttc", 1)], 34)
-    facts = font([("/System/Library/Fonts/Menlo.ttc", 0), ("/System/Library/Fonts/SFNSMono.ttf", 0)], 22)
-    lines = [(top + 24,  "A Tiny Tapeout VGA screen saver, and a player",          what,  (240, 242, 248)),
-             (top + 80,  "640 x 480 at 60 Hz  \u00b7  64 colors  \u00b7  no frame buffer", facts, (184, 190, 206)),
-             (top + 112, "8 programs: 1 on the chip, 7 from a QSPI flash",         facts, (184, 190, 206))]
+    """What the chip is, whose it is and which shuttle it is on, in four lines under the title.
+    Each line is pieces of text on one baseline, so that it can mix fonts.  Each has a soft dark
+    shadow, so that it reads where the veil has thinned and the light's rays are behind it."""
+    sans = [("/System/Library/Fonts/Avenir Next.ttc", 2), ("/System/Library/Fonts/HelveticaNeue.ttc", 1)]
+    mono = [("/System/Library/Fonts/Menlo.ttc", 0), ("/System/Library/Fonts/SFNSMono.ttf", 0)]
+    bold = [("/System/Library/Fonts/Menlo.ttc", 1), ("/System/Library/Fonts/SFNSMono.ttf", 0)]
+    bright, quiet = (240, 242, 248), (184, 190, 206)
+    what, facts = font(sans, 34), font(mono, 22)
+    # (the baseline's row, the pieces: text, font, color)
+    lines = [(top + 56,  [("A Tiny Tapeout VGA screen saver, and a player", what, bright)]),
+             (top + 98,  [("640 x 480 at 60 Hz  \u00b7  64 colors  \u00b7  no frame buffer", facts, quiet)]),
+             (top + 130, [("8 programs: 1 on the chip, 7 from a QSPI flash", facts, quiet)]),
+             (top + 180, [("Ken Pettit", font(sans, 28), bright), ("  \u00b7  ", facts, quiet), ("ttihp27a", font(bold, 24), bright)])]
+
+    def draw_all(draw, color=None, dx=0, dy=0):
+        for baseline, pieces in lines:
+            x = MARGIN
+            for words, face, fill in pieces:
+                draw.text((x + dx, baseline + dy), words, font=face, fill=color or fill, anchor="ls")
+                x += draw.textlength(words, font=face)
 
     shadow = Image.new("RGBA", card.size, (0, 0, 0, 0))
     shadow_draw = ImageDraw.Draw(shadow)
-    for y, words, face, color in lines:
-        for dx, dy in ((0, 0), (0, 2), (2, 0), (-2, 0), (0, -2)):          # a little wider than the letters
-            shadow_draw.text((MARGIN + dx, y + dy), words, font=face, fill=VEIL + (255,))
+    for dx, dy in ((0, 0), (0, 2), (2, 0), (-2, 0), (0, -2)):                # a little wider than the letters
+        draw_all(shadow_draw, VEIL + (255,), dx, dy)
     shadow = shadow.filter(ImageFilter.GaussianBlur(5))
     card.paste(Image.alpha_composite(card.convert("RGBA"), shadow).convert("RGB"))
-
-    draw = ImageDraw.Draw(card)
-    for y, words, face, color in lines:
-        draw.text((MARGIN, y), words, font=face, fill=color)
+    draw_all(ImageDraw.Draw(card))
 
 
 def draw_thumbnails(card):
