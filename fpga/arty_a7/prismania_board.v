@@ -2,10 +2,8 @@
  * The chip and its frame checker, as both the board and the simulation have them: everything of
  * the FPGA build that runs on the chip's clock and can be simulated as it is.
  *
- * The chip is the Verilog in src/, unchanged, with one parameter set.  The chip tells its
- * clock's rate from its pins: 25.175 MHz for program 0 alone, 50.35 MHz for anything else.  The
- * board has the one clock, 50.35 MHz, so the chip is built with ALWAYS_FAST: it takes the clock
- * for the fast one and plays program 0 from it too.
+ * The chip is the Verilog in src/, unchanged, on the clock the chip itself is given: 50.35 MHz,
+ * twice the pixel rate, whatever it plays.
  *
  * The checker runs on that clock, twice the pixel clock: it sees every pixel twice, in the
  * simulation as on the board, so the two report the same numbers (and 1,600 clocks to a line).
@@ -29,7 +27,7 @@ module prismania_board #(
     output wire [11:0] shortest_line,
     output wire [11:0] longest_line
 );
-    tt_um_flying_prismania #(.FLASH_BASE(FLASH_BASE), .ALWAYS_FAST(1)) chip (
+    tt_um_flying_prismania #(.FLASH_BASE(FLASH_BASE)) chip (
         .ui_in   (ui_in),
         .uo_out  (uo_out),
         .uio_in  (uio_in),

@@ -51,7 +51,7 @@ against this repository's model and RTL; its sources are in [prismania_websim](h
 | `ui[4:2]` | The program, 0 to 7, read at reset |
 | `ui[5]` | Cycle: play every program in turn, 34 seconds each.  Read at reset |
 | `ui[7:6]` | Which of program 7's four galaxies, read at reset |
-| `clk` | 25.175 MHz for program 0 alone (`ui[5:2]` all low at reset); 50.35 MHz for anything else.  The chip takes the clock's rate from those four pins |
+| `clk` | 50.35 MHz, twice the pixel rate, whatever is played (a clock gate inside passes every other pulse to the picture's logic) |
 | `uo[7:0]` | The Tiny VGA Pmod |
 | `uio[7:0]` | The Tiny Tapeout QSPI Pmod (its flash) |
 

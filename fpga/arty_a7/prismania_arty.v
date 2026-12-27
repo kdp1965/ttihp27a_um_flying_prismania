@@ -1,7 +1,6 @@
 /*
  * Flying Prismania, with the player, on a Digilent Arty A7-35T.  The chip is the Verilog in
- * src/, unchanged, built to take the board's one clock, 50.35 MHz, for its fast clock whatever
- * the program (ALWAYS_FAST, in prismania_board.v).
+ * src/, unchanged, on the chip's own clock: 50.35 MHz, twice the pixel rate.
  *
  *   JB            uo_out: a Tiny VGA Pmod here shows the picture
  *   JC            uio: the Tiny Tapeout QSPI Pmod, whose flash holds the player's programs
