@@ -1,5 +1,4 @@
                                 +---------------------------------- hsync, vsync ----------------------------------+
-                                |                                                                                  |
                                 |                                                                                  v
   +-----------------+    +------+------+               +--------------+             +--------------------+   +-----------+
   | {pt}            |    |             |  x, y, frame  |              |  per-frame  |                    |   |           | uo_out[7:0]
@@ -8,28 +7,28 @@
   |   Program Reg   |    |             |               |              |   watched   |   sky and stars    |   |           |
   |                 |    |    {pw}     |               |     {pb}     |    prism    |   3 bird planes    |   |   {pt}    |
   +-----------------+    +------+------+               |              |<------------+    light engine    |   +-----------+
-     ^   ^   ^                  |                      +--------------+             |  compose, dither   |
-     |   |   |                  |                             ^                     |        {pb}        |
-     |   |   | ui[1:0]          | x, y, frame                 | number, flags,      +--------------------+
-     |   |   | freeze, burst    |                             | center                 ^              |
-     |   |                      |                             |               backdrop,|              | angle, log distance,
-     |   | ui[4:2] program      |                             |             body texel |              | body address
-     |                          v                             |                        |              v
-     | rst_n             +------------------------------------+------------------------+--------------------------+
+    ^   ^   ^   ^ ui[1:0]       |                      +--------------+             |  compose, dither   |
+    |   |   |   | freeze, burst |                             ^                     |        {pb}        |
+    |   |   |                   | x, y, frame                 | number, flags,      +--------------------+
+    |   |   | ui[4:2] program   |                             | center                 ^              |
+    |   |                       |                             |               backdrop,|              | angle, log distance,
+    |   | ui[5] cycle           |                             |             body texel |              | body address
+    |                           v                             |                        |              v
+    | ui[7:6] galaxy     +------------------------------------+------------------------+--------------------------+
                          |                                                                                        |
-  +-----------------+    |                                         Player                                         |
+  +-----------------+    |                                     <h3>Player</h3>                                    |
   | {pt}            |    |    {py}                                                                                |
-  |   Clock Gate    |    |    load 2 KB into the memory         script row, 64 bits a frame                       |
-  |                 |    |    picture stream, a nibble a pixel  tunnel wall and body texel lookup                 |
+  |   Clock Gate    |    |    load 2 KB into the memory                        script row, 64 bits a frame        |
+  |                 |    |    picture stream, a nibble a pixel                 tunnel wall and body texel lookup  |
   | pixel clk = clk |    |                                                                                        |
-  |   or clk / 2    |    +---------+---------------------------------------------------------+--------------------+
+  |   or clk / 2    |    +-------------+---------------------------------------------------------+----------------+
   +-----------------+              ^   |                                                     ^   |
      ^   ^                 nibbles |   | start, address, take                     data[31:0] |   | address[8:0], write
      |   |                         |   v                                                     |   v
      |   | ui[5:2] rate  +---------+--------------+                              +-----------+--------------------+
-     |                   |                        |  uio[5:0]                    |                                |
-     | clk               |      Flash Reader      |<------------> QSPI Pmod      |        Memory 512 x 32         |
-                         |    quad read  {pr}     |               flash          |      IHP SRAM macro  {pr}      |
+     |                   |                  {pr}  |  uio[5:0]                    |                           {pr} |
+     | clk               |     ^Flash Reader^     |<------------> QSPI Pmod      |       ^Memory 512 x 32^        |
+                         |      ^quad read^       |               flash          |        ^IHP SRAM macro^        |
                          +------------------------+                              +--------------------------------+
                                            <h4>Figure 1: Top-Level Block Diagram</h4>
 {:FILE scale 0.7 theme light font-size 10}
