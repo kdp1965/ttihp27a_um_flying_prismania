@@ -6,7 +6,16 @@ Laying this page out for the datasheet (pandoc to Typst, A4):
   - Code blocks do not wrap well: keep their lines under 62 characters.
   - Figures are scaled to the page's width: an AscEE drawing over about 125 columns gets small.
   python docs/build_datasheet.py out/datasheet.pdf   builds the pages to look at.
+  - The paragraph before the first heading is there for the project's page on tinytapeout.com:
+    the page puts this file right under its own list of links (GitHub, 3D viewer, VGA
+    Playground), and that list cannot be added to.  Keep it first, and keep the link written
+    as [text](address): the page does not turn a bare address into a link.
 -->
+
+**Watch it in your browser:
+[kdp1965.github.io/prismania_websim](https://kdp1965.github.io/prismania_websim/)**
+(all eight programs, from a model of the chip at its own 60 frames a second, with the flash's
+image behind it and the eight `ui` pins as switches).
 
 ## What it is
 
