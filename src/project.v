@@ -5,6 +5,8 @@
  * and then a ray of light strikes one and is split into a spray of spectrum, and one time in
  * eight the hit is a starburst toward the viewer.  Shooting stars cross behind it all.
  *
+ * For the full VGA demo, see: https://kdp1965.github.io/prismania_websim/
+ *
  *   ui_in[0]     freeze: hold the animation still (the picture stays on screen)
  *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit)
  *   ui_in[4:2]   program, read at reset: 0 is the show above; 1..7 are read from the flash of a QSPI Pmod
