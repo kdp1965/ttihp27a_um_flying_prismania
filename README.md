@@ -25,7 +25,10 @@ against this repository's model and RTL; its sources are in [prismania_websim](h
 
 (The pictures are the model's, which is pixel for pixel what the chip puts out.)
 
-![The top-level block diagram](docs/block_diag.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/block_diag_dark.png">
+  <img alt="The top-level block diagram" src="docs/block_diag.png">
+</picture>
 
 ## Documentation
 
