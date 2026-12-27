@@ -7,6 +7,11 @@ strike them into sprays of spectrum, shooting stars, and now and then a starburs
 viewer.  With a QSPI flash on its bidirectional pins it plays seven more programs from the flash
 and a 512 x 32 bit memory on the chip.
 
+**[Watch all eight programs in your browser](https://kdp1965.github.io/prismania_websim/)**
+(A model of the chip, compiled to WebAssembly, at the chip's own 60 frames a second, with the
+flash's image behind it and the eight `ui_in` pins as switches.  It is checked pixel for pixel
+against this repository's model and RTL; its sources are in [prismania_websim](https://github.com/kdp1965/prismania_websim).)
+
 | Program | | |
 |---|---|---|
 | 0 | The chip's own show.  No flash needed. | ![A starburst](docs/screenshot.png) ![A hit](docs/screenshot_hit.png) |
@@ -19,16 +24,6 @@ and a 512 x 32 bit memory on the chip.
 | 7 | A spiral galaxy turning around a black hole, seen from a slant in the chip's own sky.  Four of them, chosen with two pins: four arms or two, and two arms that thin out into scattered stars. | ![The galaxy](docs/screenshot_galaxy.png) |
 
 (The pictures are the model's, which is pixel for pixel what the chip puts out.)
-
-**[Watch all eight programs in your browser](https://kdp1965.github.io/prismania_websim/)**
-(A model of the chip, compiled to WebAssembly, at the chip's own 60 frames a second, with the
-flash's image behind it and the eight `ui_in` pins as switches.  It is checked pixel for pixel
-against this repository's model and RTL; its sources are in [prismania_websim](https://github.com/kdp1965/prismania_websim).)
-
-**[Watch the chip's own show in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a_um_flying_prismania)**
-(`ui[0]` freezes the animation, `ui[1]` makes the next hit a starburst.  The playground has no
-flash and gives the chip one clock a pixel, so it shows program 0: leave `ui[2]` to `ui[5]` low,
-which at a reset would tell the chip its clock is the fast one.)
 
 ![The top-level block diagram](docs/block_diag.png)
 
