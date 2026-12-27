@@ -20,6 +20,11 @@ and a 512 x 32 bit memory on the chip.
 
 (The pictures are the model's, which is pixel for pixel what the chip puts out.)
 
+**[Watch all eight programs in your browser](https://kdp1965.github.io/prismania_websim/)**
+(A model of the chip, compiled to WebAssembly, at the chip's own 60 frames a second, with the
+flash's image behind it and the eight `ui_in` pins as switches.  It is checked pixel for pixel
+against this repository's model and RTL; its sources are in [prismania_websim](https://github.com/kdp1965/prismania_websim).)
+
 **[Watch the chip's own show in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a_um_flying_prismania)**
 (`ui[0]` freezes the animation, `ui[1]` makes the next hit a starburst.  The playground has no
 flash and gives the chip one clock a pixel, so it shows program 0: leave `ui[2]` to `ui[5]` low,
@@ -35,7 +40,7 @@ which at a reset would tell the chip its clock is the fast one.)
 | `docs/*.txt` | The diagrams' sources, drawn as text for AscEE; `make -C docs` renders them to the PNGs beside them. |
 | `docs/build_datasheet.py` | Builds this project's pages of the datasheet as a PDF, the way the shuttle does (pandoc, Typst, the tools' template), to see how `docs/info.md` lays out: `python docs/build_datasheet.py out/datasheet.pdf`. |
 | [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
-| [web/README.md](web/README.md) | The web model: the chip's picture in a browser at the chip's 60 frames a second, without simulating the chip. The Python model in C, compiled to WebAssembly, playing all eight programs from the same flash image as the board, and checked pixel for pixel against the Python model and against the RTL. |
+| [prismania_websim](https://github.com/kdp1965/prismania_websim) | The web model, in a repository of its own, and [the page it makes](https://kdp1965.github.io/prismania_websim/): the chip's picture in a browser at the chip's 60 frames a second, without simulating the chip. The Python model in C, compiled to WebAssembly, playing all eight programs from the same flash image as the board, and checked pixel for pixel against this repository's Python model and RTL. |
 | `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
 | `local_build/` | The layout that is submitted: the `final/` directory of harden run w24 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here, without `commit_id.json` and `json_h/` (the flow's own files; `json_h/` holds the path of the directory the run was made in). |
 

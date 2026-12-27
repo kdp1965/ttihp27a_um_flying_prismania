@@ -759,8 +759,9 @@ as far a frame and lasts twice as long.
   One thing still moves, once.  The player reads the frozen frame's own row in every blanking,
   so from its second showing a frozen frame `f` is drawn with what row `f` names (its flags,
   tilt, turn, bolts, colors and picture) where its first showing had row `f - 1`'s.  The
-  light's center, the events and the shooting stars' ages hold.  (`web/check_rtl.py` compares
-  frozen frames of four programs with the RTL.)
+  light's center, the events and the shooting stars' ages hold.  (`check_rtl.py` of the web model,
+  [prismania_websim](https://github.com/kdp1965/prismania_websim), compares frozen frames of four
+  programs with the RTL.)
 
 ## Tools
 
