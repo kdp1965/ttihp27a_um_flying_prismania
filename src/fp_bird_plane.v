@@ -168,47 +168,47 @@ module fp_bird_plane #(
     generate
         if (PLANE == 1) begin : plane
             fp_bird_select_1 select (
-                .world_x (world_x),
-                .world_y (world_y),
-                .hit     (hit_now),
-                .number  (bird_number),
-                .x0      (bird_x0),
-                .y0      (bird_y0),
-                .inverse (bird_inverse),
-                .phase   (bird_phase),
-                .spin    (bird_spin),
-                .beat    (bird_beat),
-                .turn    (bird_turn)
+                .world_x ( world_x      ),
+                .world_y ( world_y      ),
+                .hit     ( hit_now      ),
+                .number  ( bird_number  ),
+                .x0      ( bird_x0      ),
+                .y0      ( bird_y0      ),
+                .inverse ( bird_inverse ),
+                .phase   ( bird_phase   ),
+                .spin    ( bird_spin    ),
+                .beat    ( bird_beat    ),
+                .turn    ( bird_turn    )
             );
         end else if (PLANE == 2) begin : plane
             fp_bird_select_2 select (
-                .world_x (world_x),
-                .world_y (world_y),
-                .bodies  (wings_only),
-                .hit     (hit_now),
-                .number  (bird_number),
-                .x0      (bird_x0),
-                .y0      (bird_y0),
-                .inverse (bird_inverse),
-                .phase   (bird_phase),
-                .spin    (bird_spin),
-                .beat    (bird_beat),
-                .turn    (bird_turn)
+                .world_x ( world_x      ),
+                .world_y ( world_y      ),
+                .bodies  ( wings_only   ),
+                .hit     ( hit_now      ),
+                .number  ( bird_number  ),
+                .x0      ( bird_x0      ),
+                .y0      ( bird_y0      ),
+                .inverse ( bird_inverse ),
+                .phase   ( bird_phase   ),
+                .spin    ( bird_spin    ),
+                .beat    ( bird_beat    ),
+                .turn    ( bird_turn    )
             );
         end else begin : plane
             fp_bird_select_3 select (
-                .world_x (world_x),
-                .world_y (world_y),
-                .bodies  (wings_only),
-                .hit     (hit_now),
-                .number  (bird_number),
-                .x0      (bird_x0),
-                .y0      (bird_y0),
-                .inverse (bird_inverse),
-                .phase   (bird_phase),
-                .spin    (bird_spin),
-                .beat    (bird_beat),
-                .turn    (bird_turn)
+                .world_x ( world_x      ),
+                .world_y ( world_y      ),
+                .bodies  ( wings_only   ),
+                .hit     ( hit_now      ),
+                .number  ( bird_number  ),
+                .x0      ( bird_x0      ),
+                .y0      ( bird_y0      ),
+                .inverse ( bird_inverse ),
+                .phase   ( bird_phase   ),
+                .spin    ( bird_spin    ),
+                .beat    ( bird_beat    ),
+                .turn    ( bird_turn    )
             );
         end
     endgenerate
@@ -438,17 +438,17 @@ module fp_bird_plane #(
 
             if (PLANE == 1) begin : far
                 fp_wing_rom_far rom (
-                    .pose   (pose),
-                    .row    (texel_y[5:0]),
-                    .column (texel_x[5:0]),
-                    .texel  (rom_texel)
+                    .pose   ( pose         ),
+                    .row    ( texel_y[5:0] ),
+                    .column ( texel_x[5:0] ),
+                    .texel  ( rom_texel    )
                 );
             end else begin : middle
                 fp_wing_rom rom (
-                    .pose   (pose),
-                    .row    (texel_y[5:0]),
-                    .column (texel_x[5:0]),
-                    .texel  (rom_texel)
+                    .pose   ( pose         ),
+                    .row    ( texel_y[5:0] ),
+                    .column ( texel_x[5:0] ),
+                    .texel  ( rom_texel    )
                 );
             end
 
@@ -494,19 +494,19 @@ module fp_bird_plane #(
     wire               wide_face;
 
     fp_crystal_rom crystal_rom (
-        .step (spin_phase[7:3]),
-        .lx   (left_x),
-        .ly   (left_y),
-        .mx   (front_x),
-        .my   (front_y),
-        .rx   (right_x),
-        .ry   (right_y),
-        .s_tl (slope_tip_left),
-        .s_tf (slope_tip_front),
-        .s_tr (slope_tip_right),
-        .s_bl (slope_bottom_left),
-        .s_br (slope_bottom_right),
-        .wide (wide_face)
+        .step ( spin_phase[7:3]    ),
+        .lx   ( left_x             ),
+        .ly   ( left_y             ),
+        .mx   ( front_x            ),
+        .my   ( front_y            ),
+        .rx   ( right_x            ),
+        .ry   ( right_y            ),
+        .s_tl ( slope_tip_left     ),
+        .s_tf ( slope_tip_front    ),
+        .s_tr ( slope_tip_right    ),
+        .s_bl ( slope_bottom_left  ),
+        .s_br ( slope_bottom_right ),
+        .wide ( wide_face          )
     );
 
     // Clamp a distance to 0..127, so that the edge multipliers below stay 8 bits by 7.

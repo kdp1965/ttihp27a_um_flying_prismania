@@ -45,7 +45,11 @@ def wire(width, name):
     declaration = f"    wire {'[%d:0]' % (width - 1) if width > 1 else '':<7} {name};"
     return f"{declaration:<{longest + 19}}// {comments[name]}" if name in comments else declaration
 def connections(names):
-    return "\n".join(f"        .{n:<{longest}} ({n})," for n in names)
+    """All the port connections of one instance, each port to the signal of its own name.  Both
+    names are padded to the longest name of the instance, so the parentheses line up down the
+    list, and there is no comma after the last."""
+    width = max(len(name) for name in names)
+    return ",\n".join(f"        .{name:<{width}} ( {name:<{width}} )" for name in names)
 text = f'''/*
  * The whole design short of the video timing: the sequencer deciding what happens, and the
  * picture drawn from it.  Wants the raster position and the frame number from outside.
@@ -93,15 +97,12 @@ module fp_core (
 
     // The sequencer: decides, once a frame, what the light does and where the shooting stars are.
     fp_sequencer sequencer (
-{connections(["clk", "rst_n", "advance", "burst_request", "pixel_x", "pixel_y"] + ['script_on', 'script_random', 'script_center_on', 'script_center_x', 'script_center_y', 'star_half'])}
-{connections(names).rstrip(",")}
+{connections(["clk", "rst_n", "advance", "burst_request", "pixel_x", "pixel_y"] + ['script_on', 'script_random', 'script_center_on', 'script_center_x', 'script_center_y', 'star_half'] + names)}
     );
 
     // The picture: every pixel from the raster position, the frame number and that setup.
     fp_frame picture (
-{connections(["clk", "pixel_x", "pixel_y", "frame", "backdrop_on", "backdrop", "backdrop_open", "tilt", "planes_off", "light_off"] + ['sprites_on', 'near_sprite_texel', 'middle_sprite_texel', 'near_sprite_there', 'near_sprite_word', 'near_sprite_place', 'middle_sprite_there', 'middle_sprite_word', 'middle_sprite_place'])}
-{connections(names)}
-{connections(["rgb", "polar_theta", "polar_log"]).rstrip(",")}
+{connections(["clk", "pixel_x", "pixel_y", "frame", "backdrop_on", "backdrop", "backdrop_open", "tilt", "planes_off", "light_off"] + ['sprites_on', 'near_sprite_texel', 'middle_sprite_texel', 'near_sprite_there', 'near_sprite_word', 'near_sprite_place', 'middle_sprite_there', 'middle_sprite_word', 'middle_sprite_place'] + names + ["rgb", "polar_theta", "polar_log"])}
     );
 
 endmodule

@@ -121,14 +121,14 @@ module fp_impact #(
     wire [11:0]        theta;
 
     fp_polar polar (
-        .clk    (clk),
-        .dx     (early_dx[10:0]),
+        .clk    ( clk            ),
+        .dx     ( early_dx[10:0] ),
         // Tilted, a circle about the center comes out an ellipse half as tall as it is wide.
         // (The line is nine bits here and the center's is under 480, so twice the distance
         // still fits the converter's eleven.  The flares below go by dx and dy and stay round.)
-        .dy     (tilt ? {early_dy[9:0], 1'b0} : early_dy[10:0]),
-        .radius (radius),
-        .theta  (theta)
+        .dy     ( tilt ? {early_dy[9:0], 1'b0} : early_dy[10:0] ),
+        .radius ( radius                                        ),
+        .theta  ( theta                                         )
     );
 
     // The radius as a logarithm.  log128() is 128 times the base-2 logarithm (a leading-one
