@@ -40,7 +40,7 @@ against this repository's model and RTL; its sources are in [prismania_websim](h
 | [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
 | [prismania_websim](https://github.com/kdp1965/prismania_websim) | The web model, in a repository of its own, and [the page it makes](https://kdp1965.github.io/prismania_websim/): the chip's picture in a browser at the chip's 60 frames a second, without simulating the chip. The Python model in C, compiled to WebAssembly, playing all eight programs from the same flash image as the board, and checked pixel for pixel against this repository's Python model and RTL. |
 | `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
-| `local_build/` | The layout that is submitted: the `final/` directory of harden run w25 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here, without `commit_id.json` and `json_h/` (the flow's own files; `json_h/` holds the path of the directory the run was made in). |
+| `local_build/` | The layout that is submitted: the `final/` directory of harden run w26 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here, without `commit_id.json` and `json_h/` (the flow's own files; `json_h/` holds the path of the directory the run was made in). |
 
 ## Pins
 
