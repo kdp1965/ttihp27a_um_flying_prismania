@@ -410,8 +410,9 @@ def program_picture(indices, palette):
 SCRIPT_FRAMES = 4096
 
 
-SCENE_FRAMES = 2048                 # the show's round: the city, then Paris.  The script holds two.
-CITY_FRAMES = 1000                  # of each round, the city's part; its fade to black begins here
+SCENE_FRAMES = 1024                 # the show's round: the city, then Paris, 512 frames each.  The script holds four.
+                                    # (A round is a program's turn when the chip cycles: 2 ** CYCLE_BITS frames, src/project.v.)
+CITY_FRAMES = 488                   # of each round, the city's part; its fade to black begins here
 FADE_FRAMES = 24                    # a fade: a scene's eight sets of colors, three frames each
 
 
@@ -423,8 +424,9 @@ def in_city(frame):
 def scene_at(k):
     """The fireworks show's scene in the frame after script frame k: (picture, set of colors).
 
-    A round is 2,048 frames (34 seconds): the city comes up from black, stays until frame 1000 and
-    goes down to black; Paris comes up, stays, and is black again as the round ends.  Each fade
+    A round is 1,024 frames (17 seconds): the city comes up from black, stays until frame 488 and
+    goes down to black; Paris comes up from frame 512, stays, and is black again as the round
+    ends.  Each fade
     steps through a scene's eight sets of colors (0 full .. 7 black; Paris's are 8 .. 15), three
     frames a step."""
     at = (k + 1) % SCENE_FRAMES
@@ -481,7 +483,7 @@ def fireworks():
     script supplies that number.  This runs the model's sequencer and, frame by frame, looks at
     what it is about to decide and hands it the number that decides it our way:
 
-      - every event is a starburst;
+      - every event whose light is seen is a starburst;
       - its ray comes up from below, like a rocket's trail, a little to one side or the other;
       - the light is centered on a spot in the sky that the script names, not on a prism;
       - a shooting star crosses on an upward path a little after each burst;
@@ -498,8 +500,11 @@ def fireworks():
     a fade, and every pass of the script is the same.
 
     One event cannot be a starburst: the first after reset (the sequencer never opens with one).
-    It is asked to be a spray, so that it takes the same time on every pass, and its light is
-    left out: the show opens with two seconds of the city coming up before the first rocket.
+    It is asked to be a spray, the shortest there is, and its light is left out: the show opens
+    with two seconds of the city coming up before the first rocket.  Every round opens that way,
+    and not only so that the rounds are alike.  A starburst takes about three seconds and the
+    city has eight before its fade: whole starbursts do not fill them, and two with the unseen
+    spray before them do.  So a round is two rockets over the city, then Paris.
 
     Returns the script as (number, flags, x, y, scene) per frame, and the sequencer's setup for every
     frame of a run that follows it, which is what the chip must draw."""
@@ -511,7 +516,9 @@ def fireworks():
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF
         return (state >> 12) % n
 
-    blocks, setups, event, hidden, star_due = [], [], -1, True, False
+    # The frames at which an event has to end: where the city's fade begins and where the round ends, in every round.
+    changes = [first + part for first in range(0, SCRIPT_FRAMES, SCENE_FRAMES) for part in (CITY_FRAMES, SCENE_FRAMES)]
+    blocks, setups, event, hidden, opener, star_due = [], [], -1, True, False, False
     for k in range(SCRIPT_FRAMES):
         s = machine.s
         setups.append(prismania.sequencer_outputs(s, k % prismania.STAR_PERIOD))
@@ -519,10 +526,12 @@ def fireworks():
         number = 0xFC00 | rand(1024)                    # bits 15..10 not all zero: no shooting star
         if s["phase"] == machine.CHOOSE_A:
             # The event that starts here shows its light only over the city, and not at all if
-            # it is the script's first (which after reset cannot be a starburst).
-            hidden = k == 0 or not in_city(k)
+            # it is a round's first: the script's first cannot be a starburst after reset, and
+            # every round opens as that one does, with a spray that is not seen.
+            opener = k % SCENE_FRAMES == 0
+            hidden = opener or not in_city(k)
             event += 0 if hidden else 1
-            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (1 if k == 0 else 0)   # the seed; low three bits zero ask for a starburst
+            number = ((1 + rand(63)) << 10) | (rand(128) << 3) | (1 if opener else 0)   # the seed; low three bits zero ask for a starburst
         elif s["phase"] == machine.CHOOSE_B:
             angle = 192 + rand(29) - 14                                 # 192 is straight up from below
             number = 0x8000 | (rand(64) << 9) | (rand(2) << 8) | angle  # the spray's bend, its side, the ray's angle
@@ -536,11 +545,11 @@ def fireworks():
             # last 32 frames longer than a spray.)
             rest = (rand(4) << 8) | (rand(8) << 5)                      # the spray's reach and spread
             longer = 0 if s["burst"] else 32
-            change = min(c for c in (CITY_FRAMES, SCENE_FRAMES, SCENE_FRAMES + CITY_FRAMES, 2 * SCENE_FRAMES) if c > k)
+            change = min(c for c in changes if c > k)
             over, shortest, longest = lengths_to(machine, k, rest, change)
             good = [pair for pair, at in over.items() if can_fill(change - at, shortest + 8 + longer, longest - 8 + longer)]
             assert good, f"no length for the event chosen at frame {k} lands on the change at {change}"
-            if k < CITY_FRAMES and hidden:                              # the script's first event, unseen: the shortest there is
+            if opener:                                                  # a round's first event, unseen: the shortest there is
                 good = [min(good, key=lambda pair: over[pair])]
             six, start = good[rand(len(good))]
             number = (six << 10) | rest | (start ^ (six & 31))

@@ -7,7 +7,7 @@
 `default_nettype none
 
 module fp_player_tb #(
-    parameter CYCLE_BITS = 11               // the chip's own: a program's turn is 2 ** CYCLE_BITS frames
+    parameter CYCLE_BITS = 10               // the chip's own: a program's turn is 2 ** CYCLE_BITS frames
 ) (
     input  wire [7:0] ui_in,
     output wire [7:0] uo_out,
@@ -29,7 +29,7 @@ module fp_player_tb #(
     end
     wire [3:0] sd_back = (delay == 2'd0) ? sd_seen : (delay == 2'd1) ? late_1 : (delay == 2'd2) ? late_2 : late_3;
 
-    // A hardened netlist has no parameters left to set: its turn is the chip's own 2,048 frames.
+    // A hardened netlist has no parameters left to set: its turn is the chip's own 1,024 frames.
 `ifdef FP_GATES
     tt_um_flying_prismania chip (
 `else

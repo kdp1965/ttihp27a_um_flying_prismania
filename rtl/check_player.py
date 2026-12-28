@@ -49,9 +49,12 @@ for delay in ((1,) if gates else (0, 1, 2)):
         bad += wrong
 
 # Program 2: the directed show.  The model's sequencer follows the same script, and the scene of
-# frame f is the one script frame f - 1 names: the city, a fade to black from frame 300, Paris.
+# frame f is the one script frame f - 1 names: the city, a fade to black from frame 488, Paris
+# from frame 512, and from frame 1024 the next round.  The frames: the city coming up, the first
+# rocket on its way, its hit and its starburst; then the city going down, Paris coming up with
+# two shooting stars at half speed, two frames of Paris running, and the second round's start.
 blocks2, setups = flash_image.fireworks()
-frames = [2, 12, 186, 196, 215] if gates else [2, 12, 186, 196, 215, 1010, 1040, 1160, 1161]
+frames = [2, 12, 158, 166, 186] if gates else [2, 12, 158, 166, 186, 498, 528, 560, 561, 1026]
 raw = raws / "player_directed.raw"
 env = dict(os.environ, FP_PROGRAM="2", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw)] + [str(f) for f in frames], env=env, capture_output=True, text=True)

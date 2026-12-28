@@ -10,7 +10,7 @@
  *   ui_in[0]     freeze: hold the animation still (the picture stays on screen)
  *   ui_in[1]     starburst: make the next hit a flash toward the viewer (hold it for every hit)
  *   ui_in[4:2]   program, read at reset: 0 is the show above; 1..7 are read from the flash of a QSPI Pmod
- *   ui_in[5]     cycle, read at reset: play each program for 2,048 frames (34 seconds), then the next
+ *   ui_in[5]     cycle, read at reset: play each program for 1,024 frames (17 seconds), then the next
  *   ui_in[7:6]   galaxy, read at reset: which of program 7's four galaxies
  *
  *   clk          50.35 MHz, twice the pixel rate, whatever is played: the picture's logic gets
@@ -29,9 +29,9 @@ module tt_um_flying_prismania #(
     // flash with something else by putting the image in its upper half, at 800000h.)
     parameter [23:0] FLASH_BASE = 24'h000000,
     // How long a program plays when the chip cycles through them (ui_in[5]): 2 ** CYCLE_BITS frames.
-    // 11 is 2,048 frames, 34 seconds: the time the flock's motion takes to repeat.  (A bench can
-    // set it lower to see a change of program without waiting for it.)
-    parameter        CYCLE_BITS = 11
+    // 10 is 1,024 frames, 17 seconds: half the time the flock's motion takes to repeat.  (A bench
+    // can set it lower to see a change of program without waiting for it.)
+    parameter        CYCLE_BITS = 10
 ) (
     input  wire [7:0] ui_in,    // dedicated inputs
     output wire [7:0] uo_out,   // dedicated outputs

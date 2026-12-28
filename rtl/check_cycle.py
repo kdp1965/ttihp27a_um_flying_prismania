@@ -2,7 +2,7 @@
 """Cycling through the programs (ui_in[5]): after its time one program gives way to the next, and
 the next plays exactly as it does from reset.
 
-The bench's chip is built with CYCLE_BITS = 3, so a program plays for 8 frames, not 2,048.  It
+The bench's chip is built with CYCLE_BITS = 3, so a program plays for 8 frames, not 1,024.  It
 starts on program 5 and is followed through 6, 7, 0 and 1, which is every kind of change: bodies
 to bodies, bodies to a directed show, a show to the chip's own, and that to a picture.  Frame 2
 of each (the first is the chip's own show while the memory loads) and frame 6 are compared with
