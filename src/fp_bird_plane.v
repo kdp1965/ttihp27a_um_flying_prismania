@@ -51,7 +51,8 @@ module fp_bird_plane #(
     input  wire        clk,
     input  wire [9:0]  pixel_x,
     input  wire [8:0]  pixel_y,
-    input  wire [10:0] frame,
+    input  wire [10:0] frame,               // 0..2047: what everything but the scroll down repeats in
+    input  wire [12:0] loop_frame,          // 0..8191: the frame number over the whole loop, for the scroll down
     input  wire [4:0]  watch,               // a bird's number: flag the pixel at its center
     input  wire        wings_only,          // leave the pyramid and its glints out: a player's sprite is the body (fp_frame.v)
     output wire        watch_here,          // (this one is not delayed: it is about the pixel going in)
@@ -99,26 +100,39 @@ module fp_bird_plane #(
     // The scroll: where in the plane's world is this pixel?
     // ==============================================================================================
     //
-    // The world moves 5/16 of a pixel left and 15/64 of a pixel down every frame, times the plane
-    // number: the near plane goes three times as fast as the far one.  'frame' counts 0..2047 and
-    // wraps, and in 2048 frames the world has moved 640 x PLANE pixels across and 480 x PLANE
-    // down, a whole number of worlds, so the wrap of the frame counter does not show.
+    // The world moves 5/16 of a pixel left every frame, times the plane number: the near plane
+    // goes three times as fast as the far one.  'frame' counts 0..2047 and wraps, and in 2048
+    // frames the world has moved 640 x PLANE pixels across, a whole number of worlds, so the wrap
+    // of that count does not show.
     //
-    // The multiplications are by constants (5, 10 or 15 across; 15, 30 or 45 down), so they are a
-    // few adders.  Dropping 4 and 6 low bits divides by 16 and by 64.
+    // Down, the world moves 75/256 of a line every frame, times the plane number.  That is
+    // 600 x PLANE lines in 2048 frames, a world and a quarter for every world across: each time
+    // a plane's world has come round, it is a quarter of the screen lower than the time before,
+    // and the same picture comes back only the fourth time.  'loop_frame' counts those 8192
+    // frames, 0..8191, in which the world has moved 2400 x PLANE lines down, a whole number of
+    // worlds again.
+    //
+    // The multiplications are by constants (5, 10 or 15 across; 75, 150 or 225 down), so they are
+    // a few adders.  Dropping 4 and 8 low bits divides by 16 and by 256.
     wire [14:0] scroll_x_product = frame * (5 * PLANE);
-    wire [16:0] scroll_y_product = frame * (15 * PLANE);
+    wire [20:0] scroll_y_product = loop_frame * (75 * PLANE);
     wire [10:0] scroll_x_long    = scroll_x_product[14:4];             // pixels moved left, 0..1919
-    wire [10:0] scroll_y_long    = scroll_y_product[16:6];             // lines moved down, 0..1439
+    wire [12:0] scroll_y_long    = scroll_y_product[20:8];             // lines moved down, 0..7199
 
-    // The remainders after dividing by the world's size.  The scroll never reaches three worlds
-    // (1920 pixels, 1440 lines), so "is it past two, is it past one" does the division.
+    // The remainders after dividing by the world's size.  Across, the scroll never reaches three
+    // worlds (1920 pixels), so "is it past two, is it past one" does the division.
     wire [9:0]  scroll_x         = (scroll_x_long >= 11'd1280) ? scroll_x_long - 11'd1280 :
                                    (scroll_x_long >= 11'd640)  ? scroll_x_long - 11'd640  :
                                                                  scroll_x_long[9:0];
-    wire [8:0]  scroll_y         = (scroll_y_long >= 11'd960)  ? scroll_y_long - 11'd960  :
-                                   (scroll_y_long >= 11'd480)  ? scroll_y_long - 11'd480  :
-                                                                 scroll_y_long[8:0];
+
+    // Down it never reaches sixteen worlds (7680 lines): eight worlds come off if it is past
+    // eight, then four, then two, then one.  A world's height ends in five zeros (480 is
+    // 15 x 32), so each of these steps works on the top bits alone.
+    wire [12:0] scroll_y_below_8 = (scroll_y_long    >= 13'd3840) ? scroll_y_long    - 13'd3840 : scroll_y_long;
+    wire [12:0] scroll_y_below_4 = (scroll_y_below_8 >= 13'd1920) ? scroll_y_below_8 - 13'd1920 : scroll_y_below_8;
+    wire [12:0] scroll_y_below_2 = (scroll_y_below_4 >= 13'd960)  ? scroll_y_below_4 - 13'd960  : scroll_y_below_4;
+    wire [12:0] scroll_y_below_1 = (scroll_y_below_2 >= 13'd480)  ? scroll_y_below_2 - 13'd480  : scroll_y_below_2;
+    wire [8:0]  scroll_y         = scroll_y_below_1[8:0];
 
     // The world moving left under the screen means the pixel is farther right in the world: add.
     // The world moving down means the pixel is farther up in it: subtract, with one world's
