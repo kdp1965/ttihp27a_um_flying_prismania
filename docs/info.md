@@ -81,7 +81,7 @@ How the pieces work:
 - **The bodies** ride the planes that fly the prisms: the plane paints its wings, and the body
   is looked up at the pixel's place in the bird's own space, so it is scaled and tilted with
   the bird for nothing.
-- **Cycling.**  With `ui[5]` high the chip plays every program in turn, 2,048 frames (34
+- **Cycling.**  With `ui[5]` high the chip plays every program in turn, 1,024 frames (17
   seconds) each.  A change of program is a reset the chip gives itself on a blank line of the
   scan, timed so that the sync pulses do not move: the monitor sees no break.
 
@@ -241,7 +241,7 @@ A program other than 0 needs the flash.  Until the flash has answered and the me
 | `ui_in[0]` | Freeze: hold the animation still while high |
 | `ui_in[1]` | Starburst: make the next hit a flash toward the viewer.  Not in program 7 (below) |
 | `ui_in[4:2]` | The program, 0 to 7, read at reset |
-| `ui_in[5]` | Cycle: play each program for 2,048 frames, then the next.  Read at reset |
+| `ui_in[5]` | Cycle: play each program for 1,024 frames, then the next.  Read at reset |
 | `ui_in[7:6]` | Which of program 7's four galaxies, read at reset |
 | `clk` | 50.35 MHz, twice the pixel rate, whatever is played (below) |
 | `uo_out` | The Tiny VGA Pmod: `[0]` R1, `[1]` G1, `[2]` B1, `[3]` vertical sync (`vga_v`), `[4]` R0, `[5]` G0, `[6]` B0, `[7]` horizontal sync (`vga_h`) |
@@ -275,9 +275,10 @@ would put the galaxy's events out of step with it.
 
 ### Cycling through the programs
 
-With `ui_in[5]` high at reset the chip plays the program on `ui_in[4:2]` for 2,048 frames (34
-seconds, the time the flock's motion takes to repeat), then the next, and after 7 comes 0: all
-eight in four and a half minutes.
+With `ui_in[5]` high at reset the chip plays the program on `ui_in[4:2]` for 1,024 frames (17
+seconds, half the time the flock's motion takes to repeat), then the next, and after 7 comes 0:
+all eight in two and a quarter minutes.  A turn is a program's first 1,024 frames from reset:
+of the directed show on the flash that is one whole round, the city and then Paris.
 
 A change of program is a reset the chip gives itself, so that each program starts exactly as
 it does from the reset pin.  It is done where a monitor cannot see it.  Reset parks the scan at
@@ -388,17 +389,17 @@ scene; stepping through sets of the same colors made dimmer is a fade.  The scri
 leave the prisms out, leave the events' light out, slow the shooting stars, and say where the
 light is centered.
 
-**The show on the flash** (`fireworks()` in `model/flash_image.py`): a round of 2,048 frames
-(34 seconds), twice in the script.
+**The show on the flash** (`fireworks()` in `model/flash_image.py`): a round of 1,024 frames
+(17 seconds, a program's turn when the chip cycles), four times in the script.
 
 | Frames of the round | Scene |
 |:-------------------|:-------------------------------------------------------------|
 | 0 to 23 | the city comes up from black (sets 7 to 0, three frames each) |
-| 24 to 999 | the city; every event is a starburst at a spot in the sky the script names, its ray coming up from below like a rocket's trail, and a fast shooting star crosses upward a little after each |
-| 1000 to 1023 | the city goes down to black |
-| 1024 to 1047 | Paris comes up (sets 15 to 8) |
-| 1048 to 2023 | Paris; no fireworks (the events run unseen), and a shooting star a second at half speed, with a second one close behind every fourth second |
-| 2024 to 2047 | Paris goes down to black |
+| 24 to 487 | the city; two rockets, each a starburst at a spot in the sky the script names, its ray coming up from below like a rocket's trail, and a fast shooting star crosses upward a little after each.  (The round's first event runs unseen: the first after reset cannot be a starburst, and two starbursts with it before them fill the city's time exactly) |
+| 488 to 511 | the city goes down to black |
+| 512 to 535 | Paris comes up (sets 15 to 8) |
+| 536 to 999 | Paris; no fireworks (the events run unseen), and a shooting star a second at half speed, with a second one close behind every fourth second |
+| 1000 to 1023 | Paris goes down to black |
 
 Sets 0 to 7 are the city's colors from full brightness to black, 8 to 15 Paris's.  The other 16
 sets are free.  The prisms are left out for the whole show.
@@ -898,8 +899,10 @@ In `rtl/`.  Each compares the Verilog with the model, pixel for pixel or frame f
 | `make check_flash` | The flash reader alone against a model of the flash, at every read latency |
 | `make check_player` | Programs 1 to 7 through the wrapper's pins from the fast clock, with the flash model on them: whole frames against the model, at three read latencies for program 1, each of program 7's four galaxies, program 7 with the starburst button held down (it is not one there), and program 0 alone with the flash there, `ui[7:6]` high and the button held down from reset (it is one there) |
 | `make check_cycle` | Cycling (`ui[5]`), with a program's turn cut to 8 frames: four changes of program, each program's frames against the model's from reset, and the sync pulses on every clock across the changes; and a start on program 0, the one change from a program that loads nothing to one that loads |
+| `make check_turn` | Cycling with the turn the chip is built with, 1,024 frames, through the first change of program: the directed show's first frame and its last two, then the tunnel's frames 2 and 6, against the model, and the sync pulses on every clock |
 | `make check_gates NETLIST=...` | `check_top` and `check_buttons` on a hardened netlist, with plain models of its cells |
 | `make check_player_gates NETLIST=...` | `check_player` on a hardened netlist (fewer frames: it is slow) |
+| `make check_turn_gates NETLIST=...` | `check_turn` on a hardened netlist: the one gate-level check that reaches the restart the chip gives itself at the end of a turn (a few hours) |
 
 `make tables` regenerates the tables in `src/`, `src/fp_core.v` and the bench top from the model
 and from the ports of `src/fp_frame.v`.
@@ -929,7 +932,7 @@ show it.
 | `ui[0]` | Freeze the animation while high (the picture stays on screen). |
 | `ui[1]` | Make the next hit a starburst. Held high, every hit is one. (Not in program 7.) |
 | `ui[4:2]` | The program, 0 to 7, read at reset. |
-| `ui[5]` | Cycle: play every program in turn, 34 seconds each, starting with the one on `ui[4:2]`. Read at reset. |
+| `ui[5]` | Cycle: play every program in turn, 17 seconds each, starting with the one on `ui[4:2]`. Read at reset. |
 | `ui[7:6]` | Read at reset: which of program 7's four galaxies. 0 four arms, fine; 1 two arms; 2 four arms, coarser and in more colors; 3 two arms thinning into stars. |
 
 With no flash, or a flash without the image, the chip plays its own show whatever the program

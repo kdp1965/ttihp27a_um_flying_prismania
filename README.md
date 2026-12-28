@@ -40,7 +40,7 @@ against this repository's model and RTL; its sources are in [prismania_websim](h
 | [fpga/README.md](fpga/README.md) | The chip on a Digilent Arty A7-35T: building, writing the flash, and checking the board's frames against the simulation. |
 | [prismania_websim](https://github.com/kdp1965/prismania_websim) | The web model, in a repository of its own, and [the page it makes](https://kdp1965.github.io/prismania_websim/): the chip's picture in a browser at the chip's 60 frames a second, without simulating the chip. The Python model in C, compiled to WebAssembly, playing all eight programs from the same flash image as the board, and checked pixel for pixel against this repository's Python model and RTL. |
 | `src/config.json` | The harden recipe, with the reason for every setting and the record of every run, in its comments. |
-| `local_build/` | The layout that is submitted: the `final/` directory of harden run w25 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here, without `commit_id.json` and `json_h/` (the flow's own files; `json_h/` holds the path of the directory the run was made in). |
+| `local_build/` | The layout that is submitted: the `final/` directory of harden run w26 (GDS, LEF, netlists, timing and parasitics, the run's metrics). The `gds` workflow publishes these files and prechecks them; it does not harden. To submit another run, copy its `final/` here, without `commit_id.json` and `json_h/` (the flow's own files; `json_h/` holds the path of the directory the run was made in). |
 
 ## Pins
 
@@ -49,7 +49,7 @@ against this repository's model and RTL; its sources are in [prismania_websim](h
 | `ui[0]` | Freeze the animation |
 | `ui[1]` | Make the next hit a starburst (not in program 7) |
 | `ui[4:2]` | The program, 0 to 7, read at reset |
-| `ui[5]` | Cycle: play every program in turn, 34 seconds each.  Read at reset |
+| `ui[5]` | Cycle: play every program in turn, 17 seconds each.  Read at reset |
 | `ui[7:6]` | Which of program 7's four galaxies, read at reset |
 | `clk` | 50.35 MHz, twice the pixel rate, whatever is played (a clock gate inside passes every other pulse to the picture's logic) |
 | `uo[7:0]` | The Tiny VGA Pmod |
@@ -108,7 +108,9 @@ The modules the player added: `fp_flash.v` (the flash reader), `fp_player.v` (th
 | `make check_flash` | The flash reader against a model of the flash, at every read latency. |
 | `make check_player` | Programs 1 to 7 through the wrapper's pins with the flash model on them: whole frames. |
 | `make check_cycle` | Cycling through the programs (`ui[5]`): each follows the last and plays as from reset, and the sync pulses never move. |
+| `make check_turn` | Cycling at the chip's own length: the first change of program, after 1,024 frames. |
 | `make check_gates NETLIST=...` | The top-level checks on a hardened netlist, with plain models of its cells made from the cell library's logic functions. |
 | `make check_player_gates NETLIST=...` | The player's check on a hardened netlist. |
+| `make check_turn_gates NETLIST=...` | The first change of program on a hardened netlist (a few hours). |
 
 `make tables` regenerates the tables in `src/` from the model.

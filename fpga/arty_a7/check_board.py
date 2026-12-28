@@ -12,11 +12,11 @@ the pins ui_in[7:6]), and the frames are compared with the simulation that held 
 pins: build/expected_p<PROGRAM>_g<N>.txt for N of 1 to 3.
 
 With 'cycle' the board is told to cycle through its programs (the byte B1h, ui_in[5]): PROGRAM
-plays for 2,048 frames and then the next one, and so on.  The chip resets itself at each
-change, so frame n of the run is frame n mod 2,048 of program PROGRAM + n div 2,048, and that is
+plays for 1,024 frames and then the next one, and so on.  The chip resets itself at each
+change, so frame n of the run is frame n mod 1,024 of program PROGRAM + n div 1,024, and that is
 what it is compared with (both programs' expected files must be there).  The frame checker
 does not restart with the chip, and it times every line: a change that moved the sync pulses
-would show as a frame with the wrong timing.  45 seconds reaches 650 frames into the second.
+would show as a frame with the wrong timing.  28 seconds reaches 650 frames into the second.
 
 Opening the port resets the Arty (its JP2 jumper ties the port's DTR line to RESET).  The
 script then sends the byte A0h + PROGRAM, which makes the board take that program in place of
@@ -33,7 +33,7 @@ seconds  = float(sys.argv[2]) if len(sys.argv) > 2 else 12.0
 program  = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 cycle    = 'cycle' in sys.argv[4:]
 galaxy   = max([int(a[7:]) for a in sys.argv[4:] if a.startswith('galaxy=')] + [0])
-TURN     = 2048                                                           # frames a program plays when cycling
+TURN     = 1024                                                           # frames a program plays when cycling
 
 def simulated(which):
     """A program's frames from the simulation: frame number -> the fields of its line."""

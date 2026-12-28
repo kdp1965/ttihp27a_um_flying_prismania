@@ -73,12 +73,17 @@ build/obj_player/Vfp_player_tb: $(PLAYER) $(HEADERS) tb_top.cpp Makefile
 check_player: build/obj_player/Vfp_player_tb
 	$(PYTHON) check_player.py
 
-# Cycling through the programs (ui_in[5]): the same bench with a program's turn cut from 2,048
+# Cycling through the programs (ui_in[5]): the same bench with a program's turn cut from 1,024
 # frames to 8, so that four changes of program can be watched in a minute.
 build/obj_cycle/Vfp_player_tb: $(PLAYER) $(HEADERS) tb_top.cpp Makefile
 	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL -GCYCLE_BITS=3 --top-module fp_player_tb --Mdir build/obj_cycle $(PLAYER) tb_top.cpp -CFLAGS "-DTT_TOP -DPLAYER_TB" > build/verilator_cycle.log 2>&1 || (tail -40 build/verilator_cycle.log; false)
 check_cycle: build/obj_cycle/Vfp_player_tb
 	$(PYTHON) check_cycle.py
+
+# Cycling at the chip's own length: the player's bench as the chip is built (a turn of
+# 2 ** CYCLE_BITS frames, src/project.v), through its first change of program.
+check_turn: build/obj_player/Vfp_player_tb
+	$(PYTHON) check_turn.py
 
 # The same checks on a hardened netlist: the flow's final netlist with plain models of its cells
 # (gen_gate_cells.py), no delays.  make check_gates NETLIST=../runs/<run>/final/nl/<top>.nl.v
@@ -102,7 +107,13 @@ build/obj_player_gates/Vfp_player_tb: $(NETLIST) build/gate_cells.v fp_player_tb
 check_player_gates: build/obj_player_gates/Vfp_player_tb
 	$(PYTHON) check_player.py --gates
 
+# ... and the netlist's first change of program when it cycles: the restart the chip gives itself
+# at the end of a turn, which nothing above reaches.  A few hours.
+check_turn_gates: build/obj_player_gates/Vfp_player_tb
+	$(PYTHON) check_turn.py --gates
+
 .PHONY: tables check check_seq check_core check_top check_buttons check_tt check_gates check_player_gates check_flash check_player check_cycle
+.PHONY: check_turn check_turn_gates
 
 area:
 	./area.sh polar fp_polar & ./area.sh impact fp_impact & \
