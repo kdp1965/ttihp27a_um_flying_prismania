@@ -15,7 +15,7 @@ retime -D 19840.0
 &get -n
 &st
 &dch
-&nf -R 60
+&nf -R 40
 &put
 
 stime -p
