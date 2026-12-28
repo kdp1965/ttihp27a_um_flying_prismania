@@ -13,7 +13,7 @@ frames = int(sys.argv[1]) if len(sys.argv) > 1 else 4200
 
 # Where every prism is in every frame: the bench flags the watched one's center, as the picture would.
 centers = here / "build" / "centers.bin"
-np.array([[prismania.bird_center(i, n % prismania.PERIOD) for i in range(len(prismania.BIRDS))] for n in range(frames)], dtype="<u2").tofile(centers)
+np.array([[prismania.bird_center(i, n % prismania.LOOP) for i in range(len(prismania.BIRDS))] for n in range(frames)], dtype="<u2").tofile(centers)
 
 def run(requests):
     """Compare a run in which the starburst button is down during the given (from, to) frame ranges."""
@@ -25,7 +25,7 @@ def run(requests):
     for n, line in enumerate(text.strip().split("\n")):
         got = {k: int(v) for k, v in (item.split("=") for item in line.split())}
         want = prismania.sequencer_outputs(machine.s, n % prismania.STAR_PERIOD); want.pop("frame")
-        machine.tick(n % prismania.PERIOD, int(any(a <= n < b for a, b in requests)))
+        machine.tick(n % prismania.LOOP, int(any(a <= n < b for a, b in requests)))
         wrong = [k for k in want if got[k] != want[k]]
         if wrong and bad < 5:
             print(f"frame {n}: " + ", ".join(f"{k} rtl={got[k]} model={want[k]}" for k in wrong[:6]))

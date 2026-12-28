@@ -28,12 +28,12 @@ flagged = [[int(v) for v in line.split()] for line in (build / "seen.txt").read_
 for i, (f, (_, s)) in enumerate(zip(frames, setups)):
     report = []
     # The picture must flag the center of the watched prism exactly once, where the model puts it.
-    here_x, here_y = prismania.bird_center(s["watch"], f % prismania.PERIOD)
+    here_x, here_y = prismania.bird_center(s["watch"], f % prismania.LOOP)
     if flagged[i] != [1, here_x, here_y]:
         print(f"   prism {s['watch']} center: flagged {flagged[i][0]} times, last at {flagged[i][1:]}; the model has it at {(here_x, here_y)}")
         bad += 1
     for plane in (1, 2, 3):
-        opaque, paint, light = prismania.bird_plane(plane, f % prismania.PERIOD)
+        opaque, paint, light = prismania.bird_plane(plane, f % prismania.LOOP)
         got = data[i, :, :, (plane - 1) * 7:(plane - 1) * 7 + 7]
         want = np.concatenate([opaque[..., None].astype(np.int32), paint, light], axis=-1)
         wrong = (got != want).any(-1)

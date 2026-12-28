@@ -449,10 +449,10 @@ def over_at(machine, k, number):
     last choice, made at frame k.  (Nothing later in the event depends on a number.)"""
     trial = prismania.Sequencer()
     trial.s = dict(machine.s)
-    trial.tick(k % prismania.PERIOD, script=(number, None, False))
+    trial.tick(k % prismania.LOOP, script=(number, None, False))
     while trial.s["phase"] != trial.CHOOSE_A:
         k += 1
-        trial.tick(k % prismania.PERIOD, script=(0xFC00, None, False))
+        trial.tick(k % prismania.LOOP, script=(0xFC00, None, False))
     return k + 1
 
 
@@ -573,7 +573,7 @@ def fireworks():
         flags |= 4 if hidden else 0                                     # this event's light is left out
         flags |= 0 if in_city(k + 1) else 8                             # Paris: the stars at half speed
         blocks.append((number, flags, x, y, (colors << 7) | (picture << 5)))
-        machine.tick(k % prismania.PERIOD, script=(number, (x, y), bool(flags & 8)))
+        machine.tick(k % prismania.LOOP, script=(number, (x, y), bool(flags & 8)))
     end = machine.s
     assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
     assert end["star_a_age"] == prismania.STAR_IDLE and end["star_b_age"] == prismania.STAR_IDLE, "a shooting star is in flight at the script's end"
@@ -1114,7 +1114,7 @@ def tunnel_show(galaxy=False, fine=False, bolts=True):
             blocks.append((number, 3, x, y, turn, slid | (0x800 if fine else 0), 1))
         else:
             blocks.append((number, 3, x, y, turn, bolt))
-        machine.tick(k % prismania.PERIOD, script=(number, (x, y)))
+        machine.tick(k % prismania.LOOP, script=(number, (x, y)))
     assert machine.s["phase"] == machine.CHOOSE_A and machine.s["age"] == 255, "the script's last event does not end with the script"
     return blocks, setups
 
@@ -1196,7 +1196,7 @@ def pig_show(seed=0x0F1E57, half=True, when=(60, 30, 240, 40), fast=False, pictu
             number, star_due = (rand(2) << 7) | (rand(8) << 2) | rand(4), False
             number |= (rand(2) << 8) if fast else 0                     # bit 8: the fast kind of star
         blocks.append((number, flags, 320, 240, field))
-        machine.tick(k % prismania.PERIOD, script=(number, (320, 240), half))
+        machine.tick(k % prismania.LOOP, script=(number, (320, 240), half))
     end = machine.s
     assert end["phase"] == machine.CHOOSE_A and end["age"] == 255, "the script's last event does not end with the script"
     assert end["star_a_age"] == prismania.STAR_IDLE and end["star_b_age"] == prismania.STAR_IDLE, "a shooting star is in flight at the script's end"

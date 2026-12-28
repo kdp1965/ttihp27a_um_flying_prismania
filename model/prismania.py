@@ -11,8 +11,10 @@ Not modeled as logic yet (plain Python here, a small sequencer in the chip):
   * frame_setup(): the per-frame scalars (fades, lengths, logs), computed once per frame;
   * the event schedule, which is taken from the reference page so frames line up.
 
-Time base: the page loops every 36 s; the model loops every 2048 frames, so every scroll
-and phase is a shift of the frame counter.  Frame f corresponds to page time f*36/2048 s.
+Time base: the page loops every 36 s and the prisms' motion every 2048 frames, so every phase
+is a shift of the frame counter and frame f corresponds to page time f*36/2048 s.  One thing
+takes longer: the planes' scroll down is a quarter faster than the page's, so the flock as a
+whole is back where it was only every 8192 frames (LOOP).
 
 Usage:  prismania.py OUTDIR FRAME [FRAME ...]      writes OUTDIR/f<frame>.png (RGB222, dithered)
 """
@@ -22,10 +24,12 @@ from PIL import Image
 
 ROOT   = pathlib.Path(__file__).resolve().parent.parent
 W, H   = 640, 480
-PERIOD = 2048                       # frames per loop
-# The chip's frame counter runs sixteen times longer than that.  The prisms use its low 11 bits
-# (their motion repeats every PERIOD frames); the star field uses all 15, because it drifts so
-# slowly that it needs this long to go once around its 1024-pixel world and meet itself again.
+PERIOD = 2048                       # frames per loop of everything about the prisms but the scroll down
+LOOP   = 8192                       # frames until the scroll down closes too: the whole flock's loop
+# The chip's frame counter runs sixteen times longer than PERIOD.  The prisms use its low 11 bits
+# (their motion repeats every PERIOD frames) and, for the scroll down alone, its low 13 (LOOP
+# frames); the star field uses all 15, because it drifts so slowly that it needs this long to go
+# once around its 1024-pixel world and meet itself again.
 STAR_PERIOD = 32768
 SECOND = PERIOD / 36.0              # frames per page-second
 X, Y   = np.meshgrid(np.arange(W, dtype=np.int32), np.arange(H, dtype=np.int32))
@@ -267,7 +271,11 @@ def body_squares(birds):
 BODY_SQUARES = body_squares(BIRDS)
 
 def scroll(speed, frame):
-    return ((5 * speed * frame) >> 4) % W, ((15 * speed * frame) >> 6) % H
+    """How far a plane's world has moved by 'frame' (0 .. LOOP - 1): pixels left and lines down.
+    Left it is 5/16 pixel a frame times the plane's speed, a whole number of worlds every PERIOD
+    frames.  Down it is 75/256 line a frame times the speed: 600 lines every PERIOD frames, a
+    world and a quarter, so the planes are all back where they were after four of them (LOOP)."""
+    return ((5 * speed * frame) >> 4) % W, ((75 * speed * frame) >> 8) % H
 
 def triangle(phase):
     """A triangle wave, 256 steps per cycle, -64..64: the cheap stand-in for a sine."""
@@ -884,7 +892,7 @@ def sequence_setup(n):
     while len(_run["setups"]) <= n:
         k = len(_run["setups"])
         _run["setups"].append(sequencer_outputs(_run["machine"].s, k % STAR_PERIOD))
-        _run["machine"].tick(k % PERIOD)
+        _run["machine"].tick(k % LOOP)
     return _run["setups"][n]
 
 # The reference page's own schedule, pushed through the same output function, so that a frame
@@ -904,7 +912,8 @@ def loop_age(frame, event):
 
 def page_setup(frame):
     """The setup the sequencer would give if it were in the middle of the page's events at 'frame'."""
-    frame %= PERIOD
+    loop_frame = frame % LOOP           # where the prisms are goes by the flock's whole loop,
+    frame %= PERIOD                     # the page's events by the page's own 36 seconds
     s = Sequencer().s
     hits = [e for e in EVENTS if e["kind"] and -APPROACH <= loop_age(frame, e) < 2.4 * SECOND]
     if hits:
@@ -912,7 +921,7 @@ def page_setup(frame):
         age = loop_age(frame, e)
         bend = int(round(((e["out"] - e["angle"] + np.pi) % (2 * np.pi) - np.pi) * 4096 / (2 * np.pi)))
         speed = int(np.clip(round(e["velocity"] / SECOND) - 16, 0, 7))
-        seen_x, seen_y = bird_center(e["who"], (frame - 1) % PERIOD)
+        seen_x, seen_y = bird_center(e["who"], (loop_frame - 1) % LOOP)
         s.update(center_x=seen_x, center_y=seen_y)
         s.update(age=age, target=e["who"], seed=e["seed"] & 0xFFFF, burst=int(e["kind"] == 2),
                  angle=int(round(e["angle"] * 256 / (2 * np.pi))) & 255, bend_sign=int(bend < 0), bend=int(np.clip(abs(bend), 192, 507)),
@@ -1047,7 +1056,7 @@ def render(frame, setup=None, backdrop=None, planes_off=False, light_off=False, 
     is the script's tilt, for the events' light."""
     setup = setup or sequence_setup(frame)
     star_frame = frame % STAR_PERIOD
-    frame %= PERIOD
+    frame %= LOOP
     own_sky = np.minimum(sky() + stars(star_frame), 63)
     color = own_sky if backdrop is None else np.array(backdrop, dtype=np.int32)
     if backdrop_open is not None:
