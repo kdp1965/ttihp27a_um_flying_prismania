@@ -150,17 +150,17 @@ module fp_frame (
     wire [17:0] star_light;
 
     fp_sky sky (
-        .clk     (clk),
-        .pixel_x (late_x),
-        .pixel_y (late_y),
-        .color   (sky_color)
+        .clk     ( clk       ),
+        .pixel_x ( late_x    ),
+        .pixel_y ( late_y    ),
+        .color   ( sky_color )
     );
 
     fp_stars stars (
-        .pixel_x (late_x),
-        .pixel_y (late_y[8:0]),
-        .frame   (frame),
-        .light   (star_light)
+        .pixel_x ( late_x      ),
+        .pixel_y ( late_y[8:0] ),
+        .frame   ( frame       ),
+        .light   ( star_light  )
     );
 
     // ==========================================================================================
@@ -199,54 +199,54 @@ module fp_frame (
     wire [1:0]  middle_bird;
 
     fp_bird_plane #(.PLANE(1)) far_plane (
-        .clk        (clk),
-        .pixel_x    (pixel_x),
-        .pixel_y    (pixel_y[8:0]),
-        .frame      (frame[10:0]),
-        .watch      (watch),
-        .wings_only (1'b0),
-        .watch_here (far_here),
-        .opaque     (far_opaque),
-        .paint      (far_paint),
-        .light      (far_light),
-        .sprite_hit  (),
-        .sprite_u    (),
-        .sprite_v    (),
-        .sprite_bird ()
+        .clk         ( clk          ),
+        .pixel_x     ( pixel_x      ),
+        .pixel_y     ( pixel_y[8:0] ),
+        .frame       ( frame[10:0]  ),
+        .watch       ( watch        ),
+        .wings_only  ( 1'b0         ),
+        .watch_here  ( far_here     ),
+        .opaque      ( far_opaque   ),
+        .paint       ( far_paint    ),
+        .light       ( far_light    ),
+        .sprite_hit  (              ),
+        .sprite_u    (              ),
+        .sprite_v    (              ),
+        .sprite_bird (              )
     );
 
     fp_bird_plane #(.PLANE(2)) middle_plane (
-        .clk        (clk),
-        .pixel_x    (pixel_x),
-        .pixel_y    (pixel_y[8:0]),
-        .frame      (frame[10:0]),
-        .watch      (watch),
-        .wings_only (sprites_on),
-        .watch_here (middle_here),
-        .opaque     (middle_opaque),
-        .paint      (middle_paint),
-        .light      (middle_light),
-        .sprite_hit  (middle_hit),
-        .sprite_u    (middle_u),
-        .sprite_v    (middle_v),
-        .sprite_bird (middle_bird)
+        .clk         ( clk           ),
+        .pixel_x     ( pixel_x       ),
+        .pixel_y     ( pixel_y[8:0]  ),
+        .frame       ( frame[10:0]   ),
+        .watch       ( watch         ),
+        .wings_only  ( sprites_on    ),
+        .watch_here  ( middle_here   ),
+        .opaque      ( middle_opaque ),
+        .paint       ( middle_paint  ),
+        .light       ( middle_light  ),
+        .sprite_hit  ( middle_hit    ),
+        .sprite_u    ( middle_u      ),
+        .sprite_v    ( middle_v      ),
+        .sprite_bird ( middle_bird   )
     );
 
     fp_bird_plane #(.PLANE(3)) near_plane (
-        .clk        (clk),
-        .pixel_x    (pixel_x),
-        .pixel_y    (pixel_y[8:0]),
-        .frame      (frame[10:0]),
-        .watch      (watch),
-        .wings_only (sprites_on),
-        .watch_here (near_here),
-        .opaque     (near_opaque),
-        .paint      (near_paint),
-        .light      (near_light),
-        .sprite_hit  (near_hit),
-        .sprite_u    (near_u),
-        .sprite_v    (near_v),
-        .sprite_bird (near_bird)
+        .clk         ( clk          ),
+        .pixel_x     ( pixel_x      ),
+        .pixel_y     ( pixel_y[8:0] ),
+        .frame       ( frame[10:0]  ),
+        .watch       ( watch        ),
+        .wings_only  ( sprites_on   ),
+        .watch_here  ( near_here    ),
+        .opaque      ( near_opaque  ),
+        .paint       ( near_paint   ),
+        .light       ( near_light   ),
+        .sprite_hit  ( near_hit     ),
+        .sprite_u    ( near_u       ),
+        .sprite_v    ( near_v       ),
+        .sprite_bird ( near_bird    )
     );
 
     // ==========================================================================================
@@ -342,73 +342,73 @@ module fp_frame (
     wire [17:0] impact_light;
 
     fp_impact impact (
-        .clk               (clk),
-        .pixel_x           (pixel_x),
-        .pixel_y           (pixel_y[8:0]),
-        .late_x            (late_x),
-        .late_y            (late_y[8:0]),
-        .tilt              (tilt),
-        .frame             (frame[10:0]),
-        .center_x          (center_x),
-        .center_y          (center_y),
-        .seed              (seed),
-        .age               (age),
-        .ray_angle         (ray_angle),
-        .ray_head          (ray_head),
-        .ray_length        (ray_length),
-        .ray_level         (ray_level),
-        .fan_angle         (fan_angle),
-        .fan_mirror        (fan_mirror),
-        .fan_half          (fan_half),
-        .fan_inverse       (fan_inverse),
-        .fan_log_length    (fan_log_length),
-        .fan_level         (fan_level),
-        .glow0_log         (glow0_log),
-        .glow1_log         (glow1_log),
-        .white_glow_log    (white_glow_log),
-        .glow0_level       (glow0_level),
-        .glow1_level       (glow1_level),
-        .white_glow_level  (white_glow_level),
-        .flare_a           (flare_a),
-        .flare_tall        (flare_tall),
-        .flare_b           (flare_b),
-        .flare_level       (flare_level),
-        .spark_on          (spark_on),
-        .spark_travel      (spark_travel),
-        .burst_level       (burst_level),
-        .burst_white_level (burst_white_level),
-        .burst_glow_level  (burst_glow_level),
-        .spoke_turn        (spoke_turn),
-        .spoke_log_grow    (spoke_log_grow),
-        .flare2_a          (flare2_a),
-        .flare2_tall       (flare2_tall),
-        .flare2_b          (flare2_b),
-        .ring_log          (ring_log),
-        .particles_on      (particles_on),
-        .light             (impact_light),
-        .polar_theta       (polar_theta),
-        .polar_log         (polar_log)
+        .clk               ( clk               ),
+        .pixel_x           ( pixel_x           ),
+        .pixel_y           ( pixel_y[8:0]      ),
+        .late_x            ( late_x            ),
+        .late_y            ( late_y[8:0]       ),
+        .tilt              ( tilt              ),
+        .frame             ( frame[10:0]       ),
+        .center_x          ( center_x          ),
+        .center_y          ( center_y          ),
+        .seed              ( seed              ),
+        .age               ( age               ),
+        .ray_angle         ( ray_angle         ),
+        .ray_head          ( ray_head          ),
+        .ray_length        ( ray_length        ),
+        .ray_level         ( ray_level         ),
+        .fan_angle         ( fan_angle         ),
+        .fan_mirror        ( fan_mirror        ),
+        .fan_half          ( fan_half          ),
+        .fan_inverse       ( fan_inverse       ),
+        .fan_log_length    ( fan_log_length    ),
+        .fan_level         ( fan_level         ),
+        .glow0_log         ( glow0_log         ),
+        .glow1_log         ( glow1_log         ),
+        .white_glow_log    ( white_glow_log    ),
+        .glow0_level       ( glow0_level       ),
+        .glow1_level       ( glow1_level       ),
+        .white_glow_level  ( white_glow_level  ),
+        .flare_a           ( flare_a           ),
+        .flare_tall        ( flare_tall        ),
+        .flare_b           ( flare_b           ),
+        .flare_level       ( flare_level       ),
+        .spark_on          ( spark_on          ),
+        .spark_travel      ( spark_travel      ),
+        .burst_level       ( burst_level       ),
+        .burst_white_level ( burst_white_level ),
+        .burst_glow_level  ( burst_glow_level  ),
+        .spoke_turn        ( spoke_turn        ),
+        .spoke_log_grow    ( spoke_log_grow    ),
+        .flare2_a          ( flare2_a          ),
+        .flare2_tall       ( flare2_tall       ),
+        .flare2_b          ( flare2_b          ),
+        .ring_log          ( ring_log          ),
+        .particles_on      ( particles_on      ),
+        .light             ( impact_light      ),
+        .polar_theta       ( polar_theta       ),
+        .polar_log         ( polar_log         )
     );
 
     wire [17:0] star_a_light;
     wire [17:0] star_b_light;
 
     fp_shooting_star star_a (
-        .pixel_x (late_x),
-        .pixel_y (late_y),
-        .age     (star_a_age),
-        .path    (star_a_path),
-        .half_step (star_half_step),
-        .light   (star_a_light)
+        .pixel_x   ( late_x         ),
+        .pixel_y   ( late_y         ),
+        .age       ( star_a_age     ),
+        .path      ( star_a_path    ),
+        .half_step ( star_half_step ),
+        .light     ( star_a_light   )
     );
 
     fp_shooting_star star_b (
-        .pixel_x (late_x),
-        .pixel_y (late_y),
-        .age     (star_b_age),
-        .path    (star_b_path),
-        .half_step (star_half_step),
-        .light   (star_b_light)
+        .pixel_x   ( late_x         ),
+        .pixel_y   ( late_y         ),
+        .age       ( star_b_age     ),
+        .path      ( star_b_path    ),
+        .half_step ( star_half_step ),
+        .light     ( star_b_light   )
     );
 
     // ==========================================================================================

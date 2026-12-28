@@ -209,37 +209,37 @@ module fp_player #(
     // Between the last line of a frame and the read of the next frame's picture, the same flash
     // reader fetches the frame's script block: sixteen nibbles, shifted into one register.
 
-    wire        fine_program  = program_select == 3'd4;       // the tunnel with the 64 x 64 wall in four colors
-    wire        galaxy        = program_select == 3'd7;       // the tunnel's lookup as a galaxy (see "The galaxy" below)
-    wire        tunnel        = program_select == 3'd3 || fine_program || galaxy;
-    wire        sprites       = program_select == 3'd5 || program_select == 3'd6;     // bodies between the prisms' wings
-    wire        directed      = program_select == 3'd2;       // pictures, sets of colors, a script
-    wire        scripted      = directed || tunnel || sprites;
-    wire        script_begins = raster_y == 10'd480 && raster_x == 10'd0;
+    wire        fine_program   = program_select == 3'd4;       // the tunnel with the 64 x 64 wall in four colors
+    wire        galaxy         = program_select == 3'd7;       // the tunnel's lookup as a galaxy (see "The galaxy" below)
+    wire        tunnel         = program_select == 3'd3 || fine_program || galaxy;
+    wire        sprites        = program_select == 3'd5 || program_select == 3'd6;     // bodies between the prisms' wings
+    wire        directed       = program_select == 3'd2;       // pictures, sets of colors, a script
+    wire        scripted       = directed || tunnel || sprites;
+    wire        script_begins  = raster_y == 10'd480 && raster_x == 10'd0;
     reg  [63:0] script_block;               // {number[15:0], flags[3:0], center_x[9:0], center_y[8:0], spare, turn[11:0], bolts[11:0]}
     reg  [4:0]  script_left;                // nibbles of the block still to come
 
-    assign script_on        = state == SHOWING && scripted;
-    assign script_random    = script_block[63:48];
-    assign script_center_on = script_on && script_block[44];
-    assign planes_off       = script_on && streaming && script_block[45];
-    assign light_off        = script_on && streaming && script_block[46];
-    assign star_half        = script_on && script_block[47];
-    assign tilt             = script_on && streaming && script_block[24];
-    assign script_center_x  = script_block[43:34];
-    assign script_center_y  = script_block[33:25];
-    wire [11:0] script_turn   = script_block[23:12];      // programs 3 and 4
-    wire [4:0]  scene_colors  = script_block[23:19];      // program 2: which set of 16 colors ...
-    wire [1:0]  scene_picture = script_block[18:17];      // ... and which picture (programs 5 and 6 too)
-    wire        sprite_picture = sprites && script_block[16];             // programs 5 and 6: a picture is behind the birds
-    wire        pictured      = program_select == 3'd1 || directed || sprite_picture;     // a stream is read as the frame is drawn
+    assign script_on           = state == SHOWING && scripted;
+    assign script_random       = script_block[63:48];
+    assign script_center_on    = script_on && script_block[44];
+    assign planes_off          = script_on && streaming && script_block[45];
+    assign light_off           = script_on && streaming && script_block[46];
+    assign star_half           = script_on && script_block[47];
+    assign tilt                = script_on && streaming && script_block[24];
+    assign script_center_x     = script_block[43:34];
+    assign script_center_y     = script_block[33:25];
+    wire [11:0] script_turn    = script_block[23:12];             // programs 3 and 4
+    wire [4:0]  scene_colors   = script_block[23:19];             // program 2: which set of 16 colors ...
+    wire [1:0]  scene_picture  = script_block[18:17];             // ... and which picture (programs 5 and 6 too)
+    wire        sprite_picture = sprites && script_block[16];     // programs 5 and 6: a picture is behind the birds
+    wire        pictured       = program_select == 3'd1 || directed || sprite_picture;     // a stream is read as the frame is drawn
     // Bit 11 of the row.  For the tunnels (programs 3 and 4): a pair of bolts is in flight.  The
     // galaxy has no bolts, and its script uses the bit to choose the wall's format: clear, the
     // 16-color wall of program 3; set, the finer wall in four colors of program 4.
-    wire        bolts_on      = script_block[11] && !galaxy;
-    wire        tunnel_fine   = fine_program || (galaxy && script_block[11]);
-    wire [10:0] bolts_head    = {script_block[10:4], 4'b0};       // ... their heads' log-distance from the axis ...
-    wire [11:0] bolts_aside   = {2'b0, script_block[3:0], 6'b0};  // ... and their angle to either side of straight down
+    wire        bolts_on       = script_block[11] && !galaxy;
+    wire        tunnel_fine    = fine_program || (galaxy && script_block[11]);
+    wire [10:0] bolts_head     = {script_block[10:4], 4'b0};      // ... their heads' log-distance from the axis ...
+    wire [11:0] bolts_aside    = {2'b0, script_block[3:0], 6'b0}; // ... and their angle to either side of straight down
 
     // The player wants a nibble on this clock edge, and there is one.
     wire        wanted  = (state == LOADING) || (state == SHOWING && ((pictured && in_picture) || script_left != 5'd0));
@@ -381,23 +381,23 @@ module fp_player #(
                                :           {scene_colors, flash_nibble};
 
     RM_IHPSG13_1P_512x32_c2_bm_bist sram (
-        .A_CLK       (fast_clk),
-        .A_MEN       (slot_a_write || slot_a_wall || slot_b_read),
-        .A_WEN       (slot_a_write),
-        .A_REN       (slot_a_wall || slot_b_read),
-        .A_ADDR      (phase ? slot_b_address : slot_a_address),
-        .A_DIN       (write_word),
-        .A_DLY       (1'b1),
-        .A_DOUT      (memory_out),
-        .A_BM        (32'hFFFFFFFF),
-        .A_BIST_CLK  (1'b0),
-        .A_BIST_EN   (1'b0),
-        .A_BIST_MEN  (1'b0),
-        .A_BIST_WEN  (1'b0),
-        .A_BIST_REN  (1'b0),
-        .A_BIST_ADDR (9'd0),
-        .A_BIST_DIN  (32'd0),
-        .A_BIST_BM   (32'd0)
+        .A_CLK       ( fast_clk                                   ),
+        .A_MEN       ( slot_a_write || slot_a_wall || slot_b_read ),
+        .A_WEN       ( slot_a_write                               ),
+        .A_REN       ( slot_a_wall || slot_b_read                 ),
+        .A_ADDR      ( phase ? slot_b_address : slot_a_address    ),
+        .A_DIN       ( write_word                                 ),
+        .A_DLY       ( 1'b1                                       ),
+        .A_DOUT      ( memory_out                                 ),
+        .A_BM        ( 32'hFFFFFFFF                               ),
+        .A_BIST_CLK  ( 1'b0                                       ),
+        .A_BIST_EN   ( 1'b0                                       ),
+        .A_BIST_MEN  ( 1'b0                                       ),
+        .A_BIST_WEN  ( 1'b0                                       ),
+        .A_BIST_REN  ( 1'b0                                       ),
+        .A_BIST_ADDR ( 9'd0                                       ),
+        .A_BIST_DIN  ( 32'd0                                      ),
+        .A_BIST_BM   ( 32'd0                                      )
     );
 
     // Slot B's answer, a color, is on the memory's output only until slot A is used again half a
@@ -414,24 +414,24 @@ module fp_player #(
 
     always @(posedge clk) begin
         if (!reset_n) begin
-            state          <= WAITING;
-            streaming      <= 1'b0;
-            flash_start    <= 1'b0;
-            flash_address  <= 24'd0;
-            flash_take     <= 1'b0;
-            gathered       <= 28'd0;
-            nibbles_loaded <= 12'd0;
-            write_now      <= 1'b0;
-            write_address  <= 9'd0;
-            write_word     <= 32'd0;
-            backdrop       <= 18'd0;
-            backdrop_open  <= 1'b0;
-            wall_level     <= 4'd0;
-            wall_open      <= 1'b0;
-            script_block   <= 64'd0;
-            script_left    <= 5'd0;
-            bolt_core      <= 1'b0;
-            bolt_edge      <= 1'b0;
+            state               <= WAITING;
+            streaming           <= 1'b0;
+            flash_start         <= 1'b0;
+            flash_address       <= 24'd0;
+            flash_take          <= 1'b0;
+            gathered            <= 28'd0;
+            nibbles_loaded      <= 12'd0;
+            write_now           <= 1'b0;
+            write_address       <= 9'd0;
+            write_word          <= 32'd0;
+            backdrop            <= 18'd0;
+            backdrop_open       <= 1'b0;
+            wall_level          <= 4'd0;
+            wall_open           <= 1'b0;
+            script_block        <= 64'd0;
+            script_left         <= 5'd0;
+            bolt_core           <= 1'b0;
+            bolt_edge           <= 1'b0;
             near_sprite_texel   <= 4'd0;
             middle_sprite_texel <= 4'd0;
             middle_place_held   <= 3'd0;

@@ -95,11 +95,11 @@ module fp_shooting_star (
     wire [15:0] across   = {4'b0, off[12:1]};
 
     fp_streak draw (
-        .on     (age != IDLE),
-        .along  (along),
-        .across (across),
-        .length (LENGTH),
-        .light  (light)
+        .on     ( age != IDLE ),
+        .along  ( along       ),
+        .across ( across      ),
+        .length ( LENGTH      ),
+        .light  ( light       )
     );
 
 endmodule

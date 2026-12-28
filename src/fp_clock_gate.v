@@ -21,17 +21,17 @@ module fp_clock_gate (
 `ifdef FP_IHP_CELLS
 
     sg13cmos5l_lgcp_1 gate (
-        .CLK  (clk),
-        .GATE (enable),
-        .GCLK (gated_clk)
+        .CLK  ( clk       ),
+        .GATE ( enable    ),
+        .GCLK ( gated_clk )
     );
 
 `elsif FP_XILINX
 
     BUFGCE gate (
-        .I  (clk),
-        .CE (enable),
-        .O  (gated_clk)
+        .I  ( clk       ),
+        .CE ( enable    ),
+        .O  ( gated_clk )
     );
 
 `else
