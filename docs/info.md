@@ -907,8 +907,8 @@ In `rtl/`.  Each compares the Verilog with the model, pixel for pixel or frame f
 `make tables` regenerates the tables in `src/`, `src/fp_core.v` and the bench top from the model
 and from the ports of `src/fp_frame.v`.
 
-The harden recipe, and the record of every run and the trials behind each setting, are in the
-comments of `src/config.json`.
+The harden recipe is `src/config.json`.  The reason for each setting, and the record of every
+run and of the trials behind the settings, are in `docs/hardening_notes.md`.
 
 ## How to test
 
