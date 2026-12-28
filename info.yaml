@@ -5,7 +5,7 @@ project:
   discord:      "busy_courgette_50064"      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "VGA screen saver and player: a flock of winged prisms struck by rays of light into sprays of spectrum and starbursts; with a QSPI flash, pictures, scripted shows, a tunnel flight and flying sprites"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     25175000      # Clock frequency in Hz (or 0 if not applicable).  For program 0 alone, which is what the pins choose when all are low; 50350000 for the flash's programs and for cycling
+  clock_hz:     50350000      # Clock frequency in Hz (or 0 if not applicable).  Twice the pixel rate, whatever is played: the picture's logic gets every other pulse of it
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
   # The design synthesizes to about 365,000 um2 of cells, and has a 512 x 32 memory macro beside them.
@@ -52,15 +52,19 @@ pinout:
   ui[6]: "Galaxy bit 0 (program 7; read at reset)"
   ui[7]: "Galaxy bit 1 (program 7; read at reset)"
 
-  # Outputs
+  # Outputs: the Tiny VGA Pmod.  The two sync pins are called vga_v and vga_h on purpose.  The
+  # shuttle's web page gives a project an "Open in VGA Playground" link when uo[3] is called
+  # vsync and uo[7] hsync, and that link is of no use for this chip: its clock is twice the
+  # pixel rate, and most of what it plays comes from a flash.  docs/info.md begins with the
+  # link to the browser model, which the page shows in the same place.
   uo[0]: "R1"
   uo[1]: "G1"
   uo[2]: "B1"
-  uo[3]: "VSync"
+  uo[3]: "vga_v"
   uo[4]: "R0"
   uo[5]: "G0"
   uo[6]: "B0"
-  uo[7]: "HSync"
+  uo[7]: "vga_h"
 
   # Bidirectional pins
   uio[0]: "Flash chip select"

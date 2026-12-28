@@ -187,20 +187,20 @@ got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).
 for i, f in enumerate(frames):
     bad += player_expected.compare(got[i], 7, f, version=0, label="button held, ")
 
-# Program 0 alone is the one case the chip takes its clock for 25.175 MHz, whatever the galaxy's
-# pins say (ui_in[7] high used to ask for the fast clock): it is given one clock a pixel, with
-# ui_in[7:6] high.  And the starburst button, held down from reset, is the button: every hit is
-# a starburst, as the model draws them when it is asked for one at every frame.
+# Program 0 alone, with the flash there: the chip finds the image and asks nothing more of it,
+# whatever the galaxy's pins say (ui_in[7:6] high here).  And the starburst button, held down from
+# reset, is the button: every hit is a starburst, as the model draws them when it is asked for one
+# at every frame.
 machine, button_setups = prismania.Sequencer(), []
 for n in range(260):
     button_setups.append(prismania.sequencer_outputs(machine.s, n))
     machine.tick(n, 1)
 hit = next(n for n in range(1, 260) if button_setups[n]["particles_on"] and button_setups[n]["spark_on"] and not button_setups[n - 1]["spark_on"])
 frames = [2, hit + 15]
-raw = raws / "player_0_slow.raw"
+raw = raws / "player_0_alone.raw"
 env = dict(os.environ, FP_PROGRAM="0", FP_GALAXY="3", FP_FLASH=str(build / "flash.hex"), FP_DELAY="1")
 run = subprocess.run([simulation, str(raw), "burst=-1:400"] + [str(f) for f in frames], env=env, capture_output=True, text=True)
-print(f"program 0 from the slow clock, with ui_in[7:6] high and the starburst button held down from reset: {run.stdout.strip()}")
+print(f"program 0 alone, with ui_in[7:6] high and the starburst button held down from reset: {run.stdout.strip()}")
 bad += run.returncode != 0
 got = np.fromfile(raw, np.uint8).reshape(len(frames), prismania.H, prismania.W).astype(np.int32)
 for i, n in enumerate(frames):

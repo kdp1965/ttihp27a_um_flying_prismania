@@ -19,12 +19,10 @@
 | LD6 | freeze |
 | LD7 | toggles every 32 frames (about once a second) |
 
-The chip runs from its fast clock for every program: the board's 100 MHz
-through an MMCM, 100 x 9 / 17.875 = 50.3497 MHz, and the chip's own clock gate
-passes every other pulse to the picture logic.  (The chip itself tells its
-clock's rate from its pins, 25.175 MHz for program 0 alone and 50.35 MHz for
-anything else.  The board has one clock, so its chip is built with the
-wrapper's `ALWAYS_FAST` parameter set and plays program 0 from 50.35 MHz too.)  On the FPGA the gate is a
+The chip runs from the clock the chip itself is given, twice the pixel rate:
+the board's 100 MHz through an MMCM, 100 x 9 / 17.875 = 50.3497 MHz, and the
+chip's own clock gate passes every other pulse to the picture logic.  On the
+FPGA the gate is a
 clock buffer with an enable (`BUFGCE`, under `FP_XILINX` in
 `src/fp_clock_gate.v`), and `prismania_arty.xdc` declares the gated clock as the
 fast one divided by two, as `src/prismania.sdc` does for the chip.  The player's

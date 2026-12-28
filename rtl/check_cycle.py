@@ -8,8 +8,8 @@ to bodies, bodies to a directed show, a show to the chip's own, and that to a pi
 of each (the first is the chip's own show while the memory loads) and frame 6 are compared with
 the model's frames 2 and 6 of that program from reset.
 
-A second run starts on program 0 and is followed into program 1.  From reset that is the one
-start where only the cycle pin tells the chip it has the fast clock (src/project.v).
+A second run starts on program 0 and is followed into program 1: the one change from the
+chip's own show, which has loaded nothing, to a program that loads.
 
 The bench also checks both sync pulses on every clock against a scan that never stops, which is
 what shows that a change of program does not disturb the monitor.

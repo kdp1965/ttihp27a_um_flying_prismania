@@ -20,12 +20,12 @@
   | {pt}            |    |    {py}                                                                                |
   |   Clock Gate    |    |    load 2 KB into the memory                        script row, 64 bits a frame        |
   |                 |    |    picture stream, a nibble a pixel                 tunnel wall and body texel lookup  |
-  | pixel clk = clk |    |                                                                                        |
-  |   or clk / 2    |    +-------------+---------------------------------------------------------+----------------+
+  |   pixel clk =   |    |                                                                                        |
+  |     clk / 2     |    +-------------+---------------------------------------------------------+----------------+
   +-----------------+              ^   |                                                     ^   |
-     ^   ^                 nibbles |   | start, address, take                     data[31:0] |   | address[8:0], write
-     |   |                         |   v                                                     |   v
-     |   | ui[5:2] rate  +---------+--------------+                              +-----------+--------------------+
+     ^                     nibbles |   | start, address, take                     data[31:0] |   | address[8:0], write
+     |                             |   v                                                     |   v
+     |                   +---------+--------------+                              +-----------+--------------------+
      |                   |                  {pr}  |  uio[5:0]                    |                           {pr} |
      | clk               |     ^Flash Reader^     |<------------> QSPI Pmod      |       ^Memory 512 x 32^        |
                          |      ^quad read^       |               flash          |        ^IHP SRAM macro^        |

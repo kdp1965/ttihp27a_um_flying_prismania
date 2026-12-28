@@ -49,8 +49,8 @@ check_buttons: build/obj_top/Vfp_top
 
 # The same checks through the Tiny Tapeout wrapper's pins (src/project.v).
 # (FP_SRAM_MODEL: the player's SRAM as a plain model; without it the file only declares the macro)
-# The last run asks for cycling (FP_CYCLE=1): the chip then takes its clock for the fast one, and
-# with no flash to cycle through it must play the same show from it.
+# The last run asks for cycling (FP_CYCLE=1): with no flash there is nothing to cycle through, and
+# the chip must play the same show on, without a break.
 TT = $(S)/project.v $(S)/fp_clock_gate.v $(S)/fp_top.v $(S)/fp_video.v $(S)/fp_flash.v $(S)/fp_player.v $(S)/fp_sram_512x32.v $(DESIGN)
 build/obj_tt/Vtt_um_flying_prismania: $(TT) $(HEADERS) tb_top.cpp Makefile
 	verilator --cc --exe --build -O3 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -I$(S) -DFP_SRAM_MODEL --top-module tt_um_flying_prismania --Mdir build/obj_tt $(TT) tb_top.cpp -CFLAGS "-DTT_TOP" > build/verilator_tt.log 2>&1 || (tail -40 build/verilator_tt.log; false)

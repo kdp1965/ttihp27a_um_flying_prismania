@@ -6,7 +6,16 @@ Laying this page out for the datasheet (pandoc to Typst, A4):
   - Code blocks do not wrap well: keep their lines under 62 characters.
   - Figures are scaled to the page's width: an AscEE drawing over about 125 columns gets small.
   python docs/build_datasheet.py out/datasheet.pdf   builds the pages to look at.
+  - The paragraph before the first heading is there for the project's page on tinytapeout.com:
+    the page puts this file right under its own list of links (GitHub, 3D viewer, VGA
+    Playground), and that list cannot be added to.  Keep it first, and keep the link written
+    as [text](address): the page does not turn a bare address into a link.
 -->
+
+**Watch it in your browser:
+[kdp1965.github.io/prismania_websim](https://kdp1965.github.io/prismania_websim/)**
+(all eight programs, from a model of the chip at its own 60 frames a second, with the flash's
+image behind it and the eight `ui` pins as switches).
 
 ## What it is
 
@@ -113,21 +122,19 @@ addresses.
 ### The two clocks
 
 The picture needs one clock a pixel.  The flash gives a nibble for every two clocks of its
-controller, because the SPI clock (SCK) is a flop that toggles.  So whenever it may read the
-flash the chip is clocked at twice the pixel rate, and the clock gate passes every other pulse
-to the picture's logic (`pixclk`), which never knows the difference.  `phase` is high when the
-next edge of `clk` is one the picture gets too.
+controller, because the SPI clock (SCK) is a flop that toggles.  So the chip is clocked at
+twice the pixel rate, 50.35 MHz, and the clock gate passes every other pulse to the picture's
+logic (`pixclk`), which never knows the difference.  `phase` is high when the next edge of
+`clk` is one the picture gets too.
 
 The flash reader and the memory run on `clk` itself.  That gives the memory two uses in every
 pixel: slot A at the edge the picture does not get, and slot B at the edge it does.  Signals
 that cross between the two clock trees always change on one kind of edge and are looked at on
 the other, so each has half a pixel to settle.
 
-No pin says which clock the chip has been given.  It follows from what the chip is asked to
-play, by the pins it reads at reset.  Program 0 alone (`ui[5:2]` all low) never touches the
-flash: the chip then takes `clk` for the pixel clock, the gate is always open, and the flash
-reader stays in reset.  For any other program, and for cycling, it takes `clk` for the fast
-one.  The choice is held in a register from reset, as the program is.
+That is so whatever the chip plays.  Program 0 reads nothing from the flash and could do with
+the pixel clock alone, but it runs from the same clock as the rest: one clock serves the chip,
+and nothing has to say which one it has been given.
 
 ![](clock_timing.png)
 
@@ -236,8 +243,8 @@ A program other than 0 needs the flash.  Until the flash has answered and the me
 | `ui_in[4:2]` | The program, 0 to 7, read at reset |
 | `ui_in[5]` | Cycle: play each program for 2,048 frames, then the next.  Read at reset |
 | `ui_in[7:6]` | Which of program 7's four galaxies, read at reset |
-| `clk` | 25.175 MHz for program 0 alone, 50.35 MHz for anything else (below) |
-| `uo_out` | The Tiny VGA Pmod: `[0]` R1, `[1]` G1, `[2]` B1, `[3]` vsync, `[4]` R0, `[5]` G0, `[6]` B0, `[7]` hsync |
+| `clk` | 50.35 MHz, twice the pixel rate, whatever is played (below) |
+| `uo_out` | The Tiny VGA Pmod: `[0]` R1, `[1]` G1, `[2]` B1, `[3]` vertical sync (`vga_v`), `[4]` R0, `[5]` G0, `[6]` B0, `[7]` horizontal sync (`vga_h`) |
 | `uio[0]` | Flash chip select (out) |
 | `uio[1]`, `uio[2]`, `uio[4]`, `uio[5]` | Flash data 0, 1, 2, 3 (both ways) |
 | `uio[3]` | Flash clock (out) |
@@ -245,17 +252,17 @@ A program other than 0 needs the flash.  Until the flash has answered and the me
 
 The picture needs one clock a pixel, 25.175 MHz.  The flash controller's SPI clock is a flop
 that toggles, so it delivers a nibble for every two clocks of the chip: to get a nibble a pixel
-the chip is run twice as fast.  The chip takes the clock's rate from the pins that say what
-plays, as they are at reset:
+the chip is run twice as fast, at 50.35 MHz (50.4 MHz also works).  A clock gate passes every
+other pulse to the picture's logic; the flash reader and the memory run on the fast clock.
 
-| `ui_in[5:2]` at reset | The clock to give it | What works |
-|:--------------|:--------------|:---------------------------------------------------|
-| all low: program 0, no cycling | 25.175 MHz | The chip's own show.  The flash is not read, and the bidirectional pins are all inputs. |
-| anything else | 50.35 MHz | Every program, and cycling (which comes to program 0 too).  A clock gate passes every other pulse to the picture's logic; the flash reader and the memory run on the fast clock. |
+That is the chip's one clock, whatever it plays: program 0 reads nothing from the flash, but
+it runs from the same clock as the rest.  With 25.175 MHz, the usual clock of a VGA project,
+the picture comes out at half its rate, which a monitor does not show.
 
-With the other clock than the pins ask for, the picture comes out at half or at twice its
-rate, which a monitor does not show.  To go from one case to the other: set the pins, set the
-clock, reset.
+After every reset the chip looks for its image in the flash, whatever the program.  So the
+three chip selects and the flash clock on the bidirectional pins are outputs from reset on,
+and the four data pins are outputs while the chip sends a command or an address.  With no
+Pmod there, or no image of ours in its flash, the chip's own show plays.
 
 ### The galaxy's number, and the starburst button
 
@@ -887,10 +894,10 @@ In `rtl/`.  Each compares the Verilog with the model, pixel for pixel or frame f
 | `make check_seq` | Every output of the sequencer, frame by frame, for 4,200 frames from reset |
 | `make check_top` | Whole frames through the top level's pins from reset, and the sync timing on every clock |
 | `make check_buttons` | The freeze and starburst pins |
-| `make check_tt` | The same through the Tiny Tapeout wrapper's pins, and the chip's own show again from the fast clock (cycling asked for, with no flash to cycle through) |
+| `make check_tt` | The same through the Tiny Tapeout wrapper's pins, at two clocks a pixel, and the chip's own show again with cycling asked for and no flash to cycle through |
 | `make check_flash` | The flash reader alone against a model of the flash, at every read latency |
-| `make check_player` | Programs 1 to 7 through the wrapper's pins from the fast clock, with the flash model on them: whole frames against the model, at three read latencies for program 1, each of program 7's four galaxies, program 7 with the starburst button held down (it is not one there), and program 0 from the slow clock with `ui[7:6]` high and the button held down from reset (it is one there) |
-| `make check_cycle` | Cycling (`ui[5]`), with a program's turn cut to 8 frames: four changes of program, each program's frames against the model's from reset, and the sync pulses on every clock across the changes; and a start on program 0, where the cycle pin alone asks for the fast clock |
+| `make check_player` | Programs 1 to 7 through the wrapper's pins from the fast clock, with the flash model on them: whole frames against the model, at three read latencies for program 1, each of program 7's four galaxies, program 7 with the starburst button held down (it is not one there), and program 0 alone with the flash there, `ui[7:6]` high and the button held down from reset (it is one there) |
+| `make check_cycle` | Cycling (`ui[5]`), with a program's turn cut to 8 frames: four changes of program, each program's frames against the model's from reset, and the sync pulses on every clock across the changes; and a start on program 0, the one change from a program that loads nothing to one that loads |
 | `make check_gates NETLIST=...` | `check_top` and `check_buttons` on a hardened netlist, with plain models of its cells |
 | `make check_player_gates NETLIST=...` | `check_player` on a hardened netlist (fewer frames: it is slow) |
 
@@ -903,19 +910,19 @@ comments of `src/config.json`.
 ## How to test
 
 **Without a flash.**  Connect a Tiny VGA Pmod to the output port and a VGA monitor to it,
-select the design, leave all inputs low, and give it a 25.175 MHz clock (25.2 MHz also works)
+select the design, leave all inputs low, and give it a 50.35 MHz clock (50.4 MHz also works)
 and a reset.  The flock appears at once; the first ray arrives within a second and the first
 starburst about six seconds after reset.
 
 **With the flash.**  Add a Tiny Tapeout QSPI Pmod to the bidirectional port, with the image
 from `model/flash_image.py` written at address 0 of its flash (8.0 MB).  Set the program on
-`ui[4:2]` (or `ui[5]` high to see them all in turn), give the chip a 50.35 MHz clock (50.4 MHz
-also works), and reset.  The program starts within a few milliseconds.  To change the program,
-change the pins and reset again.
+`ui[4:2]` (or `ui[5]` high to see them all in turn) and reset, with the same 50.35 MHz clock.
+The program starts within a few milliseconds.  To change the program, change the pins and
+reset again.
 
-**The clock goes with the pins.**  The chip takes its clock for 25.175 MHz when `ui[5:2]` are
-all low at reset, and for 50.35 MHz otherwise.  So program 0 needs 25.175 MHz when it is chosen
-alone, and plays from 50.35 MHz when the chip comes to it while cycling.
+**The clock is 50.35 MHz, twice the pixel rate, whatever is played.**  With 25.175 MHz, the
+usual clock of a VGA project, the picture comes out at half its rate and a monitor does not
+show it.
 
 | Input | Effect |
 |:-------------|:-------------------------------------------------------------------|

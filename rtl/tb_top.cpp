@@ -8,9 +8,8 @@
 // After reset the raster starts in the blanking before the first picture, on line 524.  The
 // bench does not count clocks from reset to find it: it waits for that line's sync pulse, which
 // begins at pixel 656.
-// The wrapper tells its clock's rate from the pins it reads at reset (src/project.v), and the
-// bench gives it the clock those pins ask for: one clock a pixel for program 0 alone, two for
-// any other program and for cycling.
+// The wrapper's clock is twice the pixel rate, whatever it plays (src/project.v): the bench gives
+// it two clocks a pixel.  fp_top alone is the picture's logic, and gets one.
 #include <cstdio>
 #include <cstdlib>
 // Built with -DTT_TOP it drives the Tiny Tapeout wrapper instead, through ui_in and uo_out.
@@ -27,7 +26,8 @@ typedef Vfp_player_tb Top;
 #include "Vtt_um_flying_prismania.h"
 typedef Vtt_um_flying_prismania Top;
 #endif
-static int double_rate = 0, program_select = 0, cycle = 0, galaxy = 0;
+static const int CLOCKS_A_PIXEL = 2;
+static int program_select = 0, cycle = 0, galaxy = 0;
 static void buttons(Top* t, bool freeze, bool burst) {
     t->ui_in = (freeze ? 1 : 0) | (burst ? 2 : 0) | (program_select << 2) | (cycle ? 0x20 : 0) | (galaxy << 6);
     t->ena = 1;
@@ -42,7 +42,7 @@ static int rgb_pins(Top* t) {       // Tiny VGA Pmod order back to 00rrggbb
 #else
 #include "Vfp_top.h"
 typedef Vfp_top Top;
-static int double_rate = 0;
+static const int CLOCKS_A_PIXEL = 1;
 static void buttons(Top* t, bool freeze, bool burst) { t->freeze = freeze; t->burst_request = burst; }
 static int hsync_pin(Top* t) { return t->hsync; }
 static int vsync_pin(Top* t) { return t->vsync; }
@@ -51,7 +51,7 @@ static int rgb_pins(Top* t) { return t->rgb; }
 
 // One pixel's worth of clocks.
 static void step(Top* top) {
-    for (int i = 0; i <= double_rate; i++) { top->clk = 0; top->eval(); top->clk = 1; top->eval(); }
+    for (int i = 0; i < CLOCKS_A_PIXEL; i++) { top->clk = 0; top->eval(); top->clk = 1; top->eval(); }
 }
 
 int main(int argc, char** argv) {
@@ -59,7 +59,6 @@ int main(int argc, char** argv) {
     program_select = getenv("FP_PROGRAM") ? atoi(getenv("FP_PROGRAM")) & 7 : 0;
     cycle = getenv("FP_CYCLE") && atoi(getenv("FP_CYCLE"));        // ui_in[5]: play each program in turn
     galaxy = getenv("FP_GALAXY") ? atoi(getenv("FP_GALAXY")) & 3 : 0;      // ui_in[7:6]: which galaxy
-    double_rate = program_select != 0 || cycle;                    // the clock the chip takes those pins to mean
     static char flash_arg[600];
     snprintf(flash_arg, sizeof flash_arg, "+flash=%s", getenv("FP_FLASH") ? getenv("FP_FLASH") : "");
     const char* args[] = {argv[0], flash_arg};
