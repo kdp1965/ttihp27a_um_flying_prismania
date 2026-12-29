@@ -534,7 +534,8 @@ both buttons, cycling frames 0 and 31; 16 frames), check_player_gates (every pro
 frames) and check_turn_gates (the turn from program 2 to 3 at 1,024 frames, 5 frames) pass with 0
 mismatching pixels and no sync error.  No gate-level frame is past 1,030, where the near plane has moved
 905 lines down: bits 11 and 12 of the frame number and the three upper remainder steps (3,840, 1,920 and
-960 lines) are checked in the RTL alone.  w28's netlist has not been simulated.
+960 lines) are checked in the RTL alone.  w28's netlist against the model: the same cocotb test and the
+same three checks pass, frame for frame as w27's (57 frames, 0 mismatching pixels, no sync error).
 ```
 
 ## `SYNTH_STRATEGY`, `SYNTH_ABC_STRATEGY_SCRIPT`, `SYNTH_ARITH_TREE`
