@@ -480,10 +480,18 @@ local_build/ stays w26's.
 on GitHub): the planes move down 75/256 of a line a frame times the plane's number in place of 15/64, and
 that term alone reads 13 bits of the frame number, so the flock's picture comes back after 8,192 frames (2
 minutes 17 seconds) and not after 2,048 (34 seconds).  They fall a quarter faster, so the picture is
-another from frame 2 on: a plane's old and new scroll agree in 14 to 17 frames of the 8,192.  RTL alone:
-the model, the page's model, the checks and the documents have the old scroll, and make check fails on
-this branch, as it has to.  The picture bench against the unchanged model: frames 0, 8,191 and 8,192
-pixel for pixel (the loop closes), frame 2,048 different, as meant.
+another from frame 2 on: a plane's old and new scroll agree in 14 to 17 frames of the 8,192.  The four
+runs below were made with the RTL alone changed; against the model as it was, the picture bench had
+frames 0, 8,191 and 8,192 pixel for pixel (the loop closes) and frame 2,048 different, as meant.
+The model has the scroll since (model/prismania.py: LOOP = 8192 for the scroll down, PERIOD = 2048 for the
+rest), and with it the flash image, whose scripts are worked out from the model: 15,165 bytes of the 8 MB
+differ from main's, all in the programs' scripts, so the page and the boards need the new image with this
+RTL.  For each of the 8,192 frames the model's scroll down is what the RTL's remainder steps give and
+every other term is its value at the frame modulo 2,048; planes 1 and 3 come back after 8,192 frames,
+plane 2 after 4,096.  The RTL against the model: make check on 40 frames (among them 2,047 to 2,049, 4,095
+to 4,097, 8,191 to 8,193, 16,383, 16,384 and 32,767), 0 mismatching pixels; check_seq (4,200 frames and
+17,000), check_core, check_top, check_buttons, check_tt, check_flash, check_player, check_cycle and
+check_turn pass.  No document states the flock's period or the scroll's rate, so none changes.
 Synthesized 364.3k um2 at -R 40, 0.64% over w26's 361.9k (241 cells more).  Four whole runs in scratch
 copies, GRT_RESIZER_HOLD_SLACK_MARGIN 0.15 in all, the mapping the one thing changed between them.  They
 ran side by side, so their hours do not compare with a single run's.
@@ -519,7 +527,14 @@ What the four say.  The frame number into the planes' first registers has +0.56,
 planes') and 5.5 ns (the converter's) with the placement, so four draws do not measure what the change
 itself costs; in the synthesized netlist it is 6 cells more on a path of 124, by a measure that scatters
 by 9.  The estimate after the routing plan (+5.11, +5.22, +4.83, +4.71 at -R 55, +5.70) does not say which
-run will hold.  Neither w27 nor w28 has been simulated: the trial has no model to compare a netlist with.
+run will hold.
+w27's netlist against the model, once the model had the scroll: the cocotb test on the unpowered netlist
+passes (48 picture lines, no sync error, frame 0's checksum); check_gates (frames 0, 31, 68, 350, 390,
+both buttons, cycling frames 0 and 31; 16 frames), check_player_gates (every program from the flash, 36
+frames) and check_turn_gates (the turn from program 2 to 3 at 1,024 frames, 5 frames) pass with 0
+mismatching pixels and no sync error.  No gate-level frame is past 1,030, where the near plane has moved
+905 lines down: bits 11 and 12 of the frame number and the three upper remainder steps (3,840, 1,920 and
+960 lines) are checked in the RTL alone.  w28's netlist has not been simulated.
 ```
 
 ## `SYNTH_STRATEGY`, `SYNTH_ABC_STRATEGY_SCRIPT`, `SYNTH_ARITH_TREE`
