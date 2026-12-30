@@ -465,7 +465,7 @@ cycle pin high), make check_player_gates (12 runs, 36 frames over the flash's pr
 directed show's from its new round) and the new make check_turn_gates, a netlist's first run through a
 change of program: cycling from program 2, frames 2, 1022 and 1023 of the directed show (Paris going
 out), then frames 2 and 6 of program 3, the tunnel.  Every pixel as the model's, no sync errors.
-w26 is the one in local_build/ now (2026-12-28); w25's, the layout of the logic with a turn of 2,048
+w26 went into local_build/ (2026-12-28; w27's now); w25's, the layout of the logic with a turn of 2,048
 frames, is in the repository's history at the merge of always-fast-clock.
 
 2026-12-28, PORT CONNECTIONS ALIGNED: blanks alone in nine sources (every instance's port connections
@@ -476,8 +476,8 @@ w26's settings, gives w26's synthesized netlist byte for byte.  The layout follo
 the settings (on 2026-12-26 a whole run from an unchanged netlist gave w24's routing count for count), so
 local_build/ stays w26's.
 
-2026-12-28, TRIAL, THE SCROLL DOWN OVER 8,192 FRAMES (branch scroll-loop-8192; not in local_build/ and not
-on GitHub): the planes move down 75/256 of a line a frame times the plane's number in place of 15/64, and
+2026-12-28, THE SCROLL DOWN OVER 8,192 FRAMES (a trial on branch scroll-loop-8192, taken up the day after:
+w27, below): the planes move down 75/256 of a line a frame times the plane's number in place of 15/64, and
 that term alone reads 13 bits of the frame number, so the flock's picture comes back after 8,192 frames (2
 minutes 17 seconds) and not after 2,048 (34 seconds).  They fall a quarter faster, so the picture is
 another from frame 2 on: a plane's old and new scroll agree in 14 to 17 frames of the 8,192.  The four
@@ -495,7 +495,7 @@ check_turn pass.  No document states the flock's period or the scroll's rate, so
 Synthesized 364.3k um2 at -R 40, 0.64% over w26's 361.9k (241 cells more).  Four whole runs in scratch
 copies, GRT_RESIZER_HOLD_SLACK_MARGIN 0.15 in all, the mapping the one thing changed between them.  They
 ran side by side, so their hours do not compare with a single run's.
-w28 (-R 40, the project's value; kept as runs/w28): CLEAN.  HPWL 774.2k um; the plan 59.65% of the tracks,
+w28 (-R 40, the project's value then; kept as runs/w28): CLEAN.  HPWL 774.2k um; the plan 59.65% of the tracks,
 60.45% after the repair (Metal2 71.4%, Metal3 75.8%, Metal4 27.8%), overflow 21 and then 19 (w26's plan
 had none); router 32,808 20,894 19,001 2,735 800 331 147 92 68 65 50 46 46 8 8, then 7 for 6 counts, 4 for
 27, 2 2 1 1 1 1 1 and 0 at the 56th; 837 300 230 58 34 34 2 2 1 1 1 0 and 38 13 9 9 0 after it; four hours
@@ -515,7 +515,8 @@ clean; 396.8k um2 (36,328), 1.36 m; setup -1.76 ns slow at eight endpoints (play
 converter's x_held), +11.66 typical, +14.33 fast; hold +0.135 ns fast, +0.232 typical, +0.405 slow.
 The frame number into the planes: +4.11 ns.
 -R 55, to the routing plan alone: HPWL 748.6k um; the plan 59.42% after the repair, no overflow.
-w27 (-R 60; kept as runs/w27): CLEAN.  HPWL 744.1k um; the plan 57.60% after the repair, no overflow;
+w27 (-R 60 and GRT_RESIZER_HOLD_SLACK_MARGIN 0.15, the project's values now; kept as runs/w27): CLEAN.
+HPWL 744.1k um; the plan 57.60% after the repair, no overflow;
 router 29,318 20,284 18,955 2,974 694 210 108 76 75 75 48 38 36 29 29 29 12 35 15 15 15, then 4 for 31
 counts and 0 at the 53rd; 59 30 29 0 after it.  KLayout DRC 0, LVS and antenna clean; 396.7k um2 of cells
 (36,303), 1.31 m of wire; setup +1.48 ns slow, +11.00 typical, +13.96 fast; hold +0.143 ns fast, +0.214
@@ -536,6 +537,9 @@ mismatching pixels and no sync error.  No gate-level frame is past 1,030, where 
 905 lines down: bits 11 and 12 of the frame number and the three upper remainder steps (3,840, 1,920 and
 960 lines) are checked in the RTL alone.  w28's netlist against the model: the same cocotb test and the
 same three checks pass, frame for frame as w27's (57 frames, 0 mismatching pixels, no sync error).
+w27 is the one in local_build/ now (2026-12-29), and src/area_sweep.abc has its -R 60: w27 and not w28 for
+the setup slack at the slow corner, +1.48 ns against +0.56.  w26's, the layout of the logic whose scroll
+down closed in 2,048 frames, is in the repository's history at the merge of cycle-17s.
 ```
 
 ## `SYNTH_STRATEGY`, `SYNTH_ABC_STRATEGY_SCRIPT`, `SYNTH_ARITH_TREE`
