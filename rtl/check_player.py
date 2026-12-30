@@ -176,7 +176,7 @@ pressed = prismania.Sequencer()
 pressed_setups = []
 for k in range(400):
     pressed_setups.append(prismania.sequencer_outputs(pressed.s, k))
-    pressed.tick(k % prismania.PERIOD, 1, script=(blocks[k][0], (blocks[k][2], blocks[k][3])))
+    pressed.tick(k % prismania.LOOP, 1, script=(blocks[k][0], (blocks[k][2], blocks[k][3])))
 ray_flies = lambda s: s["ray_level"] == 0 and s["ray_head"] != 0
 second_ray = next(n for n in range(100, 400) if ray_flies(setups[n]) and not ray_flies(setups[n - 1])) + 12
 assert ray_flies(setups[second_ray]) and not ray_flies(pressed_setups[second_ray]), "the frame chosen would not show a button taken"

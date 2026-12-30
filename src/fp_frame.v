@@ -34,7 +34,7 @@ module fp_frame (
     input  wire        sprites_on,          // the player flies sprites from its memory as the bodies between the wings
     input  wire [3:0]  near_sprite_texel,   // ... the near plane's texel for the pixel that came out a clock ago (0: nothing there)
     input  wire [3:0]  middle_sprite_texel, // ... and the middle plane's, for the same pixel
-    input  wire [14:0] frame,               // which picture, 0..32767: the stars use all of it, the rest the low 11 bits
+    input  wire [14:0] frame,               // which picture, 0..32767: the stars use all of it, the planes' scroll down the low 13 bits, the rest the low 11
 
     // ---- per-frame setup: the light engine (see fp_impact for how each is used)
     input  wire [9:0]  center_x,            // the struck prism
@@ -203,6 +203,7 @@ module fp_frame (
         .pixel_x     ( pixel_x      ),
         .pixel_y     ( pixel_y[8:0] ),
         .frame       ( frame[10:0]  ),
+        .loop_frame  ( frame[12:0]  ),
         .watch       ( watch        ),
         .wings_only  ( 1'b0         ),
         .watch_here  ( far_here     ),
@@ -220,6 +221,7 @@ module fp_frame (
         .pixel_x     ( pixel_x       ),
         .pixel_y     ( pixel_y[8:0]  ),
         .frame       ( frame[10:0]   ),
+        .loop_frame  ( frame[12:0]   ),
         .watch       ( watch         ),
         .wings_only  ( sprites_on    ),
         .watch_here  ( middle_here   ),
@@ -237,6 +239,7 @@ module fp_frame (
         .pixel_x     ( pixel_x      ),
         .pixel_y     ( pixel_y[8:0] ),
         .frame       ( frame[10:0]  ),
+        .loop_frame  ( frame[12:0]  ),
         .watch       ( watch        ),
         .wings_only  ( sprites_on   ),
         .watch_here  ( near_here    ),

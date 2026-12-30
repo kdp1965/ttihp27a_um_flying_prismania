@@ -465,7 +465,7 @@ cycle pin high), make check_player_gates (12 runs, 36 frames over the flash's pr
 directed show's from its new round) and the new make check_turn_gates, a netlist's first run through a
 change of program: cycling from program 2, frames 2, 1022 and 1023 of the directed show (Paris going
 out), then frames 2 and 6 of program 3, the tunnel.  Every pixel as the model's, no sync errors.
-w26 is the one in local_build/ now (2026-12-28); w25's, the layout of the logic with a turn of 2,048
+w26 went into local_build/ (2026-12-28; w27's now); w25's, the layout of the logic with a turn of 2,048
 frames, is in the repository's history at the merge of always-fast-clock.
 
 2026-12-28, PORT CONNECTIONS ALIGNED: blanks alone in nine sources (every instance's port connections
@@ -475,6 +475,71 @@ every file has the tokens it had, each on the line it was on, and the flow's syn
 w26's settings, gives w26's synthesized netlist byte for byte.  The layout follows from the netlist and
 the settings (on 2026-12-26 a whole run from an unchanged netlist gave w24's routing count for count), so
 local_build/ stays w26's.
+
+2026-12-28, THE SCROLL DOWN OVER 8,192 FRAMES (a trial on branch scroll-loop-8192, taken up the day after:
+w27, below): the planes move down 75/256 of a line a frame times the plane's number in place of 15/64, and
+that term alone reads 13 bits of the frame number, so the flock's picture comes back after 8,192 frames (2
+minutes 17 seconds) and not after 2,048 (34 seconds).  They fall a quarter faster, so the picture is
+another from frame 2 on: a plane's old and new scroll agree in 14 to 17 frames of the 8,192.  The four
+runs below were made with the RTL alone changed; against the model as it was, the picture bench had
+frames 0, 8,191 and 8,192 pixel for pixel (the loop closes) and frame 2,048 different, as meant.
+The model has the scroll since (model/prismania.py: LOOP = 8192 for the scroll down, PERIOD = 2048 for the
+rest), and with it the flash image, whose scripts are worked out from the model: 15,165 bytes of the 8 MB
+differ from main's, all in the programs' scripts, so the page and the boards need the new image with this
+RTL.  For each of the 8,192 frames the model's scroll down is what the RTL's remainder steps give and
+every other term is its value at the frame modulo 2,048; planes 1 and 3 come back after 8,192 frames,
+plane 2 after 4,096.  The RTL against the model: make check on 40 frames (among them 2,047 to 2,049, 4,095
+to 4,097, 8,191 to 8,193, 16,383, 16,384 and 32,767), 0 mismatching pixels; check_seq (4,200 frames and
+17,000), check_core, check_top, check_buttons, check_tt, check_flash, check_player, check_cycle and
+check_turn pass.  No document states the flock's period or the scroll's rate, so none changes.
+Synthesized 364.3k um2 at -R 40, 0.64% over w26's 361.9k (241 cells more).  Four whole runs in scratch
+copies, GRT_RESIZER_HOLD_SLACK_MARGIN 0.15 in all, the mapping the one thing changed between them.  They
+ran side by side, so their hours do not compare with a single run's.
+w28 (-R 40, the project's value then; kept as runs/w28): CLEAN.  HPWL 774.2k um; the plan 59.65% of the tracks,
+60.45% after the repair (Metal2 71.4%, Metal3 75.8%, Metal4 27.8%), overflow 21 and then 19 (w26's plan
+had none); router 32,808 20,894 19,001 2,735 800 331 147 92 68 65 50 46 46 8 8, then 7 for 6 counts, 4 for
+27, 2 2 1 1 1 1 1 and 0 at the 56th; 837 300 230 58 34 34 2 2 1 1 1 0 and 38 13 9 9 0 after it; four hours
+in all.  KLayout DRC 0, LVS and antenna clean; 396.9k um2 of cells (36,369), 1.36 m of wire; setup +0.56
+ns slow, +11.29 typical, +14.16 fast; hold +0.154 ns fast, +0.237 typical, +0.392 slow; 598 pins over the
+slew limit at the slow corner (as w26), 29 typical, 1 fast.  The tightest paths are the scroll's own
+family: frame_number[2] into the middle plane's first registers (sprite_u), +0.56 ns, where w26 had +2.45;
+the player's registers into the polar converter have +2.59.
+-R 45: routed, setup not met.  HPWL 742.5k um; the plan 58.10% after the repair, no overflow; router
+28,811 19,711 18,486 2,521 503 174 95 67 67 4 3 3 3 and 0 at the 14th count, then 135 15 23 17 2 1 1 0.
+KLayout DRC 0, LVS and antenna clean; 396.1k um2 (36,287), 1.33 m; setup -0.32 ns slow at two endpoints
+(player.program_base into the polar converter's x_held), +11.40 typical, +14.20 fast; hold +0.152 ns
+fast, +0.230 typical, +0.368 slow.  The frame number into the planes: +3.94 ns.
+-R 50: routed, setup not met.  HPWL 748.6k um; the plan 59.47% after the repair, no overflow; router 0 at
+the 17th count (25 25 4 4 4 before it), then 899 265 253 82 25 24 24 0.  KLayout DRC 0, LVS and antenna
+clean; 396.8k um2 (36,328), 1.36 m; setup -1.76 ns slow at eight endpoints (player.state into the polar
+converter's x_held), +11.66 typical, +14.33 fast; hold +0.135 ns fast, +0.232 typical, +0.405 slow.
+The frame number into the planes: +4.11 ns.
+-R 55, to the routing plan alone: HPWL 748.6k um; the plan 59.42% after the repair, no overflow.
+w27 (-R 60 and GRT_RESIZER_HOLD_SLACK_MARGIN 0.15, the project's values now; kept as runs/w27): CLEAN.
+HPWL 744.1k um; the plan 57.60% after the repair, no overflow;
+router 29,318 20,284 18,955 2,974 694 210 108 76 75 75 48 38 36 29 29 29 12 35 15 15 15, then 4 for 31
+counts and 0 at the 53rd; 59 30 29 0 after it.  KLayout DRC 0, LVS and antenna clean; 396.7k um2 of cells
+(36,303), 1.31 m of wire; setup +1.48 ns slow, +11.00 typical, +13.96 fast; hold +0.143 ns fast, +0.214
+typical, +0.338 slow; 499 pins over the slew limit at the slow corner.  The tightest: player.program_base
+into the polar converter's x_held, +1.48 ns; the frame number into the planes has +4.38.
+What the four say.  The frame number into the planes' first registers has +0.56, +3.94, +4.11 and +4.38 ns
+(w25 +4.27, w26 +2.45); the player's registers into the polar converter have +2.59, -0.32, -1.76 and +1.48
+(w25 +0.58, w26 +3.76).  Either family can be the worst, and each one's slack ranges over about 4 ns (the
+planes') and 5.5 ns (the converter's) with the placement, so four draws do not measure what the change
+itself costs; in the synthesized netlist it is 6 cells more on a path of 124, by a measure that scatters
+by 9.  The estimate after the routing plan (+5.11, +5.22, +4.83, +4.71 at -R 55, +5.70) does not say which
+run will hold.
+w27's netlist against the model, once the model had the scroll: the cocotb test on the unpowered netlist
+passes (48 picture lines, no sync error, frame 0's checksum); check_gates (frames 0, 31, 68, 350, 390,
+both buttons, cycling frames 0 and 31; 16 frames), check_player_gates (every program from the flash, 36
+frames) and check_turn_gates (the turn from program 2 to 3 at 1,024 frames, 5 frames) pass with 0
+mismatching pixels and no sync error.  No gate-level frame is past 1,030, where the near plane has moved
+905 lines down: bits 11 and 12 of the frame number and the three upper remainder steps (3,840, 1,920 and
+960 lines) are checked in the RTL alone.  w28's netlist against the model: the same cocotb test and the
+same three checks pass, frame for frame as w27's (57 frames, 0 mismatching pixels, no sync error).
+w27 is the one in local_build/ now (2026-12-29), and src/area_sweep.abc has its -R 60: w27 and not w28 for
+the setup slack at the slow corner, +1.48 ns against +0.56.  w26's, the layout of the logic whose scroll
+down closed in 2,048 frames, is in the repository's history at the merge of cycle-17s.
 ```
 
 ## `SYNTH_STRATEGY`, `SYNTH_ABC_STRATEGY_SCRIPT`, `SYNTH_ARITH_TREE`
